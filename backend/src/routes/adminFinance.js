@@ -1,11 +1,11 @@
 const express = require('express');
-const { protect, authorize } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect, authorize } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   reviewSettlementSchema,
   completeSettlementSchema,
   commissionRuleSchema
-} = require('../validation/paymentSchemas');
+} = require('../validators/paymentSchemas');
 const adminFinanceController = require('../controllers/adminFinanceController');
 
 const router = express.Router();
