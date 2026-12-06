@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Service Detail (360px &amp; 1280px)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-200 text-gray-900 font-sans antialiased">
+  <header class="bg-white border-b border-gray-300 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="text-xs font-mono uppercase tracking-wider text-gray-500">LTTMS Low-Fidelity Wireframe</span>
+      <h1 class="text-lg font-bold text-gray-900">Screen: Service Detail (service-detail.html)</h1>
+    </div>
+    <nav class="flex flex-wrap gap-2 text-xs font-mono">
+      <a href="home.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">home</a>
+      <a href="explore.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">explore</a>
+      <a href="service-detail.html" class="px-2.5 py-1 bg-gray-800 text-white rounded">service-detail</a>
+      <a href="checkout.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">checkout</a>
+      <a href="login.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">login</a>
+      <a href="register-tourist.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-tourist</a>
+      <a href="register-vendor.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-vendor</a>
+      <a href="vendor-dashboard.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">vendor-dashboard</a>
+      <a href="admin-dashboard.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">admin-dashboard</a>
+    </nav>
+  </header>
+
+  <main class="p-6 overflow-x-auto">
+    <div class="flex items-start gap-10 w-max">
+      <!-- MOBILE FRAME (360px) -->
+      <section class="w-[360px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">MOBILE — 360px</div>
+        <div class="w-[360px] bg-white border-2 border-gray-400">
+          <!-- Navbar -->
+          <div class="h-14 px-4 border-b border-gray-300 flex items-center justify-between bg-gray-50">
+            <div class="text-xs font-mono">&larr; Back</div>
+            <div class="text-xs font-mono">[Share / Save]</div>
+          </div>
+
+          <!-- Gallery -->
+          <div class="h-48 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[GALLERY: Carousel 1 / 5]</div>
+
+          <!-- Title, Rating, Eco-Badge -->
+          <div class="p-4 border-b border-gray-300 space-y-2">
+            <div class="flex items-center gap-2 text-[11px] font-mono">
+              <span class="px-2 py-0.5 bg-gray-200 border border-gray-300">[Eco-Badge]</span>
+              <span>★ 4.8 (124 reviews)</span>
+            </div>
+            <div class="text-lg font-bold">[Zege Peninsula Monastery Boat Tour]</div>
+            <div class="text-xs text-gray-600">[Location: Bahir Dar Pier • 4 hours • Max 12]</div>
+          </div>
+
+          <!-- Description -->
+          <div class="p-4 border-b border-gray-300 space-y-2">
+            <div class="text-xs font-bold uppercase font-mono">[Description &amp; Highlights]</div>
+            <div class="h-16 bg-gray-100 border border-gray-200 p-2 text-xs text-gray-600">[Itinerary, inclusions, eco-pledge details...]</div>
+          </div>
+
+          <!-- Availability Calendar -->
+          <div class="p-4 border-b border-gray-300 space-y-2">
+            <div class="text-xs font-bold uppercase font-mono">[Availability Calendar]</div>
+            <div class="h-28 bg-gray-50 border border-gray-300 flex items-center justify-center text-xs font-mono">[CALENDAR WIDGET: Open / Full Dates]</div>
+          </div>
+
+          <!-- Reviews -->
+          <div class="p-4 border-b border-gray-300 space-y-2">
+            <div class="text-xs font-bold uppercase font-mono">[Guest Reviews]</div>
+            <div class="p-3 border border-gray-300 bg-gray-50 text-xs space-y-1">
+              <div class="font-bold">Traveler Name • ★ 5.0</div>
+              <div class="text-gray-600">[Review text snippet...]</div>
+            </div>
+          </div>
+
+          <!-- Vendor Card -->
+          <div class="p-4 border-b border-gray-300 space-y-2">
+            <div class="text-xs font-bold uppercase font-mono">[Vendor Card]</div>
+            <div class="p-3 border border-gray-300 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <div class="w-10 h-10 rounded-full bg-gray-200 border border-gray-300 flex items-center justify-center text-[10px] font-mono">[AV]</div>
+                <div class="text-xs"><div class="font-bold">[Tana Eco Boats]</div><div class="text-gray-600">Verified Operator</div></div>
+              </div>
+              <div class="px-2.5 py-1.5 border border-gray-400 text-xs font-mono">[Profile]</div>
+            </div>
+          </div>
+
+          <!-- Sticky Bottom Bar -->
+          <div class="p-3 bg-gray-100 border-t-2 border-gray-800 flex items-center justify-between">
+            <div>
+              <div class="text-sm font-bold">1,250 ETB</div>
+              <div class="text-[11px] text-gray-600">per guest</div>
+            </div>
+            <div class="h-11 px-6 bg-gray-800 text-white text-xs font-bold flex items-center justify-center">[Book now]</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DESKTOP FRAME (1280px) -->
+      <section class="w-[1280px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">DESKTOP — 1280px</div>
+        <div class="w-[1280px] bg-white border-2 border-gray-400">
+          <!-- Navbar -->
+          <div class="h-16 px-8 border-b border-gray-300 flex items-center justify-between bg-gray-50">
+            <div class="px-3 py-1.5 border border-gray-400 bg-gray-200 text-xs font-mono">[LOGO: LTTMS]</div>
+            <div class="text-xs font-mono text-gray-600">[Breadcrumb: Home / Explore / Zege Peninsula Tour]</div>
+            <div class="px-3 py-1.5 border border-gray-400 text-xs font-mono">[Sign In]</div>
+          </div>
+
+          <div class="p-8 space-y-6">
+            <!-- Gallery Grid -->
+            <div class="grid grid-cols-12 gap-3 h-72">
+              <div class="col-span-7 bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO: Main Hero]</div>
+              <div class="col-span-5 grid grid-cols-2 gap-3">
+                <div class="bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO 2]</div>
+                <div class="bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO 3]</div>
+                <div class="bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO 4]</div>
+                <div class="bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO 5 +All]</div>
+              </div>
+            </div>
+
+            <!-- 2-Column Content + Right Price Box -->
+            <div class="grid grid-cols-12 gap-8">
+              <!-- Left Content -->
+              <div class="col-span-8 space-y-6">
+                <div class="border-b border-gray-300 pb-4 space-y-2">
+                  <div class="flex items-center gap-3 text-xs font-mono">
+                    <span class="px-2 py-0.5 bg-gray-200 border border-gray-300">[Eco-Badge: Gold]</span>
+                    <span>★ 4.8 (124 reviews)</span>
+                    <span>• Bahir Dar Pier</span>
+                  </div>
+                  <div class="text-2xl font-bold">[Zege Peninsula Monastery Boat Tour]</div>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="text-xs font-bold uppercase font-mono">[Description]</div>
+                  <div class="p-4 bg-gray-50 border border-gray-300 text-xs text-gray-700">[Overview, itinerary timeline, included items, sustainability notes]</div>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="text-xs font-bold uppercase font-mono">[Availability Calendar]</div>
+                  <div class="h-44 bg-gray-50 border border-gray-300 flex items-center justify-center text-xs font-mono">[MONTH CALENDAR: Available Seats per Day]</div>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="text-xs font-bold uppercase font-mono">[Guest Reviews]</div>
+                  <div class="grid grid-cols-2 gap-4">
+                    <div class="p-3 border border-gray-300 bg-gray-50 text-xs">[Review 1 • ★ 5.0]</div>
+                    <div class="p-3 border border-gray-300 bg-gray-50 text-xs">[Review 2 • ★ 4.5]</div>
+                  </div>
+                </div>
+
+                <div class="p-4 border border-gray-300 bg-gray-50 flex items-center justify-between">
+                  <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-full bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono">[AV]</div>
+                    <div class="text-xs"><div class="font-bold">[Tana Eco Boats Cooperative]</div><div class="text-gray-600">Verified Operator • 98% response</div></div>
+                  </div>
+                  <div class="px-3 py-2 border border-gray-400 bg-white text-xs font-mono">[View Vendor]</div>
+                </div>
+              </div>
+
+              <!-- Right Sticky Price Box -->
+              <aside class="col-span-4">
+                <div class="border-2 border-gray-400 bg-gray-50 p-5 space-y-4">
+                  <div class="flex items-baseline justify-between border-b border-gray-300 pb-3">
+                    <span class="text-xl font-bold">1,250 ETB</span>
+                    <span class="text-xs text-gray-600">per guest</span>
+                  </div>
+                  <div class="space-y-2 text-xs">
+                    <div class="h-10 border border-gray-300 bg-white px-3 flex items-center">Date: [2026-12-12]</div>
+                    <div class="h-10 border border-gray-300 bg-white px-3 flex items-center">Adults: [2] &nbsp; Children: [0]</div>
+                  </div>
+                  <div class="border-t border-gray-300 pt-3 space-y-1 text-xs">
+                    <div class="flex justify-between"><span>2 x 1,250 ETB</span><span>2,500 ETB</span></div>
+                    <div class="flex justify-between font-bold text-sm"><span>Subtotal</span><span>2,500 ETB</span></div>
+                  </div>
+                  <div class="h-11 bg-gray-800 text-white text-xs font-bold flex items-center justify-center">[CTA: Book Now]</div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
