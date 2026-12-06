@@ -1,11 +1,18 @@
 const { z } = require('zod');
 const path = require('path');
-require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
+const dotenv = require('dotenv');
+
+// Load backend/.env first, then fallback to root .env and .env.local (populated by `neon deploy`)
+dotenv.config({ path: path.resolve(__dirname, '..', '..', '.env') });
+dotenv.config({ path: path.resolve(__dirname, '..', '..', '..', '.env') });
+dotenv.config({ path: path.resolve(__dirname, '..', '..', '..', '.env.local') });
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  MONGODB_URI: z.string().min(1, 'MONGODB_URI is required').default('mongodb://localhost:27017/lttms'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required').default('postgresql://localhost:5432/lttms'),
+  DATABASE_URL_UNPOOLED: z.string().optional().default(''),
+  MONGODB_URI: z.string().optional().default('mongodb://localhost:27017/lttms'),
 
   // JWT configuration
   JWT_SECRET: z.string().min(1, 'JWT_SECRET is required').default('default-dev-secret-key-change-in-production-64char'),
@@ -42,6 +49,8 @@ const envSchema = z.object({
 function loadConfig(env = process.env, throwOnError = false) {
   const normalizedEnv = {
     ...env,
+    DATABASE_URL: env.DATABASE_URL || env.POSTGRES_URL || env.DATABASE_URL_UNPOOLED || undefined,
+    DATABASE_URL_UNPOOLED: env.DATABASE_URL_UNPOOLED || env.POSTGRES_URL_NON_POOLING || undefined,
     JWT_REFRESH_SECRET: (env.JWT_REFRESH_SECRET && env.JWT_REFRESH_SECRET.trim() !== '') ? env.JWT_REFRESH_SECRET : undefined,
     FRONTEND_ORIGIN: env.FRONTEND_ORIGIN || env.FRONTEND_URL || env.CORS_ORIGINS || env.APP_ORIGIN || undefined,
     CHAPA_API_URL: env.CHAPA_API_URL || env.CHAPA_BASE_URL || undefined,
