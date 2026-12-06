@@ -7,25 +7,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
-const mongoose = require('mongoose');
+const { prisma } = require('../src/config/database');
 
-const app = require('../app');
-const User = require('../models/User');
-const Vendor = require('../models/Vendor');
-const Service = require('../models/Service');
-const Booking = require('../models/Booking');
-const Review = require('../models/Review');
-const Notification = require('../models/Notification');
-const SupportTicket = require('../models/SupportTicket');
-const RefundRequest = require('../models/RefundRequest');
-const Payment = require('../models/Payment');
-const CommissionTransaction = require('../models/CommissionTransaction');
-const Settlement = require('../models/Settlement');
-const AuditLog = require('../models/AuditLog');
-
-const reviewService = require('../services/reviewService');
-const notificationService = require('../services/notificationService');
-const { convertToCSV } = require('../utils/csvExportUtil');
+const app = require('../src/app');
+const paymentRefundService = require('../src/services/paymentRefundService');
+const reviewService = require('../src/services/reviewService');
+const notificationService = require('../src/services/notificationService');
+const { convertToCSV } = require('../src/utils/csvExportUtil');
 
 // User IDs & Roles
 const touristId = '654321000000000000000101';
@@ -47,47 +35,47 @@ const refundId = '654321000000000000000115';
 
 // JWT Tokens
 const touristToken = jwt.sign({ id: touristId, role: 'tourist' }, process.env.JWT_SECRET, { expiresIn: '15m' });
-const otherTouristToken = jwt.sign({ id: otherTouristId, role: 'tourist' }, process.env.JWT_SECRET, { expiresIn: '15m' });
 const vendorToken = jwt.sign({ id: vendorUserId, role: 'vendor', vendorId: vendorProfileId }, process.env.JWT_SECRET, { expiresIn: '15m' });
-const otherVendorToken = jwt.sign({ id: otherVendorUserId, role: 'vendor', vendorId: otherVendorProfileId }, process.env.JWT_SECRET, { expiresIn: '15m' });
 const adminToken = jwt.sign({ id: adminId, role: 'admin' }, process.env.JWT_SECRET, { expiresIn: '15m' });
-const supportToken = jwt.sign({ id: supportId, role: 'support' }, process.env.JWT_SECRET, { expiresIn: '15m' });
 
-// Global stub for User.findById authentication middleware
+const originals = new Map();
+function stub(delegateName, methodName, fn) {
+  const delegate = prisma[delegateName];
+  const key = `${delegateName}.${methodName}`;
+  if (!originals.has(key)) {
+    originals.set(key, delegate[methodName]);
+  }
+  delegate[methodName] = fn;
+}
+
+const origRefundExec = paymentRefundService.processRefundExecution;
+
+test.afterEach(() => {
+  for (const [key, orig] of originals.entries()) {
+    const [delegateName, methodName] = key.split('.');
+    prisma[delegateName][methodName] = orig;
+  }
+  originals.clear();
+  paymentRefundService.processRefundExecution = origRefundExec;
+});
+
 test.beforeEach(() => {
-  User.findById = async (id) => {
-    if (!id) return null;
-    const idStr = id.toString();
-    if (idStr === touristId) {
-      return { _id: touristId, id: touristId, name: 'Abebe Tourist', email: 'tourist@example.com', role: 'tourist', isActive: true, isSuspended: false, isEmailVerified: true };
-    }
-    if (idStr === otherTouristId) {
-      return { _id: otherTouristId, id: otherTouristId, name: 'Almaz Tourist', email: 'almaz@example.com', role: 'tourist', isActive: true, isSuspended: false, isEmailVerified: true };
-    }
-    if (idStr === vendorUserId) {
-      return { _id: vendorUserId, id: vendorUserId, name: 'Tana Boats', email: 'vendor@example.com', role: 'vendor', vendorId: vendorProfileId, isActive: true, isSuspended: false, isEmailVerified: true };
-    }
-    if (idStr === otherVendorUserId) {
-      return { _id: otherVendorUserId, id: otherVendorUserId, name: 'Other Vendor', email: 'other_vendor@example.com', role: 'vendor', vendorId: otherVendorProfileId, isActive: true, isSuspended: false, isEmailVerified: true };
-    }
-    if (idStr === adminId) {
-      return { _id: adminId, id: adminId, name: 'Admin Manager', email: 'admin@laketana.gov.et', role: 'admin', isActive: true, isSuspended: false, isEmailVerified: true };
-    }
-    if (idStr === supportId) {
-      return { _id: supportId, id: supportId, name: 'Support Staff', email: 'support@laketana.gov.et', role: 'support', isActive: true, isSuspended: false, isEmailVerified: true };
-    }
+  stub('user', 'findUnique', async ({ where } = {}) => {
+    const idStr = where?.id ? String(where.id) : null;
+    if (idStr === touristId) return { id: touristId, _id: touristId, name: 'Abebe Tourist', email: 'tourist@example.com', role: 'tourist', isActive: true, isSuspended: false, isVerified: true };
+    if (idStr === otherTouristId) return { id: otherTouristId, _id: otherTouristId, name: 'Almaz Tourist', email: 'almaz@example.com', role: 'tourist', isActive: true, isSuspended: false, isVerified: true };
+    if (idStr === vendorUserId) return { id: vendorUserId, _id: vendorUserId, name: 'Tana Boats', email: 'vendor@example.com', role: 'vendor', vendorId: vendorProfileId, isActive: true, isSuspended: false, isVerified: true };
+    if (idStr === otherVendorUserId) return { id: otherVendorUserId, _id: otherVendorUserId, name: 'Other Vendor', email: 'other_vendor@example.com', role: 'vendor', vendorId: otherVendorProfileId, isActive: true, isSuspended: false, isVerified: true };
+    if (idStr === adminId) return { id: adminId, _id: adminId, name: 'Admin Manager', email: 'admin@laketana.gov.et', role: 'admin', isActive: true, isSuspended: false, isVerified: true };
+    if (idStr === supportId) return { id: supportId, _id: supportId, name: 'Support Staff', email: 'support@laketana.gov.et', role: 'support', isActive: true, isSuspended: false, isVerified: true };
     return null;
-  };
+  });
 
-  Vendor.findOne = async (query) => {
-    if (query?.user === vendorUserId || query?.user?.toString() === vendorUserId) {
-      return { _id: vendorProfileId, user: vendorUserId, businessName: 'Lake Tana Boat Tours', status: 'approved' };
-    }
-    if (query?.user === otherVendorUserId || query?.user?.toString() === otherVendorUserId) {
-      return { _id: otherVendorProfileId, user: otherVendorUserId, businessName: 'Zege Peninsula Eco Lodge', status: 'approved' };
-    }
+  stub('vendor', 'findUnique', async ({ where } = {}) => {
+    if (where?.userId === vendorUserId) return { id: vendorProfileId, _id: vendorProfileId, userId: vendorUserId, businessName: 'Lake Tana Boat Tours', status: 'approved' };
+    if (where?.userId === otherVendorUserId) return { id: otherVendorProfileId, _id: otherVendorProfileId, userId: otherVendorUserId, businessName: 'Zege Peninsula Eco Lodge', status: 'approved' };
     return null;
-  };
+  });
 });
 
 // ============================================================================
@@ -95,46 +83,39 @@ test.beforeEach(() => {
 // ============================================================================
 
 test('STEP 8: reviewService.validateBookingEligibility succeeds for valid confirmed tourist booking', async () => {
-  Booking.findById = async (id) => {
-    if (id.toString() === bookingId) {
-      return {
-        _id: bookingId,
-        user: touristId,
-        service: serviceId,
-        status: 'confirmed'
-      };
+  stub('booking', 'findUnique', async ({ where } = {}) => {
+    if (where?.id === bookingId) {
+      return { id: bookingId, userId: touristId, serviceId, status: 'confirmed' };
     }
     return null;
-  };
-
-  Review.findOne = async () => null;
+  });
+  stub('review', 'findFirst', async () => null);
 
   const result = await reviewService.validateBookingEligibility({
     userId: touristId,
-    serviceId: serviceId,
-    bookingId: bookingId
+    serviceId,
+    bookingId
   });
 
   assert.equal(result.isVerified, true);
-  assert.equal(result.booking._id, bookingId);
+  assert.equal(result.booking.id, bookingId);
 });
 
 test('STEP 8: reviewService.validateBookingEligibility blocks booking belonging to another user', async () => {
-  Booking.findById = async () => ({
-    _id: bookingId,
-    user: otherTouristId,
-    service: serviceId,
+  stub('booking', 'findUnique', async () => ({
+    id: bookingId,
+    userId: otherTouristId,
+    serviceId,
     status: 'confirmed'
-  });
-
-  Review.findOne = async () => null;
+  }));
+  stub('review', 'findFirst', async () => null);
 
   await assert.rejects(
     async () => {
       await reviewService.validateBookingEligibility({
         userId: touristId,
-        serviceId: serviceId,
-        bookingId: bookingId
+        serviceId,
+        bookingId
       });
     },
     (err) => {
@@ -146,19 +127,19 @@ test('STEP 8: reviewService.validateBookingEligibility blocks booking belonging 
 });
 
 test('STEP 8: reviewService.validateBookingEligibility blocks mismatched service or ineligible status', async () => {
-  Booking.findById = async () => ({
-    _id: bookingId,
-    user: touristId,
-    service: otherServiceId,
+  stub('booking', 'findUnique', async () => ({
+    id: bookingId,
+    userId: touristId,
+    serviceId: otherServiceId,
     status: 'pending'
-  });
+  }));
 
   await assert.rejects(
     async () => {
       await reviewService.validateBookingEligibility({
         userId: touristId,
-        serviceId: serviceId,
-        bookingId: bookingId
+        serviceId,
+        bookingId
       });
     },
     (err) => {
@@ -169,8 +150,8 @@ test('STEP 8: reviewService.validateBookingEligibility blocks mismatched service
 });
 
 test('STEP 8: reviewService.createReview blocks duplicate review by same user for same service', async () => {
-  Service.findById = async () => ({ _id: serviceId, vendor: vendorProfileId });
-  Review.findOne = async () => ({ _id: reviewId, user: touristId, service: serviceId });
+  stub('service', 'findUnique', async () => ({ id: serviceId, vendorId: vendorProfileId }));
+  stub('review', 'findUnique', async () => ({ id: reviewId, reviewerId: touristId, serviceId }));
 
   await assert.rejects(
     async () => {
@@ -191,13 +172,11 @@ test('STEP 8: reviewService.createReview blocks duplicate review by same user fo
 
 test('STEP 8: reviewService.recalculateServiceRating accurately calculates average and count', async () => {
   let updatedData = null;
-  Review.aggregate = async () => [
-    { _id: serviceId, avgRating: 4.8, count: 12 }
-  ];
-  Service.findByIdAndUpdate = async (id, data) => {
+  stub('review', 'aggregate', async () => ({ _avg: { rating: 4.8 }, _count: { _all: 12 } }));
+  stub('service', 'update', async ({ data }) => {
     updatedData = data;
     return data;
-  };
+  });
 
   const result = await reviewService.recalculateServiceRating(serviceId);
   assert.equal(result.rating, 4.8);
@@ -207,19 +186,18 @@ test('STEP 8: reviewService.recalculateServiceRating accurately calculates avera
 });
 
 test('STEP 8: reviewService.reportReview tracks reports and auto-flags on threshold (3 reports)', async () => {
-  let saved = false;
   const dummyReview = {
-    _id: reviewId,
+    id: reviewId,
     reports: [
       { user: 'user1', reason: 'spam' },
       { user: 'user2', reason: 'harassment' }
     ],
     reportedCount: 2,
-    flagged: false,
-    save: async function () { saved = true; return this; }
+    flagged: false
   };
 
-  Review.findById = async () => dummyReview;
+  stub('review', 'findUnique', async () => dummyReview);
+  stub('review', 'update', async ({ data }) => ({ ...dummyReview, ...data }));
 
   const result = await reviewService.reportReview({
     reviewId,
@@ -228,7 +206,6 @@ test('STEP 8: reviewService.reportReview tracks reports and auto-flags on thresh
     description: 'Not a real customer'
   });
 
-  assert.equal(saved, true);
   assert.equal(result.reportedCount, 3);
   assert.equal(result.flagged, true);
   assert.equal(result.status, 'flagged');
@@ -236,17 +213,14 @@ test('STEP 8: reviewService.reportReview tracks reports and auto-flags on thresh
 
 test('STEP 8: reviewService.addVendorResponse allows service owner and blocks unauthorized vendor', async () => {
   const dummyReview = {
-    _id: reviewId,
-    vendor: vendorProfileId,
-    service: { vendor: vendorProfileId },
-    save: async function () { return this; }
+    id: reviewId,
+    vendorId: vendorProfileId,
+    service: { vendorId: vendorProfileId }
   };
 
-  Review.findById = () => ({
-    populate: () => Promise.resolve(dummyReview)
-  });
+  stub('review', 'findUnique', async () => dummyReview);
+  stub('review', 'update', async ({ data }) => ({ ...dummyReview, ...data }));
 
-  // Authorized vendor
   const authorized = await reviewService.addVendorResponse({
     reviewId,
     vendorUserId,
@@ -254,7 +228,6 @@ test('STEP 8: reviewService.addVendorResponse allows service owner and blocks un
   });
   assert.equal(authorized.vendorResponse.response, 'Thank you for exploring Lake Tana with us!');
 
-  // Unauthorized other vendor
   await assert.rejects(
     async () => {
       await reviewService.addVendorResponse({
@@ -275,18 +248,13 @@ test('STEP 8: reviewService.addVendorResponse allows service owner and blocks un
 // ============================================================================
 
 test('STEP 8 HTTP: POST /api/v1/reviews creates verified review and updates ratings', async () => {
-  Service.findById = async () => ({ _id: serviceId, vendor: vendorProfileId, title: 'Ura Kidane Mehret Boat Tour' });
-  Booking.findById = async () => ({ _id: bookingId, user: touristId, service: serviceId, status: 'completed' });
-  Review.findOne = async () => null;
-
-  Review.create = async (doc) => ({
-    ...doc,
-    _id: reviewId,
-    createdAt: new Date()
-  });
-
-  Review.aggregate = async () => [{ _id: serviceId, avgRating: 5.0, count: 1 }];
-  Service.findByIdAndUpdate = async () => ({});
+  stub('service', 'findUnique', async () => ({ id: serviceId, vendorId: vendorProfileId, title: 'Ura Kidane Mehret Boat Tour' }));
+  stub('booking', 'findUnique', async () => ({ id: bookingId, userId: touristId, serviceId, status: 'completed' }));
+  stub('review', 'findFirst', async () => null);
+  stub('review', 'findUnique', async () => null);
+  stub('review', 'create', async ({ data }) => ({ ...data, id: reviewId, createdAt: new Date() }));
+  stub('review', 'aggregate', async () => ({ _avg: { rating: 5.0 }, _count: { _all: 1 } }));
+  stub('service', 'update', async () => ({}));
 
   const res = await request(app)
     .post('/api/v1/reviews')
@@ -311,19 +279,9 @@ test('STEP 8 HTTP: POST /api/v1/reviews creates verified review and updates rati
 });
 
 test('STEP 8 HTTP: GET /api/v1/reviews/service/:serviceId retrieves approved reviews and ratingStats', async () => {
-  Review.find = () => ({
-    populate: () => ({
-      sort: () => ({
-        skip: () => ({
-          limit: () => Promise.resolve([
-            { _id: reviewId, rating: 5, comment: 'Exceptional trip', status: 'approved' }
-          ])
-        })
-      })
-    })
-  });
-  Review.countDocuments = async () => 1;
-  Review.aggregate = async () => [{ _id: 5, count: 1 }];
+  stub('review', 'findMany', async () => [{ id: reviewId, _id: reviewId, rating: 5, comment: 'Exceptional trip', status: 'approved' }]);
+  stub('review', 'count', async () => 1);
+  stub('review', 'groupBy', async () => [{ rating: 5, _count: { _all: 1 } }]);
 
   const res = await request(app)
     .get(`/api/v1/reviews/service/${serviceId}`);
@@ -335,14 +293,10 @@ test('STEP 8 HTTP: GET /api/v1/reviews/service/:serviceId retrieves approved rev
 });
 
 test('STEP 8 HTTP: PATCH /api/v1/admin/reviews/:reviewId/moderate allows admin moderation', async () => {
-  Review.findById = async () => ({
-    _id: reviewId,
-    service: serviceId,
-    status: 'approved',
-    save: async function () { return this; }
-  });
-  Review.aggregate = async () => [];
-  Service.findByIdAndUpdate = async () => ({});
+  stub('review', 'findUnique', async () => ({ id: reviewId, serviceId, status: 'approved' }));
+  stub('review', 'update', async ({ data }) => ({ id: reviewId, serviceId, ...data }));
+  stub('review', 'aggregate', async () => ({ _avg: { rating: null }, _count: { _all: 0 } }));
+  stub('service', 'update', async () => ({}));
 
   const res = await request(app)
     .patch(`/api/v1/admin/reviews/${reviewId}/moderate`)
@@ -362,11 +316,7 @@ test('STEP 8 HTTP: PATCH /api/v1/admin/reviews/:reviewId/moderate allows admin m
 // ============================================================================
 
 test('STEP 8: notificationService.createNotification dispatches notification and updates unread count', async () => {
-  let createdDoc = null;
-  Notification.create = async (doc) => {
-    createdDoc = { ...doc, _id: notificationId, createdAt: new Date() };
-    return createdDoc;
-  };
+  stub('notification', 'create', async ({ data }) => ({ ...data, id: notificationId, createdAt: new Date() }));
 
   const notification = await notificationService.createNotification({
     recipient: touristId,
@@ -376,25 +326,16 @@ test('STEP 8: notificationService.createNotification dispatches notification and
     actionUrl: `/bookings/${bookingId}`
   });
 
-  assert.equal(notification.recipient, touristId);
+  assert.equal(notification.recipientId, touristId);
   assert.equal(notification.type, 'booking_confirmed');
   assert.equal(notification.actionUrl, `/bookings/${bookingId}`);
 });
 
 test('STEP 8 HTTP: GET /api/v1/notifications retrieves user notifications and unread-count', async () => {
-  Notification.find = () => ({
-    sort: () => ({
-      skip: () => ({
-        limit: () => Promise.resolve([
-          { _id: notificationId, recipient: touristId, title: 'Booking Confirmed', isRead: false }
-        ])
-      })
-    })
-  });
-  Notification.countDocuments = async (query) => {
-    if (query?.isRead === false) return 1;
-    return 1;
-  };
+  stub('notification', 'findMany', async () => [
+    { id: notificationId, _id: notificationId, recipientId: touristId, title: 'Booking Confirmed', isRead: false }
+  ]);
+  stub('notification', 'count', async () => 1);
 
   const resList = await request(app)
     .get('/api/v1/notifications')
@@ -414,14 +355,9 @@ test('STEP 8 HTTP: GET /api/v1/notifications retrieves user notifications and un
 });
 
 test('STEP 8 HTTP: PATCH /api/v1/notifications/:id/read and PATCH /read-all update read status', async () => {
-  const dummyNotif = {
-    _id: notificationId,
-    recipient: touristId,
-    isRead: false,
-    save: async function () { this.isRead = true; return this; }
-  };
-  Notification.findOne = async () => dummyNotif;
-  Notification.updateMany = async () => ({ modifiedCount: 3 });
+  stub('notification', 'findFirst', async () => ({ id: notificationId, recipientId: touristId, isRead: false }));
+  stub('notification', 'update', async ({ data }) => ({ id: notificationId, recipientId: touristId, ...data }));
+  stub('notification', 'updateMany', async () => ({ count: 3 }));
 
   const resSingle = await request(app)
     .patch(`/api/v1/notifications/${notificationId}/read`)
@@ -444,11 +380,7 @@ test('STEP 8 HTTP: PATCH /api/v1/notifications/:id/read and PATCH /read-all upda
 // ============================================================================
 
 test('STEP 8 HTTP: POST /api/v1/support/tickets creates ticket with unique TIK- number', async () => {
-  SupportTicket.create = async (doc) => ({
-    ...doc,
-    _id: ticketId,
-    createdAt: new Date()
-  });
+  stub('supportTicket', 'create', async ({ data }) => ({ ...data, id: ticketId, createdAt: new Date() }));
 
   const res = await request(app)
     .post('/api/v1/support/tickets')
@@ -468,67 +400,47 @@ test('STEP 8 HTTP: POST /api/v1/support/tickets creates ticket with unique TIK- 
 
 test('STEP 8 HTTP PRIVACY: Tourist viewing ticket detail NEVER sees internal staff notes', async () => {
   const dummyTicket = {
+    id: ticketId,
     _id: ticketId,
     ticketNumber: 'TIK-2026-TEST01',
-    user: touristId,
+    userId: touristId,
     subject: 'Booking rescheduling inquiry',
     status: 'in_progress',
     messages: [
       { sender: touristId, senderRole: 'tourist', message: 'Hello, can I reschedule?', visibility: 'public' },
       { sender: adminId, senderRole: 'admin', message: 'Internal Note: Vendor boat engine undergoing maintenance, verify spare capacity first.', visibility: 'internal' },
       { sender: adminId, senderRole: 'admin', message: 'Yes, rescheduling is possible for tomorrow 10am.', visibility: 'public' }
-    ],
-    toObject: function () {
-      return {
-        _id: this._id,
-        ticketNumber: this.ticketNumber,
-        user: this.user,
-        subject: this.subject,
-        status: this.status,
-        messages: [...this.messages]
-      };
-    }
+    ]
   };
 
-  SupportTicket.findOne = () => ({
-    populate: () => ({
-      populate: () => ({
-        populate: () => ({
-          populate: () => Promise.resolve(dummyTicket)
-        })
-      })
-    })
-  });
+  stub('supportTicket', 'findFirst', async () => dummyTicket);
+  stub('supportTicket', 'findUnique', async () => dummyTicket);
 
-  // 1. Tourist requests ticket detail
   const resTourist = await request(app)
     .get(`/api/v1/support/tickets/${ticketId}`)
     .set('Authorization', `Bearer ${touristToken}`);
 
   assert.equal(resTourist.status, 200);
   assert.equal(resTourist.body.success, true);
-  // Internal note must be filtered out: exactly 2 public messages visible
   assert.equal(resTourist.body.data.messages.length, 2);
   assert.ok(resTourist.body.data.messages.every(m => m.visibility !== 'internal'));
 
-  // 2. Admin requests ticket detail
   const resAdmin = await request(app)
     .get(`/api/v1/support/tickets/${ticketId}`)
     .set('Authorization', `Bearer ${adminToken}`);
 
   assert.equal(resAdmin.status, 200);
-  // Admin sees all 3 messages including internal note
   assert.equal(resAdmin.body.data.messages.length, 3);
   assert.ok(resAdmin.body.data.messages.some(m => m.visibility === 'internal'));
 });
 
 test('STEP 8 HTTP: Admin adds internal note to ticket', async () => {
-  const dummyTicket = {
-    _id: ticketId,
-    messages: [],
-    save: async function () { return this; }
-  };
-  SupportTicket.findById = async () => dummyTicket;
+  let savedMessages = [];
+  stub('supportTicket', 'findUnique', async () => ({ id: ticketId, messages: [] }));
+  stub('supportTicket', 'update', async ({ data }) => {
+    savedMessages = data.messages || [];
+    return { id: ticketId, ...data };
+  });
 
   const res = await request(app)
     .post(`/api/v1/admin/support/tickets/${ticketId}/internal-notes`)
@@ -539,7 +451,7 @@ test('STEP 8 HTTP: Admin adds internal note to ticket', async () => {
 
   assert.equal(res.status, 200);
   assert.equal(res.body.success, true);
-  assert.equal(dummyTicket.messages[0].visibility, 'internal');
+  assert.equal(savedMessages[0].visibility, 'internal');
 });
 
 // ============================================================================
@@ -547,25 +459,17 @@ test('STEP 8 HTTP: Admin adds internal note to ticket', async () => {
 // ============================================================================
 
 test('STEP 8 HTTP: GET /api/v1/admin/dashboard/overview returns comprehensive platform statistics', async () => {
-  User.countDocuments = async () => 45;
-  Vendor.aggregate = async () => [{ _id: 'approved', count: 12 }];
-  Service.aggregate = async () => [{ _id: true, count: 28 }];
-  Booking.aggregate = async () => [{ _id: 'completed', count: 95 }];
-  Payment.aggregate = async () => [{ _id: null, totalGross: 145000, count: 90 }];
-  CommissionTransaction.aggregate = async () => [{ _id: null, totalCommission: 14500 }];
-  Settlement.aggregate = async () => [{ _id: 'completed', totalPaid: 120000 }];
-  RefundRequest.countDocuments = async () => 2;
-  SupportTicket.aggregate = async () => [{ _id: 'open', count: 4 }];
-  Review.aggregate = async () => [{ _id: null, avgRating: 4.7, count: 68 }];
-  AuditLog.find = () => ({
-    populate: () => ({
-      sort: () => ({
-        limit: () => Promise.resolve([
-          { action: 'vendor.approved', createdAt: new Date() }
-        ])
-      })
-    })
-  });
+  stub('user', 'count', async () => 45);
+  stub('vendor', 'groupBy', async () => [{ verificationStatus: 'approved', _count: { _all: 12 } }]);
+  stub('service', 'count', async () => 28);
+  stub('booking', 'groupBy', async () => [{ status: 'completed', _count: { _all: 95 } }]);
+  stub('payment', 'aggregate', async () => ({ _sum: { amount: 145000 }, _count: { _all: 90 } }));
+  stub('commissionTransaction', 'aggregate', async () => ({ _sum: { commissionAmount: 14500, vendorEarning: 130500 } }));
+  stub('settlement', 'groupBy', async () => [{ status: 'completed', _sum: { amount: 120000 }, _count: { _all: 10 } }]);
+  stub('refundRequest', 'count', async () => 2);
+  stub('supportTicket', 'groupBy', async () => [{ status: 'open', _count: { _all: 4 } }]);
+  stub('review', 'groupBy', async () => [{ status: 'approved', _count: { _all: 68 } }]);
+  stub('auditLog', 'findMany', async () => [{ action: 'vendor.approved', timestamp: new Date() }]);
 
   const res = await request(app)
     .get('/api/v1/admin/dashboard/overview')
@@ -580,22 +484,16 @@ test('STEP 8 HTTP: GET /api/v1/admin/dashboard/overview returns comprehensive pl
 
 test('STEP 8 HTTP: PATCH /api/v1/admin/refunds/:id/approve executes refund and returns success', async () => {
   const dummyRefund = {
-    _id: refundId,
-    status: 'pending',
+    id: refundId,
+    status: 'submitted',
     amount: 1500,
-    user: { _id: touristId, name: 'Abebe Tourist', email: 'tourist@example.com' },
-    booking: { _id: bookingId, bookingReference: 'LTTMS-BK-001' },
-    save: async function () { return this; }
+    user: { id: touristId, name: 'Abebe Tourist', email: 'tourist@example.com' },
+    booking: { id: bookingId, bookingReference: 'LTTMS-BK-001' }
   };
 
-  RefundRequest.findById = () => ({
-    populate: () => ({
-      populate: () => Promise.resolve(dummyRefund)
-    })
-  });
+  stub('refundRequest', 'findUnique', async () => dummyRefund);
+  stub('refundRequest', 'update', async ({ data }) => ({ ...dummyRefund, ...data }));
 
-  // Mock Step 7 refund execution engine
-  const paymentRefundService = require('../services/paymentRefundService');
   paymentRefundService.processRefundExecution = async () => ({
     refundRequestId: refundId,
     status: 'completed',
@@ -635,36 +533,25 @@ test('STEP 8: CSV Export utility correctly formats RFC 4180 escaped values', () 
   const csv = convertToCSV(records, fields);
   const lines = csv.split('\r\n');
   assert.equal(lines[0], '"ID","Tour Name","Price"');
-  // Value with quotes and comma must be enclosed in double quotes and inner quotes escaped
   assert.ok(lines[1].includes('"Lake Tana, Monastery ""Holy"" Tour\nLine2"'));
 });
 
 test('STEP 8 HTTP: GET /api/v1/admin/exports/bookings streams RFC 4180 CSV attachment', async () => {
-  Booking.find = () => ({
-    populate: () => ({
-      populate: () => ({
-        populate: () => ({
-          sort: () => ({
-            limit: () => Promise.resolve([
-              {
-                bookingReference: 'LTTMS-BK-TEST01',
-                date: new Date('2026-11-10'),
-                guests: 4,
-                totalAmount: 3200,
-                currency: 'ETB',
-                status: 'confirmed',
-                paymentStatus: 'paid',
-                user: { name: 'Abebe Tourist', email: 'tourist@example.com' },
-                service: { title: 'Blue Nile Falls Hike' },
-                vendor: { businessName: 'Tis Abay Guides' },
-                createdAt: new Date('2026-11-01')
-              }
-            ])
-          })
-        })
-      })
-    })
-  });
+  stub('booking', 'findMany', async () => [
+    {
+      bookingReference: 'LTTMS-BK-TEST01',
+      date: new Date('2026-11-10'),
+      guests: 4,
+      totalAmount: 3200,
+      currency: 'ETB',
+      status: 'confirmed',
+      paymentStatus: 'paid',
+      user: { name: 'Abebe Tourist', email: 'tourist@example.com' },
+      service: { title: 'Blue Nile Falls Hike' },
+      vendor: { businessName: 'Tis Abay Guides' },
+      createdAt: new Date('2026-11-01')
+    }
+  ]);
 
   const res = await request(app)
     .get('/api/v1/admin/exports/bookings')
