@@ -1,6 +1,4 @@
-const RefundRequest = require('../models/RefundRequest');
-const Booking = require('../models/Booking');
-const Payment = require('../models/Payment');
+const { prisma } = require('../config/database');
 const commissionService = require('./commissionService');
 const vendorLedgerService = require('./vendorLedgerService');
 const { releaseCapacity } = require('./capacityService');
@@ -11,16 +9,17 @@ const inFlightRefunds = new Map();
 /**
  * Process and execute a financial refund for an approved RefundRequest
  */
-async function processRefundExecution(refundRequestId, adminUser, options = {}) {
-  const key = refundRequestId.toString();
+async function processRefundExecution(refundRequestId, adminUser) {
+  const key = String(refundRequestId);
   if (inFlightRefunds.has(key)) {
     return inFlightRefunds.get(key);
   }
 
   const execution = (async () => {
-    const refundRequest = await RefundRequest.findById(refundRequestId)
-      .populate('booking')
-      .populate('vendor');
+    const refundRequest = await prisma.refundRequest.findUnique({
+      where: { id: key },
+      include: { booking: true, vendor: true }
+    });
 
     if (!refundRequest) {
       const error = new Error('Refund request not found');
@@ -28,7 +27,6 @@ async function processRefundExecution(refundRequestId, adminUser, options = {}) 
       throw error;
     }
 
-    // Idempotency: If already processed, return immediately
     if (['completed', 'processed'].includes(refundRequest.status)) {
       return {
         success: true,
@@ -44,87 +42,87 @@ async function processRefundExecution(refundRequestId, adminUser, options = {}) 
       throw error;
     }
 
-    // Find payment record
-    const payment = await Payment.findOne({
-      $or: [
-        { booking: booking._id },
-        { txRef: booking.transactionId }
-      ]
+    const payment = await prisma.payment.findFirst({
+      where: {
+        OR: [
+          { bookingId: booking.id },
+          ...(booking.transactionId ? [{ txRef: booking.transactionId }] : [])
+        ]
+      }
     });
 
     const refundAmount = Math.round(Number(refundRequest.amount) * 100) / 100;
 
-    // 1. Reverse platform commission
     let commissionReversal = null;
     try {
       commissionReversal = await commissionService.reverseCommission({
-        bookingId: booking._id,
+        bookingId: booking.id,
         refundAmount
       });
     } catch (commErr) {
       logger.warn({ err: commErr.message }, 'Commission reversal warning');
     }
 
-    // 2. Debit vendor ledger for the vendor's refunded portion
-    const vendorId = refundRequest.vendor?._id || refundRequest.vendor || booking.vendor;
+    const vendorId = refundRequest.vendorId || refundRequest.vendor?.id || booking.vendorId;
     const vendorDebitAmount = commissionReversal ? commissionReversal.reversedVendorShare : refundAmount;
 
     if (vendorId) {
       try {
         await vendorLedgerService.recordRefundDebit({
           vendorId,
-          bookingId: booking._id,
-          refundRequestId: refundRequest._id,
+          bookingId: booking.id,
+          refundRequestId: refundRequest.id,
           amount: vendorDebitAmount,
-          reference: `REF-${refundRequest._id}`,
-          description: `Refund deduction for booking ${booking.bookingReference || booking._id}`
+          reference: `REF-${refundRequest.id}`,
+          description: `Refund deduction for booking ${booking.bookingReference || booking.id}`
         });
       } catch (ledgerErr) {
         logger.warn({ err: ledgerErr.message }, 'Vendor ledger refund debit warning');
       }
     }
 
-    // 3. Update payment status
     if (payment) {
       const isFullRefund = refundAmount >= payment.amount;
-      payment.status = isFullRefund ? 'refunded' : 'partially_refunded';
-      await payment.save();
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: isFullRefund ? 'refunded' : 'partially_refunded' }
+      });
     }
 
-    // 4. Update booking status
-    booking.paymentStatus = 'refunded';
-    booking.status = 'cancelled';
-    await booking.save({ validateBeforeSave: false });
+    await prisma.booking.update({
+      where: { id: booking.id },
+      data: { paymentStatus: 'refunded', status: 'cancelled' }
+    });
 
-    // 5. Release capacity reservation
     try {
-      if (booking.service && booking.date) {
+      if (booking.serviceId && booking.date) {
         await releaseCapacity(
-          booking.service._id || booking.service,
+          booking.serviceId,
           booking.date,
           booking.timeSlot || 'all_day',
           booking.guests || 1,
-          false
+          { fromHold: false }
         );
       }
     } catch (capErr) {
       logger.warn({ err: capErr.message }, 'Capacity release warning during refund execution');
     }
 
-    // 6. Mark refund request as completed/processed
-    refundRequest.status = 'completed';
-    refundRequest.processedAt = new Date();
-    if (adminUser) {
-      refundRequest.processedBy = adminUser.id || adminUser._id;
-    }
-    await refundRequest.save();
+    const updatedRefund = await prisma.refundRequest.update({
+      where: { id: refundRequest.id },
+      data: {
+        status: 'completed',
+        processedAt: new Date(),
+        ...(adminUser ? { reviewedById: String(adminUser.id || adminUser._id) } : {})
+      }
+    });
 
-    logger.info({ refundRequestId, refundAmount }, 'Refund execution completed successfully');
+    logger.info({ refundRequestId: key, refundAmount }, 'Refund execution completed successfully');
 
     return {
       success: true,
       alreadyProcessed: false,
-      refundRequest,
+      refundRequest: updatedRefund,
       refundAmount,
       commissionReversal
     };

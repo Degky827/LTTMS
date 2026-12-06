@@ -1,5 +1,4 @@
-const RefundRequest = require('../models/RefundRequest');
-const Payment = require('../models/Payment');
+const { prisma } = require('../config/database');
 const paymentRefundService = require('../services/paymentRefundService');
 const { notifyUser } = require('../utils/socket');
 const sendEmail = require('../utils/email');
@@ -14,19 +13,23 @@ exports.getRefundRequests = async (req, res, next) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.vendorId) query.vendor = req.query.vendorId;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.vendorId) where.vendorId = String(req.query.vendorId);
 
     const [refunds, total] = await Promise.all([
-      RefundRequest.find(query)
-        .populate('user', 'name email')
-        .populate('vendor', 'businessName')
-        .populate('booking', 'bookingReference totalAmount')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      RefundRequest.countDocuments(query)
+      prisma.refundRequest.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          vendor: { select: { id: true, businessName: true } },
+          booking: { select: { id: true, bookingReference: true, totalAmount: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.refundRequest.count({ where })
     ]);
 
     res.status(200).json({
@@ -47,25 +50,38 @@ exports.getRefundRequests = async (req, res, next) => {
 // @access  Private (Admin)
 exports.getRefundRequestDetail = async (req, res, next) => {
   try {
-    const refund = await RefundRequest.findById(req.params.refundId || req.params.id)
-      .populate('user', 'name email phone')
-      .populate('vendor', 'businessName contact phone')
-      .populate({
-        path: 'booking',
-        populate: [{ path: 'service', select: 'title price category' }]
-      });
+    const id = String(req.params.refundId || req.params.id);
+    const refund = await prisma.refundRequest.findUnique({
+      where: { id },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true } },
+        vendor: { select: { id: true, businessName: true, businessEmail: true, phone: true } },
+        booking: {
+          include: {
+            service: { select: { id: true, title: true, price: true, category: true } }
+          }
+        }
+      }
+    });
 
     if (!refund) {
       return res.status(404).json({ success: false, message: 'Refund request not found' });
     }
 
-    // Associated payment
-    const payment = await Payment.findOne({
-      $or: [
-        { booking: refund.booking?._id },
-        { txRef: refund.booking?.transactionId }
-      ]
-    }).select('-rawWebhookPayload');
+    const paymentRaw = await prisma.payment.findFirst({
+      where: {
+        OR: [
+          ...(refund.booking?.id ? [{ bookingId: refund.booking.id }] : []),
+          ...(refund.booking?.transactionId ? [{ txRef: refund.booking.transactionId }] : [])
+        ]
+      }
+    });
+
+    let payment = null;
+    if (paymentRaw) {
+      const { rawWebhookPayload, ...safePayment } = paymentRaw;
+      payment = safePayment;
+    }
 
     res.status(200).json({
       success: true,
@@ -84,31 +100,36 @@ exports.getRefundRequestDetail = async (req, res, next) => {
 // @access  Private (Admin)
 exports.approveRefund = async (req, res, next) => {
   try {
-    const refund = await RefundRequest.findById(req.params.refundId || req.params.id)
-      .populate('user')
-      .populate('booking');
+    const id = String(req.params.refundId || req.params.id);
+    const existing = await prisma.refundRequest.findUnique({
+      where: { id },
+      include: { user: true, booking: true }
+    });
 
-    if (!refund) {
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Refund request not found' });
     }
 
-    if (['approved', 'completed', 'processed'].includes(refund.status)) {
-      return res.status(400).json({ success: false, message: `Refund is already in status '${refund.status}'` });
+    if (['approved', 'completed', 'processed'].includes(existing.status)) {
+      return res.status(400).json({ success: false, message: `Refund is already in status '${existing.status}'` });
     }
 
-    refund.status = 'approved';
-    refund.reviewedBy = req.user.id;
-    refund.reviewedAt = new Date();
-    if (req.body.adminNote) refund.adminNote = req.body.adminNote;
-    await refund.save();
+    const refund = await prisma.refundRequest.update({
+      where: { id },
+      data: {
+        status: 'approved',
+        reviewedById: String(req.user.id || req.user._id),
+        reviewedAt: new Date(),
+        ...(req.body.adminNote ? { adminNote: req.body.adminNote } : {})
+      },
+      include: { user: true, booking: true }
+    });
 
-    // Trigger financial execution (Step 7)
-    const execution = await paymentRefundService.processRefundExecution(refund._id, req.user);
+    const execution = await paymentRefundService.processRefundExecution(refund.id, req.user);
 
-    // Notify user
     if (refund.user) {
-      notifyUser(refund.user._id, 'refund:approved', {
-        refundId: refund._id,
+      notifyUser(refund.user.id, 'refund:approved', {
+        refundId: refund.id,
         amount: refund.amount,
         status: 'approved'
       });
@@ -147,28 +168,37 @@ exports.approveRefund = async (req, res, next) => {
 // @access  Private (Admin)
 exports.rejectRefund = async (req, res, next) => {
   try {
+    const id = String(req.params.refundId || req.params.id);
     const { reason, adminNote } = req.body;
-    const refund = await RefundRequest.findById(req.params.refundId || req.params.id).populate('user');
+    const existing = await prisma.refundRequest.findUnique({
+      where: { id },
+      include: { user: true }
+    });
 
-    if (!refund) {
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Refund request not found' });
     }
 
-    if (['completed', 'processed'].includes(refund.status)) {
+    if (['completed', 'processed'].includes(existing.status)) {
       return res.status(400).json({ success: false, message: 'Completed refunds cannot be rejected' });
     }
 
-    refund.status = 'rejected';
-    refund.reviewedBy = req.user.id;
-    refund.reviewedAt = new Date();
-    refund.rejectionReason = reason || 'Refund request declined according to booking cancellation policy';
-    if (adminNote) refund.adminNote = adminNote;
-    await refund.save();
+    const rejectionReason = reason || 'Refund request declined according to booking cancellation policy';
+    const refund = await prisma.refundRequest.update({
+      where: { id },
+      data: {
+        status: 'rejected',
+        reviewedById: String(req.user.id || req.user._id),
+        reviewedAt: new Date(),
+        rejectionReason,
+        ...(adminNote ? { adminNote } : {})
+      },
+      include: { user: true }
+    });
 
-    // Notify user
     if (refund.user) {
-      notifyUser(refund.user._id, 'refund:rejected', {
-        refundId: refund._id,
+      notifyUser(refund.user.id, 'refund:rejected', {
+        refundId: refund.id,
         reason: refund.rejectionReason
       });
 
@@ -203,7 +233,7 @@ exports.rejectRefund = async (req, res, next) => {
 // @access  Private (Admin)
 exports.retryRefund = async (req, res, next) => {
   try {
-    const execution = await processRefundExecution(req.params.refundId || req.params.id, req.user);
+    const execution = await paymentRefundService.processRefundExecution(req.params.refundId || req.params.id, req.user);
     res.status(200).json({
       success: true,
       message: 'Refund execution retried successfully',
