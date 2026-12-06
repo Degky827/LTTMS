@@ -1,17 +1,36 @@
-const User = require('../models/User');
-const Vendor = require('../models/Vendor');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { authenticator } = require('otplib');
+const { prisma } = require('../config/database');
 const logger = require('../utils/logger');
 const sendEmail = require('../utils/email');
-const { blacklistToken } = require('../middleware/auth');
+const { blacklistToken } = require('../middlewares/auth');
 const authService = require('../services/authService');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION = 30 * 60 * 1000; // 30 minutes
 
-// ========== HELPERS ==========
+function isAccountLocked(user) {
+  return Boolean(user?.lockUntil && new Date(user.lockUntil).getTime() > Date.now());
+}
+
+async function matchUserPassword(enteredPassword, hashedPassword) {
+  if (!enteredPassword || !hashedPassword) return false;
+  return bcrypt.compare(enteredPassword, hashedPassword);
+}
+
+async function hashUserPassword(password) {
+  const salt = await bcrypt.genSalt(12);
+  return bcrypt.hash(password, salt);
+}
+
+function createHashedTokenPair(ttlMs) {
+  const plainToken = crypto.randomBytes(32).toString('hex');
+  const hashedToken = crypto.createHash('sha256').update(plainToken).digest('hex');
+  const expiresAt = new Date(Date.now() + ttlMs);
+  return { plainToken, hashedToken, expiresAt };
+}
 
 const sendTokenResponse = async (user, statusCode, res, rememberMe = false, reqContext = {}) => {
   const tokenData = await authService.issueTokenPair(user, rememberMe, reqContext);
@@ -31,7 +50,7 @@ const sendTokenResponse = async (user, statusCode, res, rememberMe = false, reqC
   res.cookie('accessToken', accessToken, { ...cookieOptions, maxAge: accessMaxAge });
   res.cookie('refreshToken', refreshToken, { ...cookieOptions, maxAge: refreshMaxAge });
 
-  logger.info({ userId: user._id, role: user.role }, 'Auth token issued');
+  logger.info({ userId: user.id || user._id, role: user.role }, 'Auth token issued');
 
   const safeUser = authService.sanitizeUser(user);
 
@@ -58,7 +77,7 @@ exports.register = async (req, res) => {
   try {
     const {
       name,
-      email,
+      email: rawEmail,
       password,
       phone,
       role: requestedRole,
@@ -68,11 +87,12 @@ exports.register = async (req, res) => {
       businessDesc
     } = req.body;
 
+    const email = typeof rawEmail === 'string' ? rawEmail.toLowerCase().trim() : '';
+
     if (!name || !email || !password) {
       return res.status(400).json({ success: false, message: 'Name, email, and password are required' });
     }
 
-    // Strict guard against public escalation to admin, super_admin, or support
     if (requestedRole && !['tourist', 'vendor'].includes(requestedRole)) {
       return res.status(400).json({
         success: false,
@@ -80,44 +100,47 @@ exports.register = async (req, res) => {
       });
     }
 
-    const existingUser = await User.findOne({ email });
+    const existingUser = await prisma.user.findUnique({ where: { email } });
     if (existingUser) {
       return res.status(409).json({ success: false, message: 'An account with this email already exists' });
     }
 
     const role = requestedRole === 'vendor' ? 'vendor' : 'tourist';
+    const hashedPassword = await hashUserPassword(password);
+    const { plainToken: verificationToken, hashedToken, expiresAt } = createHashedTokenPair(24 * 60 * 60 * 1000);
 
-    const user = await User.create({
-      name,
-      email,
-      password,
-      phone,
-      role,
-      isActive: true,
-      isSuspended: false
+    const user = await prisma.user.create({
+      data: {
+        name,
+        email,
+        password: hashedPassword,
+        phone: phone || null,
+        role,
+        isActive: true,
+        isSuspended: false,
+        verificationToken: hashedToken,
+        verificationTokenExpire: expiresAt
+      }
     });
 
-    // If registered as vendor, initialize pending vendor profile for admin approval workflow
     if (role === 'vendor') {
       try {
         const resolvedBusinessName = businessName || `${name}'s Tourism Services`;
-        await Vendor.create({
-          user: user._id,
-          businessName: resolvedBusinessName,
-          businessType: businessType || 'tour_operator',
-          location: location || 'Bahir Dar',
-          description: businessDesc || null,
-          status: 'pending'
+        await prisma.vendor.create({
+          data: {
+            userId: user.id,
+            businessName: resolvedBusinessName,
+            businessType: businessType || 'tour_operator',
+            location: location || 'Bahir Dar',
+            description: businessDesc || null,
+            status: 'pending'
+          }
         });
-        auditLog('vendor.registered.pending', user._id, { businessName: resolvedBusinessName, status: 'pending' });
+        auditLog('vendor.registered.pending', user.id, { businessName: resolvedBusinessName, status: 'pending' });
       } catch (vendorErr) {
-        logger.warn({ err: vendorErr.message, userId: user._id }, 'Vendor record initialization note');
+        logger.warn({ err: vendorErr.message, userId: user.id }, 'Vendor record initialization note');
       }
     }
-
-    // Generate single-use verification token
-    const verificationToken = user.generateVerificationToken();
-    await user.save({ validateBeforeSave: false });
 
     const verifyUrl = `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/verify-email/${verificationToken}`;
 
@@ -126,9 +149,9 @@ exports.register = async (req, res) => {
       subject: 'Verify your Lake Tana account',
       template: 'email-verification',
       context: { name: user.name, url: verifyUrl }
-    });
+    }).catch(() => {});
 
-    auditLog('user.register', user._id, { role: user.role });
+    auditLog('user.register', user.id, { role: user.role });
 
     const reqContext = { ip: req.ip, userAgent: req.headers['user-agent'] };
     await sendTokenResponse(user, 201, res, false, reqContext);
@@ -141,48 +164,55 @@ exports.register = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { email, password, rememberMe } = req.body;
+    const { email: rawEmail, password, rememberMe } = req.body;
+    const email = typeof rawEmail === 'string' ? rawEmail.toLowerCase().trim() : '';
 
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Please provide an email and password' });
     }
 
-    const user = await User.findOne({ email }).select('+password');
+    const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 
-    // Check if account is locked due to excessive failed attempts
-    if (user.isLocked()) {
-      const remaining = Math.ceil((user.lockUntil - Date.now()) / 60000);
+    if (isAccountLocked(user)) {
+      const remaining = Math.ceil((new Date(user.lockUntil).getTime() - Date.now()) / 60000);
       return res.status(423).json({
         success: false,
         message: `Account locked. Try again in ${remaining} minute(s).`
       });
     }
 
-    const isMatch = await user.matchPassword(password);
+    const isMatch = await matchUserPassword(password, user.password);
 
     if (!isMatch) {
-      user.loginAttempts = (user.loginAttempts || 0) + 1;
-      if (user.loginAttempts >= MAX_LOGIN_ATTEMPTS) {
-        user.lockUntil = Date.now() + LOCK_DURATION;
-        await user.save({ validateBeforeSave: false });
-        auditLog('user.locked', user._id, { reason: 'Max login attempts' });
+      const nextAttempts = (user.loginAttempts || 0) + 1;
+      if (nextAttempts >= MAX_LOGIN_ATTEMPTS) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            loginAttempts: nextAttempts,
+            lockUntil: new Date(Date.now() + LOCK_DURATION)
+          }
+        });
+        auditLog('user.locked', user.id, { reason: 'Max login attempts' });
         return res.status(423).json({
           success: false,
           message: `Account locked due to ${MAX_LOGIN_ATTEMPTS} failed attempts. Try again in 30 minutes.`
         });
       }
-      await user.save({ validateBeforeSave: false });
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { loginAttempts: nextAttempts }
+      });
       return res.status(401).json({
         success: false,
-        message: `Invalid email or password. ${MAX_LOGIN_ATTEMPTS - user.loginAttempts} attempt(s) remaining.`
+        message: `Invalid email or password. ${MAX_LOGIN_ATTEMPTS - nextAttempts} attempt(s) remaining.`
       });
     }
 
-    // Check account active and suspended status
     if (user.isActive === false) {
       return res.status(403).json({
         success: false,
@@ -197,26 +227,28 @@ exports.login = async (req, res) => {
       });
     }
 
-    // Reset login attempts on success
-    user.loginAttempts = 0;
-    user.lockUntil = undefined;
-    user.lastLogin = Date.now();
-    await user.save({ validateBeforeSave: false });
+    const updatedUser = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        loginAttempts: 0,
+        lockUntil: null,
+        lastLogin: new Date()
+      }
+    });
 
-    auditLog('user.login', user._id, { role: user.role });
+    auditLog('user.login', updatedUser.id, { role: updatedUser.role });
 
-    // Check 2FA
-    if (user.twoFactorEnabled) {
-      const code = authenticator.generate(user.twoFactorSecret);
+    if (updatedUser.twoFactorEnabled) {
+      const code = authenticator.generate(updatedUser.twoFactorSecret);
       await sendEmail({
-        to: user.email,
+        to: updatedUser.email,
         subject: 'Your 2FA verification code',
         template: '2fa-code',
-        context: { name: user.name, code }
-      });
+        context: { name: updatedUser.name, code }
+      }).catch(() => {});
 
       const twoFactorToken = jwt.sign(
-        { id: user._id, type: '2fa', role: user.role },
+        { id: updatedUser.id, type: '2fa', role: updatedUser.role },
         process.env.JWT_SECRET,
         { expiresIn: '10m' }
       );
@@ -229,7 +261,7 @@ exports.login = async (req, res) => {
     }
 
     const reqContext = { ip: req.ip, userAgent: req.headers['user-agent'] };
-    await sendTokenResponse(user, 200, res, rememberMe, reqContext);
+    await sendTokenResponse(updatedUser, 200, res, rememberMe, reqContext);
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -251,7 +283,7 @@ exports.verifyTwoFactor = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid or expired 2FA token' });
     }
 
-    const user = await User.findById(decoded.id).select('+twoFactorSecret');
+    const user = await prisma.user.findUnique({ where: { id: String(decoded.id) } });
     if (!user) {
       return res.status(401).json({ success: false, message: 'User not found' });
     }
@@ -261,7 +293,7 @@ exports.verifyTwoFactor = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid 2FA code' });
     }
 
-    auditLog('user.2fa.verify', user._id);
+    auditLog('user.2fa.verify', user.id);
 
     const reqContext = { ip: req.ip, userAgent: req.headers['user-agent'] };
     await sendTokenResponse(user, 200, res, false, reqContext);
@@ -274,13 +306,16 @@ exports.verifyTwoFactor = async (req, res) => {
 
 exports.enableTwoFactor = async (req, res) => {
   try {
+    const userId = String(req.user.id || req.user._id);
     const secret = authenticator.generateSecret();
-    req.user.twoFactorSecret = secret;
-    await req.user.save({ validateBeforeSave: false });
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { twoFactorSecret: secret }
+    });
 
     const otpauth = authenticator.keyuri(req.user.email, 'Lake Tana Eco-Tourism', secret);
-
-    auditLog('user.2fa.enable', req.user._id);
+    auditLog('user.2fa.enable', userId);
 
     res.status(200).json({
       success: true,
@@ -297,12 +332,16 @@ exports.enableTwoFactor = async (req, res) => {
 
 exports.disableTwoFactor = async (req, res) => {
   try {
-    req.user.twoFactorEnabled = false;
-    req.user.twoFactorSecret = undefined;
-    await req.user.save({ validateBeforeSave: false });
+    const userId = String(req.user.id || req.user._id);
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        twoFactorEnabled: false,
+        twoFactorSecret: null
+      }
+    });
 
-    auditLog('user.2fa.disable', req.user._id);
-
+    auditLog('user.2fa.disable', userId);
     res.status(200).json({ success: true, message: '2FA disabled.' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -315,22 +354,27 @@ exports.verifyEmail = async (req, res) => {
   try {
     const hashedToken = crypto.createHash('sha256').update(req.params.token).digest('hex');
 
-    const user = await User.findOne({
-      verificationToken: hashedToken,
-      verificationTokenExpire: { $gt: Date.now() }
+    const user = await prisma.user.findFirst({
+      where: {
+        verificationToken: hashedToken,
+        verificationTokenExpire: { gt: new Date() }
+      }
     });
 
     if (!user) {
       return res.status(400).json({ success: false, message: 'Invalid or expired verification token' });
     }
 
-    user.isVerified = true;
-    user.verificationToken = undefined;
-    user.verificationTokenExpire = undefined;
-    await user.save({ validateBeforeSave: false });
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        isVerified: true,
+        verificationToken: null,
+        verificationTokenExpire: null
+      }
+    });
 
-    auditLog('user.verify', user._id);
-
+    auditLog('user.verify', user.id);
     res.status(200).json({ success: true, message: 'Email verified successfully. You can now log in.' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -341,15 +385,15 @@ exports.verifyEmail = async (req, res) => {
 
 exports.resendVerification = async (req, res) => {
   try {
-    const email = req.body?.email || req.user?.email;
+    const rawEmail = req.body?.email || req.user?.email;
+    const email = typeof rawEmail === 'string' ? rawEmail.toLowerCase().trim() : '';
 
     if (!email) {
       return res.status(400).json({ success: false, message: 'Please provide an email address' });
     }
 
-    const user = await User.findOne({ email });
+    const user = await prisma.user.findUnique({ where: { email } });
 
-    // Prevent user enumeration: generic success response
     if (!user) {
       return res.status(200).json({
         success: true,
@@ -364,9 +408,14 @@ exports.resendVerification = async (req, res) => {
       });
     }
 
-    // Generate single-use verification token with 24h expiration
-    const verificationToken = user.generateVerificationToken();
-    await user.save({ validateBeforeSave: false });
+    const { plainToken: verificationToken, hashedToken, expiresAt } = createHashedTokenPair(24 * 60 * 60 * 1000);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        verificationToken: hashedToken,
+        verificationTokenExpire: expiresAt
+      }
+    });
 
     const verifyUrl = `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/verify-email/${verificationToken}`;
 
@@ -375,9 +424,9 @@ exports.resendVerification = async (req, res) => {
       subject: 'Verify your Lake Tana account',
       template: 'email-verification',
       context: { name: user.name, url: verifyUrl }
-    });
+    }).catch(() => {});
 
-    auditLog('user.resendVerification', user._id);
+    auditLog('user.resendVerification', user.id);
 
     res.status(200).json({
       success: true,
@@ -392,14 +441,13 @@ exports.resendVerification = async (req, res) => {
 
 exports.forgotPassword = async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = typeof req.body?.email === 'string' ? req.body.email.toLowerCase().trim() : '';
     if (!email) {
       return res.status(400).json({ success: false, message: 'Please provide an email address' });
     }
 
-    const user = await User.findOne({ email });
+    const user = await prisma.user.findUnique({ where: { email } });
 
-    // Always return success to prevent email enumeration
     if (!user) {
       return res.status(200).json({
         success: true,
@@ -407,8 +455,14 @@ exports.forgotPassword = async (req, res) => {
       });
     }
 
-    const resetToken = user.generateResetToken();
-    await user.save({ validateBeforeSave: false });
+    const { plainToken: resetToken, hashedToken, expiresAt } = createHashedTokenPair(60 * 60 * 1000);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetPasswordToken: hashedToken,
+        resetPasswordExpire: expiresAt
+      }
+    });
 
     const resetUrl = `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/reset-password/${resetToken}`;
 
@@ -417,9 +471,9 @@ exports.forgotPassword = async (req, res) => {
       subject: 'Password reset request for Lake Tana',
       template: 'password-reset',
       context: { name: user.name, url: resetUrl }
-    });
+    }).catch(() => {});
 
-    auditLog('user.forgotPassword', user._id);
+    auditLog('user.forgotPassword', user.id);
 
     res.status(200).json({
       success: true,
@@ -436,9 +490,11 @@ exports.resetPassword = async (req, res) => {
   try {
     const hashedToken = crypto.createHash('sha256').update(req.params.token).digest('hex');
 
-    const user = await User.findOne({
-      resetPasswordToken: hashedToken,
-      resetPasswordExpire: { $gt: Date.now() }
+    const user = await prisma.user.findFirst({
+      where: {
+        resetPasswordToken: hashedToken,
+        resetPasswordExpire: { gt: new Date() }
+      }
     });
 
     if (!user) {
@@ -450,27 +506,29 @@ exports.resetPassword = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
     }
 
-    user.password = password;
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpire = undefined;
-    user.loginAttempts = 0;
-    user.lockUntil = undefined;
-    user.passwordChangedAt = new Date();
-    await user.save();
+    const hashedPassword = await hashUserPassword(password);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: hashedPassword,
+        resetPasswordToken: null,
+        resetPasswordExpire: null,
+        loginAttempts: 0,
+        lockUntil: null,
+        passwordChangedAt: new Date()
+      }
+    });
 
-    // Invalidate all existing sessions on password reset
-    await authService.revokeAllUserTokens(user._id, 'password_reset');
+    await authService.revokeAllUserTokens(user.id, 'password_reset');
 
-    // Send confirmation email
     await sendEmail({
       to: user.email,
       subject: 'Your Password Has Been Reset - Lake Tana',
       template: 'password-reset-success',
       context: { name: user.name }
-    });
+    }).catch(() => {});
 
-    auditLog('user.resetPassword', user._id);
-
+    auditLog('user.resetPassword', user.id);
     res.status(200).json({ success: true, message: 'Password reset successful. You can now log in.' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -492,24 +550,28 @@ exports.changePassword = async (req, res) => {
       return res.status(400).json({ success: false, message: 'New password cannot be the same as current password' });
     }
 
-    const user = await User.findById(req.user.id).select('+password');
+    const userId = String(req.user.id || req.user._id);
+    const user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const isMatch = await user.matchPassword(currentPassword);
+    const isMatch = await matchUserPassword(currentPassword, user.password);
     if (!isMatch) {
       return res.status(401).json({ success: false, message: 'Current password is incorrect' });
     }
 
-    user.password = newPassword;
-    user.passwordChangedAt = new Date();
-    await user.save();
+    const hashedPassword = await hashUserPassword(newPassword);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: hashedPassword,
+        passwordChangedAt: new Date()
+      }
+    });
 
-    // Revoke all existing refresh sessions for this user
-    await authService.revokeAllUserTokens(user._id, 'password_change');
+    await authService.revokeAllUserTokens(user.id, 'password_change');
 
-    // Blacklist current access token
     if (req.token) {
       blacklistToken(req.token);
     }
@@ -517,15 +579,14 @@ exports.changePassword = async (req, res) => {
     res.clearCookie('accessToken');
     res.clearCookie('refreshToken');
 
-    // Send security notification email
     await sendEmail({
       to: user.email,
       subject: 'Security Alert: Password Changed - Lake Tana',
       template: 'password-changed',
       context: { name: user.name }
-    });
+    }).catch(() => {});
 
-    auditLog('user.changePassword', user._id);
+    auditLog('user.changePassword', user.id);
 
     res.status(200).json({
       success: true,
@@ -540,7 +601,6 @@ exports.changePassword = async (req, res) => {
 
 exports.refresh = async (req, res) => {
   try {
-    // Extract refresh token from HTTP-only cookie OR request body (supporting both modern cookie & client storage)
     const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
 
     if (!refreshToken) {
@@ -594,7 +654,7 @@ exports.refresh = async (req, res) => {
     res.cookie('accessToken', tokens.accessToken, { ...cookieOptions, maxAge: 15 * 60 * 1000 });
     res.cookie('refreshToken', tokens.refreshToken, { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 });
 
-    logger.info({ userId: user._id, family: tokens.family }, 'Refresh token rotated successfully');
+    logger.info({ userId: user.id || user._id, family: tokens.family }, 'Refresh token rotated successfully');
 
     res.status(200).json({
       success: true,
@@ -607,7 +667,7 @@ exports.refresh = async (req, res) => {
         user: safeUser
       }
     });
-  } catch (err) {
+  } catch {
     return res.status(401).json({ success: false, message: 'Invalid or expired refresh token' });
   }
 };
@@ -628,7 +688,7 @@ exports.logout = async (req, res) => {
   res.clearCookie('accessToken');
   res.clearCookie('refreshToken');
 
-  auditLog('user.logout', req.user?._id);
+  auditLog('user.logout', req.user?.id || req.user?._id);
 
   res.status(200).json({ success: true, message: 'Logged out successfully' });
 };
@@ -636,10 +696,13 @@ exports.logout = async (req, res) => {
 // ========== LOGOUT ALL SESSIONS ==========
 
 exports.logoutAll = async (req, res) => {
-  if (req.user?._id) {
-    await authService.revokeAllUserTokens(req.user._id, 'logout_all');
-    req.user.passwordChangedAt = new Date();
-    await req.user.save({ validateBeforeSave: false });
+  const userId = req.user?.id || req.user?._id;
+  if (userId) {
+    await authService.revokeAllUserTokens(userId, 'logout_all');
+    await prisma.user.update({
+      where: { id: String(userId) },
+      data: { passwordChangedAt: new Date() }
+    }).catch(() => {});
   }
 
   if (req.token) {
@@ -649,15 +712,15 @@ exports.logoutAll = async (req, res) => {
   res.clearCookie('accessToken');
   res.clearCookie('refreshToken');
 
-  auditLog('user.logoutAll', req.user?._id);
-
+  auditLog('user.logoutAll', userId);
   res.status(200).json({ success: true, message: 'Logged out from all sessions successfully' });
 };
 
-// ========== GET ME (USER PROFILE) ==========
+// ========== GET ME ==========
 
 exports.getMe = async (req, res) => {
-  const user = await User.findById(req.user.id);
+  const userId = String(req.user.id || req.user._id);
+  const user = await prisma.user.findUnique({ where: { id: userId } });
   const safeUser = authService.sanitizeUser(user || req.user);
 
   res.status(200).json({
@@ -667,28 +730,31 @@ exports.getMe = async (req, res) => {
   });
 };
 
-// ========== UPDATE PROFILE (MASS ASSIGNMENT PROTECTED) ==========
+// ========== UPDATE PROFILE ==========
 
 exports.updateProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user) {
+    const userId = String(req.user.id || req.user._id);
+    const existing = await prisma.user.findUnique({ where: { id: userId } });
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
     const { name, phone, bio, languagePreference, avatar } = req.body;
+    const updateData = {};
+    if (name !== undefined) updateData.name = name;
+    if (phone !== undefined) updateData.phone = phone;
+    if (bio !== undefined) updateData.bio = bio;
+    if (languagePreference !== undefined) updateData.languagePreference = languagePreference;
+    if (avatar !== undefined) updateData.avatar = avatar;
 
-    // Apply only whitelisted safe fields (strict mass-assignment protection)
-    if (name !== undefined) user.name = name;
-    if (phone !== undefined) user.phone = phone;
-    if (bio !== undefined) user.bio = bio;
-    if (languagePreference !== undefined) user.languagePreference = languagePreference;
-    if (avatar !== undefined) user.avatar = avatar;
-
-    await user.save();
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: updateData
+    });
 
     const safeUser = authService.sanitizeUser(user);
-    auditLog('user.profile.update', user._id);
+    auditLog('user.profile.update', user.id);
 
     res.status(200).json({
       success: true,
@@ -704,13 +770,14 @@ exports.updateProfile = async (req, res) => {
 // ========== GET ACCOUNT STATUS ==========
 
 exports.getAccountStatus = async (req, res) => {
-  const user = await User.findById(req.user.id);
+  const userId = String(req.user.id || req.user._id);
+  const user = await prisma.user.findUnique({ where: { id: userId } });
   const target = user || req.user;
 
   res.status(200).json({
     success: true,
     data: {
-      id: target._id || target.id,
+      id: target.id || target._id,
       email: target.email,
       role: target.role,
       isActive: target.isActive !== false,
@@ -718,7 +785,7 @@ exports.getAccountStatus = async (req, res) => {
       suspendedReason: target.suspendedReason || null,
       isVerified: Boolean(target.isVerified),
       twoFactorEnabled: Boolean(target.twoFactorEnabled),
-      isLocked: target.isLocked ? target.isLocked() : false,
+      isLocked: isAccountLocked(target),
       loginAttempts: target.loginAttempts || 0,
       createdAt: target.createdAt
     }
@@ -729,7 +796,7 @@ exports.getAccountStatus = async (req, res) => {
 
 exports.getActiveSessions = async (req, res) => {
   try {
-    const userId = req.user._id || req.user.id;
+    const userId = req.user.id || req.user._id;
     const sessions = await authService.getUserActiveSessions(userId);
 
     res.status(200).json({
@@ -746,7 +813,7 @@ exports.getActiveSessions = async (req, res) => {
 
 exports.revokeSession = async (req, res) => {
   try {
-    const userId = req.user._id || req.user.id;
+    const userId = req.user.id || req.user._id;
     const sessionId = req.params.id;
 
     const revoked = await authService.revokeSessionById(userId, sessionId);

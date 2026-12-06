@@ -7,19 +7,19 @@ const {
   forgotPassword, resetPassword, changePassword,
   enableTwoFactor, disableTwoFactor, verifyTwoFactor
 } = require('../controllers/authController');
-const { protect } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   authLimiter,
   passwordResetLimiter,
   verificationLimiter,
   refreshLimiter
-} = require('../middleware/rateLimiters');
+} = require('../middlewares/rateLimiters');
 const {
   registerSchema, loginSchema, refreshSchema, updateProfileSchema,
   resendVerificationSchema, forgotPasswordSchema, resetPasswordSchema,
   changePasswordSchema, twoFactorSchema
-} = require('../validation/authSchemas');
+} = require('../validators/authSchemas');
 
 const router = express.Router();
 
