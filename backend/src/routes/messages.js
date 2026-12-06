@@ -7,9 +7,9 @@ const {
 
 const router = express.Router();
 
-const { protect } = require('../middleware/auth');
-const validate = require('../middleware/validate');
-const { sendMessageSchema } = require('../validation/messageSchemas');
+const { protect } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
+const { sendMessageSchema } = require('../validators/messageSchemas');
 
 router.use(protect);
 
