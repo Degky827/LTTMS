@@ -27,9 +27,9 @@ const adminExportsController = require('../controllers/adminExportsController');
 const reviewController = require('../controllers/reviewController');
 
 const router = express.Router();
-const { protect, authorize } = require('../middleware/auth');
-const validate = require('../middleware/validate');
-const { adminUserStatusSchema, adminAssignRoleSchema } = require('../validation/authSchemas');
+const { protect, authorize } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
+const { adminUserStatusSchema, adminAssignRoleSchema } = require('../validators/authSchemas');
 
 // Require authentication and administrative role (super_admin or admin)
 router.use(protect);
