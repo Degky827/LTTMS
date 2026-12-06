@@ -55,7 +55,7 @@ export const BecomeVendorSection: React.FC = () => {
                 )}
               </h2>
 
-              <p className="mt-4 text-sm sm:text-base text-gray-200 leading-relaxed font-normal">
+              <p className="mt-4 text-sm sm:text-base text-sand/90 leading-relaxed font-normal">
                 {language === 'am'
                   ? 'የጀልባ ባለንብረት፣ አስጎብኚ፣ የሆቴል ወይም የባህል ምግብ አቅራቢ ነዎት? በኤልቲቲኤምኤስ ይመዝገቡና በቀጥታ ከተጓዦች ጋር ይገናኙ።'
                   : 'Are you a licensed boat captain, registered tour guide, eco-lodge owner, or cultural dining host in Bahir Dar? Join our verified marketplace to accept guaranteed reservations.'}
@@ -64,7 +64,7 @@ export const BecomeVendorSection: React.FC = () => {
               <div className="mt-8 flex flex-col sm:flex-row items-center gap-3">
                 <Link
                   href="/vendor/register"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-amber hover:bg-amber/90 text-slate-950 font-extrabold text-sm shadow-lg transition-all transform hover:-translate-y-0.5 active:translate-y-0"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-amber hover:bg-amber/90 text-neutral-950 font-extrabold text-sm shadow-lg transition-all transform hover:-translate-y-0.5 active:translate-y-0"
                 >
                   <span>{language === 'am' ? 'አሁን አቅራቢ ሆነው ይመዝገቡ' : 'Register as a Vendor'}</span>
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -97,7 +97,7 @@ export const BecomeVendorSection: React.FC = () => {
                     <h3 className="text-sm font-bold font-heading text-white">
                       {language === 'am' ? perk.titleAm : perk.titleEn}
                     </h3>
-                    <p className="text-xs text-gray-300 mt-0.5 font-normal">
+                    <p className="text-xs text-sand/80 mt-0.5 font-normal">
                       {language === 'am' ? perk.descAm : perk.descEn}
                     </p>
                   </div>

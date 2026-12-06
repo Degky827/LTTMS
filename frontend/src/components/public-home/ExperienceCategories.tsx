@@ -101,7 +101,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'ባህላዊ ምግብ እና የቡና ሥነ-ሥርዓት',
       descEn: 'Authentic Amhara cuisine, lake fish, and traditional Buna ceremonies.',
       descAm: 'የጣና ትኩስ አሳ፣ የባሕር ዳር ባህላዊ ምግቦች እና እውነተኛ የቡና ቁርስ።',
-      color: 'from-orange-600/10 to-amber-600/10 text-amber-700 dark:text-amber-400',
+      color: 'from-amber/15 to-amber/5 text-warning dark:text-amber',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />

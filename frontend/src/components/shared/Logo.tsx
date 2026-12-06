@@ -69,7 +69,7 @@ export const Logo: React.FC<LogoProps> = ({
             <span
               className={cn(
                 'text-[10px] sm:text-[11px] font-medium tracking-wide uppercase',
-                isDark ? 'text-gray-300' : 'text-text-secondary dark:text-gray-300'
+                isDark ? 'text-neutral-300' : 'text-text-secondary dark:text-neutral-300'
               )}
             >
               Lake Tana Eco-Tourism

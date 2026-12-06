@@ -95,7 +95,7 @@ export const LakeTanaStory: React.FC = () => {
             </p>
             <Link
               href="/about"
-              className="inline-flex items-center gap-2 text-xs font-bold text-[#244B3A] dark:text-emerald-400 hover:underline"
+              className="inline-flex items-center gap-2 text-xs font-bold text-eco dark:text-eco-light hover:underline"
             >
               <span>{language === 'am' ? 'ስለ ገዳማት ሙሉ ዝርዝር' : 'Read full history & mission'}</span>
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -111,7 +111,7 @@ export const LakeTanaStory: React.FC = () => {
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
             <div className="absolute bottom-4 left-4 right-4 text-white">
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">Zege Peninsula</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-eco-light">Zege Peninsula</span>
               <h4 className="text-base font-bold font-heading">Ura Kidane Mehret</h4>
             </div>
           </div>
@@ -127,7 +127,7 @@ export const LakeTanaStory: React.FC = () => {
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
             <div className="absolute bottom-4 left-4 right-4 text-white">
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">Tis Abay</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-eco-light">Tis Abay</span>
               <h4 className="text-base font-bold font-heading">Tis Issat — Smoke of Fire</h4>
             </div>
           </div>
@@ -154,7 +154,7 @@ export const LakeTanaStory: React.FC = () => {
             </p>
             <Link
               href="/destinations/blue-nile-falls"
-              className="inline-flex items-center gap-2 text-xs font-bold text-[#244B3A] dark:text-emerald-400 hover:underline"
+              className="inline-flex items-center gap-2 text-xs font-bold text-eco dark:text-eco-light hover:underline"
             >
               <span>{language === 'am' ? 'ስለ ጢስ አባይ ጉብኝቶች' : 'Explore Blue Nile Falls trips'}</span>
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
