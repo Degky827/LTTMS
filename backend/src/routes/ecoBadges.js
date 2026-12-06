@@ -11,13 +11,13 @@ const {
 } = require('../controllers/ecoBadgeController');
 
 const router = express.Router();
-const { protect, authorize, optionalAuth } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect, authorize, optionalAuth } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   createBadgeSchema,
   applyBadgeSchema,
   reviewBadgeApplicationSchema
-} = require('../validation/ecoBadgeSchemas');
+} = require('../validators/ecoBadgeSchemas');
 
 /**
  * @openapi
