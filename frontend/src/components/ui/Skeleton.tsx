@@ -26,7 +26,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
     <div
       aria-hidden="true"
       className={cn(
-        'animate-pulse bg-gray-200/80',
+        'animate-pulse bg-surface-border/80',
         variantClasses[variant],
         className
       )}
