@@ -12,14 +12,14 @@ const {
 
 const router = express.Router();
 
-const { protect, authorize } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect, authorize } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   createReviewSchema,
   updateReviewSchema,
   reportReviewSchema,
   vendorResponseSchema
-} = require('../validation/reviewSchemas');
+} = require('../validators/reviewSchemas');
 
 /**
  * @openapi

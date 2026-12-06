@@ -1,5 +1,4 @@
-const Review = require('../models/Review');
-const Service = require('../models/Service');
+const { prisma } = require('../config/database');
 const reviewService = require('../services/reviewService');
 
 // @desc    Get all approved reviews for a service
@@ -7,35 +6,38 @@ const reviewService = require('../services/reviewService');
 // @access  Public
 exports.getReviews = async (req, res, next) => {
   try {
-    const { serviceId } = req.params;
+    const serviceId = String(req.params.serviceId);
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const skip = (page - 1) * limit;
 
-    const query = {
-      service: serviceId,
-      status: { $in: ['approved'] }
+    const where = {
+      serviceId,
+      status: 'approved'
     };
 
-    const [reviews, total] = await Promise.all([
-      Review.find(query)
-        .populate('user', 'name profilePicture')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Review.countDocuments(query)
+    const [reviews, total, ratingGroups] = await Promise.all([
+      prisma.review.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, avatar: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.review.count({ where }),
+      prisma.review.groupBy({
+        by: ['rating'],
+        where,
+        _count: { _all: true }
+      })
     ]);
 
-    // Service rating statistics
-    const ratingStats = await Review.aggregate([
-      { $match: { service: new Service.base.Types.ObjectId(serviceId), status: 'approved' } },
-      {
-        $group: {
-          _id: '$rating',
-          count: { $sum: 1 }
-        }
-      }
-    ]);
+    const ratingStats = ratingGroups.map(g => ({
+      _id: g.rating,
+      count: g._count?._all || 0
+    }));
 
     res.status(200).json({
       success: true,
@@ -56,10 +58,14 @@ exports.getReviews = async (req, res, next) => {
 // @access  Public
 exports.getReviewById = async (req, res, next) => {
   try {
-    const review = await Review.findById(req.params.reviewId || req.params.id)
-      .populate('user', 'name profilePicture')
-      .populate('service', 'title price currency')
-      .populate('vendor', 'businessName');
+    const review = await prisma.review.findUnique({
+      where: { id: String(req.params.reviewId || req.params.id) },
+      include: {
+        user: { select: { id: true, name: true, avatar: true } },
+        service: { select: { id: true, title: true, price: true, currency: true } },
+        vendor: { select: { id: true, businessName: true } }
+      }
+    });
 
     if (!review) {
       return res.status(404).json({ success: false, message: 'Review not found' });
@@ -76,10 +82,14 @@ exports.getReviewById = async (req, res, next) => {
 // @access  Private (Tourist)
 exports.getMyReviews = async (req, res, next) => {
   try {
-    const reviews = await Review.find({ user: req.user.id })
-      .populate('service', 'title category')
-      .populate('booking', 'bookingReference date')
-      .sort({ createdAt: -1 });
+    const reviews = await prisma.review.findMany({
+      where: { userId: String(req.user.id || req.user._id) },
+      include: {
+        service: { select: { id: true, title: true, category: true } },
+        booking: { select: { id: true, bookingReference: true, date: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
 
     res.status(200).json({
       success: true,
@@ -101,7 +111,7 @@ exports.addReview = async (req, res, next) => {
     const targetBookingId = booking || bookingId;
 
     const review = await reviewService.createReview({
-      userId: req.user.id,
+      userId: req.user.id || req.user._id,
       serviceId: targetServiceId,
       rating,
       title,
@@ -126,24 +136,35 @@ exports.addReview = async (req, res, next) => {
 // @access  Private (Owner)
 exports.updateReview = async (req, res, next) => {
   try {
-    const review = await Review.findById(req.params.reviewId || req.params.id);
-    if (!review) {
+    const id = String(req.params.reviewId || req.params.id);
+    const existing = await prisma.review.findUnique({ where: { id } });
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Review not found' });
     }
 
-    if (review.user.toString() !== req.user.id && req.user.role !== 'admin') {
+    const userId = String(req.user.id || req.user._id);
+    if (existing.userId.toString() !== userId && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Not authorized to update this review' });
     }
 
     const { rating, title, comment, images, categories } = req.body;
-    if (rating !== undefined) review.rating = rating;
-    if (title !== undefined) review.title = title;
-    if (comment !== undefined) review.comment = comment;
-    if (images !== undefined) review.images = images;
-    if (categories !== undefined) review.categories = { ...review.categories, ...categories };
+    const updateData = {};
+    if (rating !== undefined) updateData.rating = Number(rating);
+    if (title !== undefined) updateData.title = title;
+    if (comment !== undefined) updateData.comment = comment;
+    if (images !== undefined) updateData.images = images;
+    if (categories !== undefined) {
+      updateData.categories = {
+        ...(typeof existing.categories === 'object' && existing.categories ? existing.categories : {}),
+        ...categories
+      };
+    }
 
-    await review.save();
-    await reviewService.recalculateServiceRating(review.service);
+    const review = await prisma.review.update({
+      where: { id },
+      data: updateData
+    });
+    await reviewService.recalculateServiceRating(review.serviceId);
 
     res.status(200).json({ success: true, data: review });
   } catch (err) {
@@ -159,7 +180,7 @@ exports.reportReview = async (req, res, next) => {
     const { reason, description } = req.body;
     const review = await reviewService.reportReview({
       reviewId: req.params.reviewId || req.params.id,
-      userId: req.user.id,
+      userId: req.user.id || req.user._id,
       reason,
       description
     });
@@ -167,7 +188,7 @@ exports.reportReview = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Review reported for moderation review',
-      data: { reviewId: review._id, reportedCount: review.reportedCount }
+      data: { reviewId: review.id, reportedCount: review.reportedCount }
     });
   } catch (err) {
     next(err);
@@ -182,7 +203,7 @@ exports.vendorRespond = async (req, res, next) => {
     const { response } = req.body;
     const review = await reviewService.addVendorResponse({
       reviewId: req.params.reviewId || req.params.id,
-      vendorUserId: req.user.id,
+      vendorUserId: req.user.id || req.user._id,
       response
     });
 
@@ -205,21 +226,25 @@ exports.adminGetReviews = async (req, res, next) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.flagged === 'true') query.flagged = true;
-    if (req.query.service) query.service = req.query.service;
-    if (req.query.vendor) query.vendor = req.query.vendor;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.flagged === 'true') where.flagged = true;
+    if (req.query.service) where.serviceId = String(req.query.service);
+    if (req.query.vendor) where.vendorId = String(req.query.vendor);
 
     const [reviews, total] = await Promise.all([
-      Review.find(query)
-        .populate('user', 'name email')
-        .populate('service', 'title')
-        .populate('vendor', 'businessName')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Review.countDocuments(query)
+      prisma.review.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          service: { select: { id: true, title: true } },
+          vendor: { select: { id: true, businessName: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.review.count({ where })
     ]);
 
     res.status(200).json({
@@ -263,9 +288,10 @@ exports.adminModerateReview = async (req, res, next) => {
 // @access  Private (Admin)
 exports.adminGetReviewReports = async (req, res, next) => {
   try {
-    const review = await Review.findById(req.params.reviewId || req.params.id)
-      .populate('reports.user', 'name email')
-      .select('reports reportedCount flagged flagReason');
+    const review = await prisma.review.findUnique({
+      where: { id: String(req.params.reviewId || req.params.id) },
+      select: { id: true, reports: true, reportedCount: true, flagged: true, flagReason: true }
+    });
 
     if (!review) {
       return res.status(404).json({ success: false, message: 'Review not found' });
@@ -287,17 +313,19 @@ exports.adminGetReviewReports = async (req, res, next) => {
 // @access  Private (Owner/Admin)
 exports.deleteReview = async (req, res, next) => {
   try {
-    const review = await Review.findById(req.params.id || req.params.reviewId);
+    const id = String(req.params.id || req.params.reviewId);
+    const review = await prisma.review.findUnique({ where: { id } });
     if (!review) {
       return res.status(404).json({ success: false, message: 'Review not found' });
     }
 
-    if (review.user.toString() !== req.user.id && req.user.role !== 'admin') {
+    const userId = String(req.user.id || req.user._id);
+    if (review.userId.toString() !== userId && req.user.role !== 'admin') {
       return res.status(401).json({ success: false, message: 'Not authorized to delete this review' });
     }
 
-    const serviceId = review.service;
-    await review.deleteOne();
+    const serviceId = review.serviceId;
+    await prisma.review.delete({ where: { id } });
     await reviewService.recalculateServiceRating(serviceId);
 
     res.status(200).json({
