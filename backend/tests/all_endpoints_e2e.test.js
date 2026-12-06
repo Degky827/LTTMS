@@ -7,19 +7,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
-const mongoose = require('mongoose');
-const app = require('../app');
-
-const User = require('../models/User');
-const Destination = require('../models/Destination');
-const Category = require('../models/Category');
-const Vendor = require('../models/Vendor');
-const VendorDocument = require('../models/VendorDocument');
-const VendorVerificationHistory = require('../models/VendorVerificationHistory');
-const Service = require('../models/Service');
-const EcoBadge = require('../models/EcoBadge');
-const EcoBadgeApplication = require('../models/EcoBadgeApplication');
-const EcoBadgeHistory = require('../models/EcoBadgeHistory');
+const app = require('../src/app');
+const { prisma } = require('../src/config/database');
 
 const touristId = '654321000000000000000001';
 const vendorUserId = '654321000000000000000002';
@@ -37,40 +26,49 @@ const touristToken = jwt.sign({ id: touristId, role: 'tourist' }, process.env.JW
 const vendorToken = jwt.sign({ id: vendorUserId, role: 'vendor' }, process.env.JWT_SECRET, { expiresIn: '15m' });
 const adminToken = jwt.sign({ id: adminId, role: 'admin' }, process.env.JWT_SECRET, { expiresIn: '15m' });
 
-// Global User.findById stub for protect middleware
-test.beforeEach(() => {
-  User.findById = async (id) => {
-    if (!id) return null;
-    const idStr = id.toString();
-    if (idStr === touristId) return { _id: touristId, role: 'tourist', isActive: true, isSuspended: false, isEmailVerified: true };
-    if (idStr === vendorUserId) return { _id: vendorUserId, role: 'vendor', isActive: true, isSuspended: false, isEmailVerified: true };
-    if (idStr === adminId) return { _id: adminId, role: 'admin', isActive: true, isSuspended: false, isEmailVerified: true };
-    return null;
-  };
+const originals = new Map();
+function stub(delegateName, methodName, fn) {
+  const delegate = prisma[delegateName];
+  const key = `${delegateName}.${methodName}`;
+  if (!originals.has(key)) {
+    originals.set(key, delegate[methodName]);
+  }
+  delegate[methodName] = fn;
+}
 
-  Vendor.findOne = (query = {}) => {
-    return {
-      populate: () => ({
-        populate: async () => ({
-          _id: vendorProfileId,
-          user: { _id: vendorUserId, email: 'vendor@test.com', phone: '+251918112233', role: 'vendor' },
-          businessName: 'Lake Tana Eco Tours',
-          status: 'approved',
-          verificationStatus: 'approved',
-          destinations: [],
-          toObject: () => ({ _id: vendorProfileId, businessName: 'Lake Tana Eco Tours', status: 'approved' })
-        })
-      }),
-      then: (resolve) => resolve({
+test.afterEach(() => {
+  for (const [key, orig] of originals.entries()) {
+    const [delegateName, methodName] = key.split('.');
+    prisma[delegateName][methodName] = orig;
+  }
+  originals.clear();
+});
+
+test.beforeEach(() => {
+  stub('user', 'findUnique', async ({ where } = {}) => {
+    const idStr = where?.id ? String(where.id) : null;
+    if (idStr === touristId) return { id: touristId, _id: touristId, role: 'tourist', isActive: true, isSuspended: false, isVerified: true };
+    if (idStr === vendorUserId) return { id: vendorUserId, _id: vendorUserId, role: 'vendor', isActive: true, isSuspended: false, isVerified: true };
+    if (idStr === adminId) return { id: adminId, _id: adminId, role: 'admin', isActive: true, isSuspended: false, isVerified: true };
+    return null;
+  });
+
+  stub('vendor', 'findUnique', async ({ where } = {}) => {
+    if (where?.userId === vendorUserId || where?.id === vendorProfileId) {
+      return {
+        id: vendorProfileId,
         _id: vendorProfileId,
-        user: vendorUserId,
+        userId: vendorUserId,
+        user: { id: vendorUserId, _id: vendorUserId, name: 'Vendor Owner', email: 'vendor@test.com', phone: '+251918112233', role: 'vendor' },
         businessName: 'Lake Tana Eco Tours',
         status: 'approved',
         verificationStatus: 'approved',
-        save: async () => {}
-      })
-    };
-  };
+        ecoCertification: false,
+        ecoBadges: []
+      };
+    }
+    return null;
+  });
 });
 
 // ============================================================================
@@ -96,6 +94,7 @@ test('E2E: GET /ready and /api/v1/ready return probe response', async () => {
 test('E2E: GET /metrics and /api/v1/metrics return process telemetry', async () => {
   const res = await request(app).get('/api/v1/metrics');
   assert.equal(res.status, 200);
+  assert.equal(res.body.success, true);
   assert.ok(res.body.metrics.uptime !== undefined);
   assert.ok(res.body.metrics.heapUsed !== undefined);
 });
@@ -126,22 +125,15 @@ test('E2E: GET /api-docs and /api/v1/api-docs serve Swagger UI HTML', async () =
 // ============================================================================
 
 test('E2E: GET /api/v1/destinations lists published destinations with pagination', async () => {
-  Destination.countDocuments = async () => 1;
-  Destination.find = () => ({
-    sort: () => ({
-      skip: () => ({
-        limit: () => ({
-          populate: async () => [{
-            _id: destinationId,
-            name: 'Zege Peninsula',
-            slug: 'zege-peninsula',
-            destinationType: 'peninsula',
-            status: 'published'
-          }]
-        })
-      })
-    })
-  });
+  stub('destination', 'count', async () => 1);
+  stub('destination', 'findMany', async () => [{
+    id: destinationId,
+    _id: destinationId,
+    name: 'Zege Peninsula',
+    slug: 'zege-peninsula',
+    destinationType: 'peninsula',
+    status: 'published'
+  }]);
 
   const res = await request(app).get('/api/v1/destinations?page=1&limit=5');
   assert.equal(res.status, 200);
@@ -151,33 +143,24 @@ test('E2E: GET /api/v1/destinations lists published destinations with pagination
 });
 
 test('E2E: GET /api/v1/destinations?type=monastery filters by destinationType', async () => {
-  let capturedFilter = null;
-  Destination.countDocuments = async (f) => { capturedFilter = f; return 1; };
-  Destination.find = () => ({
-    sort: () => ({
-      skip: () => ({
-        limit: () => ({
-          populate: async () => [{ _id: destinationId, destinationType: 'monastery' }]
-        })
-      })
-    })
-  });
+  let capturedWhere = null;
+  stub('destination', 'count', async ({ where }) => { capturedWhere = where; return 1; });
+  stub('destination', 'findMany', async () => [{ id: destinationId, _id: destinationId, destinationType: 'monastery' }]);
 
   const res = await request(app).get('/api/v1/destinations?type=monastery');
   assert.equal(res.status, 200);
-  assert.equal(capturedFilter.destinationType, 'monastery');
+  assert.equal(capturedWhere.destinationType, 'monastery');
 });
 
 test('E2E: GET /api/v1/destinations/:id retrieves single destination and metrics', async () => {
-  Destination.findById = () => ({
-    populate: async () => ({
-      _id: destinationId,
-      name: 'Tis Abay',
-      slug: 'tis-abay',
-      status: 'published'
-    })
-  });
-  Service.countDocuments = async () => 3;
+  stub('destination', 'findFirst', async () => ({
+    id: destinationId,
+    _id: destinationId,
+    name: 'Tis Abay',
+    slug: 'tis-abay',
+    status: 'published'
+  }));
+  stub('service', 'count', async () => 3);
 
   const res = await request(app).get(`/api/v1/destinations/${destinationId}`);
   assert.equal(res.status, 200);
@@ -186,16 +169,14 @@ test('E2E: GET /api/v1/destinations/:id retrieves single destination and metrics
 });
 
 test('E2E: POST /api/v1/destinations requires Admin role', async () => {
-  // Tourist should be rejected with 403
   const resForbidden = await request(app)
     .post('/api/v1/destinations')
     .set('Authorization', `Bearer ${touristToken}`)
     .send({ name: 'Unauthorized Dest', description: 'Sample description text' });
   assert.equal(resForbidden.status, 403);
 
-  // Admin should succeed
-  Destination.findOne = async () => null; // No duplicate
-  Destination.create = async (p) => ({ ...p, _id: destinationId });
+  stub('destination', 'findFirst', async () => null);
+  stub('destination', 'create', async ({ data }) => ({ ...data, id: destinationId, _id: destinationId }));
 
   const resAdmin = await request(app)
     .post('/api/v1/destinations')
@@ -210,12 +191,14 @@ test('E2E: POST /api/v1/destinations requires Admin role', async () => {
 });
 
 test('E2E: PATCH /api/v1/destinations/:id updates destination details', async () => {
-  Destination.findById = async () => ({ _id: destinationId, name: 'Old Name' });
-  Destination.findByIdAndUpdate = async (id, payload) => ({
-    _id: id,
-    name: payload.name || 'Old Name',
-    shortDescription: payload.shortDescription
-  });
+  stub('destination', 'findUnique', async () => ({ id: destinationId, _id: destinationId, name: 'Old Name' }));
+  stub('destination', 'findFirst', async () => null);
+  stub('destination', 'update', async ({ where, data }) => ({
+    id: where.id,
+    _id: where.id,
+    name: data.name || 'Old Name',
+    shortDescription: data.shortDescription
+  }));
 
   const res = await request(app)
     .patch(`/api/v1/destinations/${destinationId}`)
@@ -226,11 +209,11 @@ test('E2E: PATCH /api/v1/destinations/:id updates destination details', async ()
 });
 
 test('E2E: PATCH /api/v1/destinations/:id/publish toggles publication status', async () => {
-  let savedDest = null;
-  Destination.findById = async () => ({
-    _id: destinationId,
-    status: 'draft',
-    save: async function () { savedDest = this; }
+  let updatedData = null;
+  stub('destination', 'findUnique', async () => ({ id: destinationId, _id: destinationId, status: 'draft' }));
+  stub('destination', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: destinationId, _id: destinationId, ...data };
   });
 
   const res = await request(app)
@@ -238,15 +221,15 @@ test('E2E: PATCH /api/v1/destinations/:id/publish toggles publication status', a
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ status: 'published' });
   assert.equal(res.status, 200);
-  assert.equal(savedDest.status, 'published');
+  assert.equal(updatedData.status, 'published');
 });
 
 test('E2E: PATCH /api/v1/destinations/:id/feature toggles featured flag', async () => {
-  let savedDest = null;
-  Destination.findById = async () => ({
-    _id: destinationId,
-    isFeatured: false,
-    save: async function () { savedDest = this; }
+  let updatedData = null;
+  stub('destination', 'findUnique', async () => ({ id: destinationId, _id: destinationId, isFeatured: false }));
+  stub('destination', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: destinationId, _id: destinationId, ...data };
   });
 
   const res = await request(app)
@@ -254,12 +237,12 @@ test('E2E: PATCH /api/v1/destinations/:id/feature toggles featured flag', async 
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ isFeatured: true });
   assert.equal(res.status, 200);
-  assert.equal(savedDest.isFeatured, true);
+  assert.equal(updatedData.isFeatured, true);
 });
 
 test('E2E: DELETE /api/v1/destinations/:id enforces referential integrity check', async () => {
-  Destination.findById = async () => ({ _id: destinationId });
-  Service.countDocuments = async () => 2; // Services reference it
+  stub('destination', 'findUnique', async () => ({ id: destinationId, _id: destinationId }));
+  stub('service', 'count', async () => 2);
 
   const res = await request(app)
     .delete(`/api/v1/destinations/${destinationId}`)
@@ -273,15 +256,10 @@ test('E2E: DELETE /api/v1/destinations/:id enforces referential integrity check'
 // ============================================================================
 
 test('E2E: GET /api/v1/categories and ?tree=true returns hierarchical category tree', async () => {
-  Category.find = () => ({
-    sort: () => ({
-      populate: async () => [{ _id: categoryId, name: 'Boat Tours', isActive: true }],
-      lean: async () => [
-        { _id: categoryId, name: 'Boat Tours', parentCategory: null },
-        { _id: subcategoryId, name: 'Private Boat Tours', parentCategory: categoryId }
-      ]
-    })
-  });
+  stub('category', 'findMany', async () => [
+    { id: categoryId, _id: categoryId, name: 'Boat Tours', parentCategoryId: null, isActive: true },
+    { id: subcategoryId, _id: subcategoryId, name: 'Private Boat Tours', parentCategoryId: categoryId, isActive: true }
+  ]);
 
   const resTree = await request(app).get('/api/v1/categories?tree=true');
   assert.equal(resTree.status, 200);
@@ -290,16 +268,12 @@ test('E2E: GET /api/v1/categories and ?tree=true returns hierarchical category t
 });
 
 test('E2E: GET /api/v1/categories/:id returns category with subcategories', async () => {
-  Category.findById = () => ({
-    populate: async () => ({
-      _id: categoryId,
-      name: 'Accommodation',
-      toObject: () => ({ _id: categoryId, name: 'Accommodation' })
-    })
-  });
-  Category.find = () => ({
-    sort: async () => [{ _id: subcategoryId, name: 'Eco-Lodges' }]
-  });
+  stub('category', 'findFirst', async () => ({
+    id: categoryId,
+    _id: categoryId,
+    name: 'Accommodation'
+  }));
+  stub('category', 'findMany', async () => [{ id: subcategoryId, _id: subcategoryId, name: 'Eco-Lodges' }]);
 
   const res = await request(app).get(`/api/v1/categories/${categoryId}`);
   assert.equal(res.status, 200);
@@ -307,8 +281,8 @@ test('E2E: GET /api/v1/categories/:id returns category with subcategories', asyn
 });
 
 test('E2E: POST /api/v1/categories creates category (Admin only)', async () => {
-  Category.findOne = async () => null;
-  Category.create = async (p) => ({ ...p, _id: categoryId });
+  stub('category', 'findFirst', async () => null);
+  stub('category', 'create', async ({ data }) => ({ ...data, id: categoryId, _id: categoryId }));
 
   const res = await request(app)
     .post('/api/v1/categories')
@@ -319,9 +293,8 @@ test('E2E: POST /api/v1/categories creates category (Admin only)', async () => {
 });
 
 test('E2E: PATCH /api/v1/categories/:id prevents circular parent relationship', async () => {
-  Category.findById = async () => ({ _id: categoryId, name: 'Boat Tours' });
+  stub('category', 'findUnique', async () => ({ id: categoryId, _id: categoryId, name: 'Boat Tours' }));
 
-  // Try to set category as its own parent
   const res = await request(app)
     .patch(`/api/v1/categories/${categoryId}`)
     .set('Authorization', `Bearer ${adminToken}`)
@@ -331,11 +304,11 @@ test('E2E: PATCH /api/v1/categories/:id prevents circular parent relationship', 
 });
 
 test('E2E: PATCH /api/v1/categories/:id/status toggles isActive', async () => {
-  let savedCat = null;
-  Category.findById = async () => ({
-    _id: categoryId,
-    isActive: true,
-    save: async function () { savedCat = this; }
+  let updatedData = null;
+  stub('category', 'findUnique', async () => ({ id: categoryId, _id: categoryId, isActive: true }));
+  stub('category', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: categoryId, _id: categoryId, ...data };
   });
 
   const res = await request(app)
@@ -343,7 +316,7 @@ test('E2E: PATCH /api/v1/categories/:id/status toggles isActive', async () => {
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ isActive: false });
   assert.equal(res.status, 200);
-  assert.equal(savedCat.isActive, false);
+  assert.equal(updatedData.isActive, false);
 });
 
 // ============================================================================
@@ -351,10 +324,8 @@ test('E2E: PATCH /api/v1/categories/:id/status toggles isActive', async () => {
 // ============================================================================
 
 test('E2E: GET /api/v1/vendors/profile/me returns authenticated vendor profile', async () => {
-  VendorDocument.find = () => ({ sort: async () => [] });
-  VendorVerificationHistory.find = () => ({
-    sort: () => ({ populate: async () => [] })
-  });
+  stub('vendorDocument', 'findMany', async () => []);
+  stub('vendorVerificationHistory', 'findMany', async () => []);
 
   const res = await request(app)
     .get('/api/v1/vendors/profile/me')
@@ -364,13 +335,13 @@ test('E2E: GET /api/v1/vendors/profile/me returns authenticated vendor profile',
 });
 
 test('E2E: PATCH /api/v1/vendors/profile/me updates permitted details safely', async () => {
-  Vendor.findByIdAndUpdate = () => ({
-    populate: async () => ({
-      _id: vendorProfileId,
-      phone: '+251918445566',
-      city: 'Bahir Dar'
-    })
-  });
+  stub('vendor', 'findFirst', async () => null);
+  stub('vendor', 'update', async ({ data }) => ({
+    id: vendorProfileId,
+    _id: vendorProfileId,
+    phone: data.phone || '+251918445566',
+    city: 'Bahir Dar'
+  }));
 
   const res = await request(app)
     .patch('/api/v1/vendors/profile/me')
@@ -381,8 +352,8 @@ test('E2E: PATCH /api/v1/vendors/profile/me updates permitted details safely', a
 });
 
 test('E2E: POST /api/v1/vendors/verification/documents uploads KYC document', async () => {
-  VendorDocument.create = async (p) => ({ ...p, _id: docId });
-  VendorVerificationHistory.create = async () => ({});
+  stub('vendorDocument', 'create', async ({ data }) => ({ ...data, id: docId, _id: docId }));
+  stub('vendorVerificationHistory', 'create', async ({ data }) => data);
 
   const res = await request(app)
     .post('/api/v1/vendors/verification/documents')
@@ -399,10 +370,8 @@ test('E2E: POST /api/v1/vendors/verification/documents uploads KYC document', as
 });
 
 test('E2E: GET /api/v1/vendors/verification/status returns verification status & history', async () => {
-  VendorDocument.find = () => ({ sort: async () => [{ documentType: 'business_license', status: 'submitted' }] });
-  VendorVerificationHistory.find = () => ({
-    sort: () => ({ populate: async () => [{ action: 'profile_submitted' }] })
-  });
+  stub('vendorDocument', 'findMany', async () => [{ documentType: 'business_license', status: 'submitted' }]);
+  stub('vendorVerificationHistory', 'findMany', async () => [{ action: 'profile_submitted' }]);
 
   const res = await request(app)
     .get('/api/v1/vendors/verification/status')
@@ -413,8 +382,9 @@ test('E2E: GET /api/v1/vendors/verification/status returns verification status &
 });
 
 test('E2E: POST /api/v1/vendors/verification/submit submits documents for review', async () => {
-  VendorDocument.countDocuments = async () => 1; // 1 document uploaded
-  VendorVerificationHistory.create = async () => ({});
+  stub('vendorDocument', 'count', async () => 1);
+  stub('vendor', 'update', async ({ data }) => ({ id: vendorProfileId, _id: vendorProfileId, ...data }));
+  stub('vendorVerificationHistory', 'create', async () => ({}));
 
   const res = await request(app)
     .post('/api/v1/vendors/verification/submit')
@@ -424,73 +394,80 @@ test('E2E: POST /api/v1/vendors/verification/submit submits documents for review
 });
 
 test('E2E: PATCH /api/v1/vendors/:id/approve approves vendor account', async () => {
-  let savedVendor = null;
-  Vendor.findById = () => ({
-    populate: async () => ({
-      _id: vendorProfileId,
-      status: 'pending',
-      user: { _id: vendorUserId, email: 'vendor@test.com', name: 'Vendor Owner' },
-      save: async function () { savedVendor = this; }
-    })
+  let updatedVendor = null;
+  stub('vendor', 'findUnique', async () => ({
+    id: vendorProfileId,
+    _id: vendorProfileId,
+    status: 'pending',
+    userId: vendorUserId,
+    businessName: 'Lake Tana Eco Tours',
+    user: { id: vendorUserId, _id: vendorUserId, email: 'vendor@test.com', name: 'Vendor Owner' }
+  }));
+  stub('vendor', 'update', async ({ data }) => {
+    updatedVendor = { id: vendorProfileId, _id: vendorProfileId, ...data, user: { id: vendorUserId, _id: vendorUserId, email: 'vendor@test.com', name: 'Vendor Owner' } };
+    return updatedVendor;
   });
-  User.findByIdAndUpdate = async () => ({});
-  VendorDocument.updateMany = async () => ({});
-  VendorVerificationHistory.create = async () => ({});
+  stub('user', 'update', async () => ({}));
+  stub('vendorDocument', 'updateMany', async () => ({ count: 1 }));
+  stub('vendorVerificationHistory', 'create', async () => ({}));
 
   const res = await request(app)
     .patch(`/api/v1/vendors/${vendorProfileId}/approve`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ notes: 'Verified credentials' });
   assert.equal(res.status, 200);
-  assert.equal(savedVendor.status, 'approved');
+  assert.equal(updatedVendor.status, 'approved');
 });
 
 test('E2E: PATCH /api/v1/vendors/:id/suspend suspends vendor and deactivates services', async () => {
-  let savedVendor = null;
-  Vendor.findById = () => ({
-    populate: async () => ({
-      _id: vendorProfileId,
-      status: 'approved',
-      user: { _id: vendorUserId },
-      save: async function () { savedVendor = this; }
-    })
-  });
-  let deactivatedQuery = null;
+  let updatedVendor = null;
   let deactivatedUpdate = null;
-  Service.updateMany = async (q, u) => {
-    deactivatedQuery = q;
-    deactivatedUpdate = u;
-  };
-  VendorVerificationHistory.create = async () => ({});
+  stub('vendor', 'findUnique', async () => ({
+    id: vendorProfileId,
+    _id: vendorProfileId,
+    status: 'approved',
+    user: { id: vendorUserId, _id: vendorUserId }
+  }));
+  stub('vendor', 'update', async ({ data }) => {
+    updatedVendor = { id: vendorProfileId, _id: vendorProfileId, ...data };
+    return updatedVendor;
+  });
+  stub('service', 'updateMany', async ({ data }) => {
+    deactivatedUpdate = data;
+    return { count: 2 };
+  });
+  stub('vendorVerificationHistory', 'create', async () => ({}));
 
   const res = await request(app)
     .patch(`/api/v1/vendors/${vendorProfileId}/suspend`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ reason: 'Safety violation on boat expedition' });
   assert.equal(res.status, 200);
-  assert.equal(savedVendor.status, 'suspended');
+  assert.equal(updatedVendor.status, 'suspended');
   assert.equal(deactivatedUpdate.availability, false);
 });
 
 test('E2E: PATCH /api/v1/vendors/:id/reactivate reactivates vendor account', async () => {
-  let savedVendor = null;
-  Vendor.findById = () => ({
-    populate: async () => ({
-      _id: vendorProfileId,
-      status: 'suspended',
-      user: { _id: vendorUserId },
-      save: async function () { savedVendor = this; }
-    })
+  let updatedVendor = null;
+  stub('vendor', 'findUnique', async () => ({
+    id: vendorProfileId,
+    _id: vendorProfileId,
+    status: 'suspended',
+    user: { id: vendorUserId, _id: vendorUserId }
+  }));
+  stub('vendor', 'update', async ({ data }) => {
+    updatedVendor = { id: vendorProfileId, _id: vendorProfileId, ...data };
+    return updatedVendor;
   });
-  Service.updateMany = async () => ({});
-  User.findByIdAndUpdate = async () => ({});
-  VendorVerificationHistory.create = async () => ({});
+  stub('service', 'updateMany', async () => ({ count: 1 }));
+  stub('user', 'update', async () => ({}));
+  stub('vendorVerificationHistory', 'create', async () => ({}));
 
   const res = await request(app)
     .patch(`/api/v1/vendors/${vendorProfileId}/reactivate`)
     .set('Authorization', `Bearer ${adminToken}`);
   assert.equal(res.status, 200);
-  assert.equal(savedVendor.status, 'approved');
+  assert.equal(updatedVendor.status, 'approved');
 });
 
 // ============================================================================
@@ -498,30 +475,17 @@ test('E2E: PATCH /api/v1/vendors/:id/reactivate reactivates vendor account', asy
 // ============================================================================
 
 test('E2E: GET /api/v1/services supports multi-criteria search and price sorting', async () => {
-  Vendor.find = () => ({ select: async () => [{ _id: vendorProfileId }] });
-  Service.countDocuments = async () => 1;
-  Service.find = () => ({
-    sort: () => ({
-      skip: () => ({
-        limit: () => ({
-          populate: () => ({
-            populate: () => ({
-              populate: () => ({
-                populate: async () => [{
-                  _id: serviceId,
-                  title: 'Lake Tana Monasteries Boat Tour',
-                  price: 1200,
-                  currency: 'ETB',
-                  category: 'boat',
-                  rating: 4.9
-                }]
-              })
-            })
-          })
-        })
-      })
-    })
-  });
+  stub('vendor', 'findMany', async () => [{ id: vendorProfileId }]);
+  stub('service', 'count', async () => 1);
+  stub('service', 'findMany', async () => [{
+    id: serviceId,
+    _id: serviceId,
+    title: 'Lake Tana Monasteries Boat Tour',
+    price: 1200,
+    currency: 'ETB',
+    category: 'boat',
+    rating: 4.9
+  }]);
 
   const res = await request(app).get('/api/v1/services?category=boat&ecoFriendly=true&minPrice=500&maxPrice=3000&sortBy=rating');
   assert.equal(res.status, 200);
@@ -530,7 +494,7 @@ test('E2E: GET /api/v1/services supports multi-criteria search and price sorting
 });
 
 test('E2E: POST /api/v1/services creates service with draft status (Approved vendor)', async () => {
-  Service.create = async (p) => ({ ...p, _id: serviceId });
+  stub('service', 'create', async ({ data }) => ({ ...data, id: serviceId, _id: serviceId }));
 
   const res = await request(app)
     .post('/api/v1/services')
@@ -547,48 +511,59 @@ test('E2E: POST /api/v1/services creates service with draft status (Approved ven
 });
 
 test('E2E: POST /api/v1/services/:id/submit submits draft service for review', async () => {
-  let savedService = null;
-  Service.findById = async () => ({
+  let updatedData = null;
+  stub('service', 'findUnique', async () => ({
+    id: serviceId,
     _id: serviceId,
-    vendor: vendorProfileId,
-    status: 'draft',
-    save: async function () { savedService = this; }
+    vendorId: vendorProfileId,
+    status: 'draft'
+  }));
+  stub('service', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: serviceId, _id: serviceId, ...data };
   });
 
   const res = await request(app)
     .post(`/api/v1/services/${serviceId}/submit`)
     .set('Authorization', `Bearer ${vendorToken}`);
   assert.equal(res.status, 200);
-  assert.equal(savedService.status, 'pending_review');
+  assert.equal(updatedData.status, 'pending_review');
 });
 
 test('E2E: PATCH /api/v1/services/:id/approve approves and publishes service (Admin only)', async () => {
-  let savedService = null;
-  Service.findById = () => ({
-    populate: async () => ({
-      _id: serviceId,
-      status: 'pending_review',
-      vendor: { status: 'approved' },
-      save: async function () { savedService = this; }
-    })
+  let updatedData = null;
+  stub('service', 'findUnique', async () => ({
+    id: serviceId,
+    _id: serviceId,
+    status: 'pending_review',
+    vendor: { id: vendorProfileId, status: 'approved' }
+  }));
+  stub('service', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: serviceId, _id: serviceId, ...data };
   });
 
   const res = await request(app)
     .patch(`/api/v1/services/${serviceId}/approve`)
     .set('Authorization', `Bearer ${adminToken}`);
   assert.equal(res.status, 200);
-  assert.equal(savedService.status, 'published');
-  assert.equal(savedService.availability, true);
+  assert.equal(updatedData.status, 'published');
+  assert.equal(updatedData.availability, true);
 });
 
 test('E2E: POST /api/v1/services/:id/images adds image to service gallery', async () => {
-  let savedService = null;
-  Service.findById = async () => ({
+  let updatedData = null;
+  stub('service', 'findUnique', async () => ({
+    id: serviceId,
     _id: serviceId,
-    vendor: vendorProfileId,
+    vendorId: vendorProfileId,
     images: [],
     gallery: [],
-    save: async function () { savedService = this; }
+    coverImage: null
+  }));
+  stub('service', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: serviceId, _id: serviceId, ...data };
   });
 
   const res = await request(app)
@@ -600,16 +575,20 @@ test('E2E: POST /api/v1/services/:id/images adds image to service gallery', asyn
       isCover: true
     });
   assert.equal(res.status, 201);
-  assert.equal(savedService.coverImage, '/uploads/services/boat-monastery.jpg');
+  assert.equal(updatedData.coverImage, '/uploads/services/boat-monastery.jpg');
 });
 
 test('E2E: PUT /api/v1/services/:id/pricing updates tiered pricing configuration', async () => {
-  let savedService = null;
-  Service.findById = async () => ({
+  let updatedData = null;
+  stub('service', 'findUnique', async () => ({
+    id: serviceId,
     _id: serviceId,
-    vendor: vendorProfileId,
-    price: 500,
-    save: async function () { savedService = this; }
+    vendorId: vendorProfileId,
+    price: 500
+  }));
+  stub('service', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: serviceId, _id: serviceId, ...data };
   });
 
   const res = await request(app)
@@ -623,16 +602,20 @@ test('E2E: PUT /api/v1/services/:id/pricing updates tiered pricing configuration
       groupPricing: [{ minGroupSize: 4, maxGroupSize: 8, pricePerGroup: 5000 }]
     });
   assert.equal(res.status, 200);
-  assert.equal(savedService.price, 1500);
-  assert.equal(savedService.childPrice, 750);
+  assert.equal(updatedData.price, 1500);
+  assert.equal(updatedData.childPrice, 750);
 });
 
 test('E2E: PUT /api/v1/services/:id/availability updates capacity, days, and time slots', async () => {
-  let savedService = null;
-  Service.findById = async () => ({
+  let updatedData = null;
+  stub('service', 'findUnique', async () => ({
+    id: serviceId,
     _id: serviceId,
-    vendor: vendorProfileId,
-    save: async function () { savedService = this; }
+    vendorId: vendorProfileId
+  }));
+  stub('service', 'update', async ({ data }) => {
+    updatedData = data;
+    return { id: serviceId, _id: serviceId, ...data };
   });
 
   const res = await request(app)
@@ -649,8 +632,8 @@ test('E2E: PUT /api/v1/services/:id/availability updates capacity, days, and tim
       ]
     });
   assert.equal(res.status, 200);
-  assert.equal(savedService.dailyCapacity, 30);
-  assert.equal(savedService.timeSlots.length, 2);
+  assert.equal(updatedData.dailyCapacity, 30);
+  assert.equal(updatedData.timeSlots.length, 2);
 });
 
 // ============================================================================
@@ -658,9 +641,7 @@ test('E2E: PUT /api/v1/services/:id/availability updates capacity, days, and tim
 // ============================================================================
 
 test('E2E: GET /api/v1/eco-badges lists defined eco-badges and criteria', async () => {
-  EcoBadge.find = () => ({
-    sort: async () => [{ _id: badgeId, name: 'Eco-Friendly', tier: 'silver', isActive: true }]
-  });
+  stub('ecoBadge', 'findMany', async () => [{ id: badgeId, _id: badgeId, name: 'Eco-Friendly', tier: 'silver', isActive: true }]);
 
   const res = await request(app).get('/api/v1/eco-badges');
   assert.equal(res.status, 200);
@@ -668,7 +649,7 @@ test('E2E: GET /api/v1/eco-badges lists defined eco-badges and criteria', async 
 });
 
 test('E2E: POST /api/v1/eco-badges defines a new eco-badge (Admin only)', async () => {
-  EcoBadge.create = async (p) => ({ ...p, _id: badgeId });
+  stub('ecoBadge', 'create', async ({ data }) => ({ ...data, id: badgeId, _id: badgeId }));
 
   const res = await request(app)
     .post('/api/v1/eco-badges')
@@ -684,16 +665,16 @@ test('E2E: POST /api/v1/eco-badges defines a new eco-badge (Admin only)', async 
 });
 
 test('E2E: POST /api/v1/eco-badges/applications submits application with evidence', async () => {
-  EcoBadge.findById = async () => ({ _id: badgeId, name: 'Eco-Friendly', isActive: true });
-  EcoBadgeApplication.findOne = async () => null; // No duplicate application
-  EcoBadgeApplication.create = async (p) => ({ ...p, _id: appId });
-  EcoBadgeHistory.create = async () => ({});
+  stub('ecoBadge', 'findUnique', async () => ({ id: badgeId, _id: badgeId, name: 'Eco-Friendly', isActive: true }));
+  stub('ecoBadgeApplication', 'findFirst', async () => null);
+  stub('ecoBadgeApplication', 'create', async ({ data }) => ({ ...data, id: appId, _id: appId }));
+  stub('ecoBadgeHistory', 'create', async () => ({}));
 
   const res = await request(app)
     .post('/api/v1/eco-badges/applications')
     .set('Authorization', `Bearer ${vendorToken}`)
     .send({
-      badgeId: badgeId,
+      badgeId,
       sustainabilityPractices: {
         wasteManagement: 'Onboard sorting of paper and plastics',
         waterConservation: 'Engine emission reduction silencer'
@@ -707,32 +688,32 @@ test('E2E: POST /api/v1/eco-badges/applications submits application with evidenc
 });
 
 test('E2E: PATCH /api/v1/eco-badges/applications/:id/approve awards badge to vendor', async () => {
-  let savedApp = null;
-  EcoBadgeApplication.findById = () => ({
-    populate: () => ({
-      populate: async () => ({
-        _id: appId,
-        vendor: { _id: vendorProfileId },
-        badge: { _id: badgeId, tier: 'platinum' },
-        save: async function () { savedApp = this; }
-      })
-    })
+  let updatedApp = null;
+  let updatedVendor = null;
+  stub('ecoBadgeApplication', 'findUnique', async () => ({
+    id: appId,
+    _id: appId,
+    vendorId: vendorProfileId,
+    badgeId,
+    vendor: { id: vendorProfileId, _id: vendorProfileId, ecoCertification: false, ecoBadges: [] },
+    badge: { id: badgeId, _id: badgeId, tier: 'platinum' }
+  }));
+  stub('ecoBadgeApplication', 'update', async ({ data }) => {
+    updatedApp = { id: appId, _id: appId, ...data };
+    return updatedApp;
   });
-  let savedVendor = null;
-  Vendor.findById = async () => ({
-    _id: vendorProfileId,
-    ecoCertification: false,
-    ecoBadges: [],
-    save: async function () { savedVendor = this; }
+  stub('vendor', 'update', async ({ data }) => {
+    updatedVendor = { id: vendorProfileId, _id: vendorProfileId, ...data };
+    return updatedVendor;
   });
-  EcoBadgeHistory.create = async () => ({});
+  stub('ecoBadgeHistory', 'create', async () => ({}));
 
   const res = await request(app)
     .patch(`/api/v1/eco-badges/applications/${appId}/approve`)
     .set('Authorization', `Bearer ${adminToken}`)
     .send({ validUntilMonths: 12 });
   assert.equal(res.status, 200);
-  assert.equal(savedApp.status, 'approved');
-  assert.equal(savedVendor.ecoCertification, true);
-  assert.equal(savedVendor.ecoBadgeTier, 'platinum');
+  assert.equal(updatedApp.status, 'approved');
+  assert.equal(updatedVendor.ecoCertification, true);
+  assert.equal(updatedVendor.ecoBadgeTier, 'platinum');
 });
