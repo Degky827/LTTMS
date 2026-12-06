@@ -1,7 +1,5 @@
-const Service = require('../models/Service');
-const Vendor = require('../models/Vendor');
-const ReservationCapacity = require('../models/ReservationCapacity');
-const { normalizeDate, normalizeSlotKey, getEffectiveCapacity, ensureCapacitySlot } = require('./capacityService');
+const { prisma } = require('../config/database');
+const { normalizeDate, normalizeSlotKey, ensureCapacitySlot } = require('./capacityService');
 const { calculatePricing } = require('./pricingService');
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -18,7 +16,6 @@ function validateDateAndSchedule(service, date, timeSlotKey) {
     return { valid: false, reason: 'Booking date cannot be in the past' };
   }
 
-  // Operating days check
   if (Array.isArray(service.operatingDays) && service.operatingDays.length > 0) {
     const dayOfWeek = DAY_NAMES[normDate.getUTCDay()];
     const normalizedDays = service.operatingDays.map(d => d.toLowerCase().trim());
@@ -27,7 +24,6 @@ function validateDateAndSchedule(service, date, timeSlotKey) {
     }
   }
 
-  // Unavailable / blocked dates check
   if (Array.isArray(service.unavailableDates) && service.unavailableDates.length > 0) {
     const targetIso = normDate.toISOString().split('T')[0];
     const isBlocked = service.unavailableDates.some(d => {
@@ -39,7 +35,6 @@ function validateDateAndSchedule(service, date, timeSlotKey) {
     }
   }
 
-  // Seasonal availability check
   if (service.seasonalAvailability && service.seasonalAvailability.startDate && service.seasonalAvailability.endDate) {
     const seasonStart = normalizeDate(service.seasonalAvailability.startDate);
     const seasonEnd = normalizeDate(service.seasonalAvailability.endDate);
@@ -52,7 +47,6 @@ function validateDateAndSchedule(service, date, timeSlotKey) {
     }
   }
 
-  // Time slot check
   if (timeSlotKey && timeSlotKey !== 'all_day' && Array.isArray(service.timeSlots) && service.timeSlots.length > 0) {
     const slotExists = service.timeSlots.some(s => {
       const formatted = `${s.startTime}-${s.endTime}`.toLowerCase();
@@ -70,14 +64,17 @@ function validateDateAndSchedule(service, date, timeSlotKey) {
  * Check Availability for a Specific Service, Date, Time Slot, and Guest Count
  */
 async function checkServiceAvailability(serviceId, query = {}) {
-  const service = await Service.findById(serviceId).populate('vendor');
+  const service = await prisma.service.findUnique({
+    where: { id: String(serviceId) },
+    include: { vendor: true }
+  });
   if (!service) {
     throw new Error('Tourism service not found');
   }
 
   if (service.status !== 'published' || service.availability === false) {
     return {
-      serviceId,
+      serviceId: service.id,
       isAvailable: false,
       reason: 'Service is currently not active or published for bookings'
     };
@@ -87,7 +84,7 @@ async function checkServiceAvailability(serviceId, query = {}) {
     const vendorStatus = service.vendor.verificationStatus || service.vendor.status;
     if (vendorStatus !== 'approved') {
       return {
-        serviceId,
+        serviceId: service.id,
         isAvailable: false,
         reason: 'Service provider is not currently in approved status'
       };
@@ -98,11 +95,10 @@ async function checkServiceAvailability(serviceId, query = {}) {
   const timeSlotKey = normalizeSlotKey(query.timeSlot);
   const participants = Number(query.participants || (Number(query.adults || 1) + Number(query.children || 0)));
 
-  // Validate schedule and dates
   const scheduleValidation = validateDateAndSchedule(service, requestedDate, timeSlotKey);
   if (!scheduleValidation.valid) {
     return {
-      serviceId,
+      serviceId: service.id,
       date: normalizeDate(requestedDate),
       timeSlot: timeSlotKey,
       isAvailable: false,
@@ -110,13 +106,12 @@ async function checkServiceAvailability(serviceId, query = {}) {
     };
   }
 
-  // Capacity bounds validation
   const minCap = Number(service.minBookingCapacity || 1);
   const maxCap = Number(service.maxBookingCapacity || service.dailyCapacity || 20);
 
   if (participants < minCap) {
     return {
-      serviceId,
+      serviceId: service.id,
       date: normalizeDate(requestedDate),
       timeSlot: timeSlotKey,
       isAvailable: false,
@@ -126,7 +121,7 @@ async function checkServiceAvailability(serviceId, query = {}) {
 
   if (participants > maxCap) {
     return {
-      serviceId,
+      serviceId: service.id,
       date: normalizeDate(requestedDate),
       timeSlot: timeSlotKey,
       isAvailable: false,
@@ -134,7 +129,6 @@ async function checkServiceAvailability(serviceId, query = {}) {
     };
   }
 
-  // Retrieve or initialize capacity ledger slot
   const normDate = normalizeDate(requestedDate);
   const capacitySlot = await ensureCapacitySlot(service, normDate, timeSlotKey);
 
@@ -152,7 +146,7 @@ async function checkServiceAvailability(serviceId, query = {}) {
   });
 
   return {
-    serviceId: service._id,
+    serviceId: service.id,
     serviceTitle: service.title,
     date: normDate,
     timeSlot: timeSlotKey,
@@ -172,7 +166,10 @@ async function checkServiceAvailability(serviceId, query = {}) {
  * Calendar Range Availability Matrix
  */
 async function getCalendarAvailability(serviceId, startDateInput, endDateInput) {
-  const service = await Service.findById(serviceId).populate('vendor');
+  const service = await prisma.service.findUnique({
+    where: { id: String(serviceId) },
+    include: { vendor: true }
+  });
   if (!service) {
     throw new Error('Tourism service not found');
   }
@@ -180,22 +177,23 @@ async function getCalendarAvailability(serviceId, startDateInput, endDateInput) 
   const start = startDateInput ? normalizeDate(startDateInput) : normalizeDate(new Date());
   const end = endDateInput ? normalizeDate(endDateInput) : new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
 
-  // Safety limit: Max 90 days range
   const MAX_DAYS = 90;
   const dayDifference = Math.ceil((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
   const effectiveEnd = dayDifference > MAX_DAYS
     ? new Date(start.getTime() + MAX_DAYS * 24 * 60 * 60 * 1000)
     : end;
 
-  // Batch load capacity slots for the date range
-  const capacitySlots = await ReservationCapacity.find({
-    service: service._id,
-    date: { $gte: start, $lte: effectiveEnd }
-  }).lean();
+  const capacitySlots = await prisma.reservationCapacity.findMany({
+    where: {
+      serviceId: service.id,
+      date: { gte: start, lte: effectiveEnd }
+    }
+  });
 
   const slotMap = new Map();
   for (const slot of capacitySlots) {
-    const key = `${slot.date.toISOString().split('T')[0]}_${slot.timeSlot}`;
+    const slotDate = new Date(slot.date);
+    const key = `${slotDate.toISOString().split('T')[0]}_${slot.timeSlot}`;
     slotMap.set(key, slot);
   }
 
@@ -233,7 +231,7 @@ async function getCalendarAvailability(serviceId, startDateInput, endDateInput) 
   }
 
   return {
-    serviceId: service._id,
+    serviceId: service.id,
     serviceTitle: service.title,
     startDate: start.toISOString().split('T')[0],
     endDate: effectiveEnd.toISOString().split('T')[0],
