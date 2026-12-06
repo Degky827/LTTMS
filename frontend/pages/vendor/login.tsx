@@ -1,44 +1,62 @@
 import React, { useState } from 'react'
+import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
+import { PublicLayout } from '@/components/layouts/PublicLayout'
+import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout'
+import { Alert, Button, Input } from '@/components/ui'
 import { useAuth } from '@/contexts/AuthContext'
-import { Logo } from '@/components/shared/Logo'
-import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
+import { useLanguage } from '@/contexts/LanguageContext'
 import { useToast } from '@/contexts/ToastContext'
+import { validateEmail, validatePassword } from '@/lib/validation/authValidation'
 
 export default function VendorLoginPage() {
   const router = useRouter()
   const { login } = useAuth()
+  const { t } = useLanguage()
   const { toast } = useToast()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  const validateField = (field: 'email' | 'password', value: string) => {
+    if (field === 'email') {
+      const key = validateEmail(value)
+      setErrors((prev) => ({ ...prev, email: key ? t(`auth.${key}`) : undefined }))
+      return !key
+    }
+    const key = validatePassword(value, 1)
+    setErrors((prev) => ({ ...prev, password: key ? t(`auth.${key}`) : undefined }))
+    return !key
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    if (!email.trim() || !password) {
-      setError('Please enter both your email address and password.')
-      return
-    }
+    const okEmail = validateField('email', email)
+    const okPass = validateField('password', password)
+    if (!okEmail || !okPass) return
 
     setLoading(true)
     try {
-      const res = await login(email, password, rememberMe)
+      const res = await login(email.trim().toLowerCase(), password, rememberMe)
       if (res.requiresTwoFactor) {
         router.push(`/login?twoFactor=true&token=${res.twoFactorToken}`)
         return
       }
 
-      toast.success('Signed in successfully!')
+      toast.success(t('auth.signIn', 'Sign In'))
       router.push('/vendor/dashboard')
     } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || 'Invalid credentials. Please verify your email and password.'
+      const msg =
+        err.response?.data?.message ||
+        err.message ||
+        t('auth.invalidCredentials', 'Invalid email or password. Please try again.')
       setError(msg)
       toast.error(msg)
     } finally {
@@ -47,82 +65,106 @@ export default function VendorLoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-muted flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="flex justify-center mb-4">
-          <Logo variant="compact" />
-        </div>
-        <h2 className="text-3xl font-extrabold text-primary-950 tracking-tight">
-          Vendor Business Portal
-        </h2>
-        <p className="mt-2 text-sm text-text-secondary">
-          Sign in to manage your Lake Tana tourism tours, reservations, and earnings.
-        </p>
-      </div>
+    <PublicLayout>
+      <Head>
+        <title>{t('auth.vendorPortalTitle', 'Vendor Business Portal')} — LTTMS</title>
+      </Head>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-surface-elevated py-8 px-6 shadow-sm rounded-xl sm:px-10 border border-border">
-          {error && (
-            <div className="mb-6 p-4 rounded-lg bg-danger-50 border border-danger-200 text-danger-700 text-sm flex items-start gap-3">
-              <svg className="w-5 h-5 shrink-0 mt-0.5 text-danger-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>{error}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label="Business Email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="vendor@laketana.et"
-            />
-
-            <Input
-              label="Password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-            />
-
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded text-secondary-600 focus:ring-secondary-500 border-border"
-                />
-                <span className="text-text-secondary text-xs">Keep me signed in</span>
-              </label>
-
-              <Link href="/forgot-password" className="text-xs font-medium text-secondary-600 hover:text-secondary-700">
-                Forgot password?
-              </Link>
-            </div>
-
-            <div className="pt-2">
-              <Button type="submit" variant="primary" isLoading={loading} className="w-full justify-center">
-                Sign In to Business Portal
-              </Button>
-            </div>
-          </form>
-
-          <div className="mt-6 border-t border-border pt-4 text-center">
-            <p className="text-sm text-text-secondary">
-              Don’t have a vendor account yet?{' '}
-              <Link href="/vendor/register" className="font-semibold text-secondary-600 hover:text-secondary-700">
-                Register Tourism Business
-              </Link>
+      <AuthSplitLayout
+        panelTitle={t('auth.vendorPortalTitle', 'Vendor Business Portal')}
+        panelSubtitle={t(
+          'auth.vendorPortalSubtitle',
+          'Sign in to manage your Lake Tana tours, bookings, and earnings.'
+        )}
+      >
+        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+          <div>
+            <h1 className="text-2xl font-bold text-text-primary font-heading">
+              {t('auth.vendorPortalTitle', 'Vendor Business Portal')}
+            </h1>
+            <p className="text-xs text-text-secondary mt-1">
+              {t(
+                'auth.vendorPortalSubtitle',
+                'Sign in to manage your Lake Tana tours, bookings, and earnings.'
+              )}
             </p>
           </div>
-        </div>
-      </div>
-    </div>
+
+          {error && <Alert variant="danger">{error}</Alert>}
+
+          <Input
+            label={t('auth.email', 'Email Address')}
+            type="email"
+            name="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              if (errors.email) validateField('email', e.target.value)
+            }}
+            onBlur={(e) => validateField('email', e.target.value)}
+            error={errors.email}
+            placeholder="vendor@laketana.et"
+          />
+
+          <Input
+            label={t('auth.password', 'Password')}
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            showPasswordToggle
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              if (errors.password) validateField('password', e.target.value)
+            }}
+            onBlur={(e) => validateField('password', e.target.value)}
+            error={errors.password}
+            placeholder="••••••••"
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-2 min-h-[44px] cursor-pointer text-xs text-text-secondary">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="w-4 h-4 rounded border-surface-border text-lake focus-visible:ring-2 focus-visible:ring-lake"
+              />
+              <span>{t('auth.rememberMe', 'Remember me')}</span>
+            </label>
+
+            <Link
+              href="/forgot-password"
+              className="inline-flex items-center min-h-[44px] text-xs font-semibold text-lake hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+            >
+              {t('auth.forgotPassword', 'Forgot password?')}
+            </Link>
+          </div>
+
+          <Button type="submit" variant="primary" fullWidth isLoading={loading} disabled={loading}>
+            {loading ? t('auth.signingIn', 'Signing in...') : t('auth.signIn', 'Sign In')}
+          </Button>
+
+          <div className="pt-4 border-t border-surface-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-text-secondary">
+            <span>
+              {t('auth.noAccount', "Don't have an account?")}{' '}
+              <Link href="/vendor/register" className="font-semibold text-eco hover:underline">
+                {t('footer.becomeVendor', 'Become a Vendor')}
+              </Link>
+            </span>
+
+            <span>
+              {t('auth.areYouTourist', 'Are you a traveler?')}{' '}
+              <Link href="/login" className="font-semibold text-lake hover:underline">
+                {t('auth.touristLoginLink', 'Traveler Login')}
+              </Link>
+            </span>
+          </div>
+        </form>
+      </AuthSplitLayout>
+    </PublicLayout>
   )
 }
