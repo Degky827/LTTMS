@@ -36,8 +36,8 @@ export const LakeTanaStory: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Lead */}
         <div className="text-center max-w-3xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[#244B3A] dark:text-emerald-400 text-xs font-bold mb-4">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-eco-light border border-eco/20 text-eco text-xs font-bold mb-4">
+            <span className="w-2 h-2 rounded-full bg-eco animate-pulse" />
             <span>{language === 'am' ? 'የጣና ሐይቅ ታሪክ እና ቅርስ' : 'Heritage & Sacred Geography'}</span>
           </div>
 
@@ -60,7 +60,7 @@ export const LakeTanaStory: React.FC = () => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-6 bg-surface-muted dark:bg-[#132620] rounded-2xl border border-surface-border mb-20 text-center">
           {STATS.map((s, i) => (
             <div key={i} className="py-2">
-              <div className="text-2xl sm:text-4xl font-extrabold font-heading text-[#173829] dark:text-emerald-400">
+              <div className="text-2xl sm:text-4xl font-extrabold font-heading text-lake-dark dark:text-lake-light">
                 {s.value}
               </div>
               <div className="text-xs sm:text-sm font-bold text-text-primary mt-1">
@@ -73,7 +73,7 @@ export const LakeTanaStory: React.FC = () => {
         {/* Narrative Chapter 1: Monastic Heritage */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center mb-24">
           <div className="order-2 lg:order-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-bold mb-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber/15 text-warning dark:text-amber text-xs font-bold mb-4">
               <span>01</span>
               <span>•</span>
               <span>{language === 'am' ? 'የደሴት ገዳማት ጥበቃ' : 'Island Sanctuaries & Manuscripts'}</span>
@@ -132,7 +132,7 @@ export const LakeTanaStory: React.FC = () => {
             </div>
           </div>
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 text-xs font-bold mb-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-lake-light text-lake-dark dark:bg-lake/20 dark:text-lake-light text-xs font-bold mb-4">
               <span>02</span>
               <span>•</span>
               <span>{language === 'am' ? 'የዓባይ መፍለቂያ' : 'Source of the Blue Nile'}</span>
@@ -165,7 +165,7 @@ export const LakeTanaStory: React.FC = () => {
         </div>
 
         {/* Why Use LTTMS Grid */}
-        <div className="bg-slate-50 dark:bg-[#132620] rounded-3xl p-8 sm:p-12 border border-surface-border">
+        <div className="bg-sand/50 dark:bg-[#132620] rounded-3xl p-8 sm:p-12 border border-surface-border">
           <div className="text-center max-w-2xl mx-auto mb-10">
             <h3 className="text-2xl sm:text-3xl font-extrabold font-heading text-text-primary">
               {language === 'am' ? 'ለምን በኤልቲቲኤምኤስ ይጎበኛሉ?' : 'Why Use the LTTMS Platform?'}
@@ -180,7 +180,7 @@ export const LakeTanaStory: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {WHY_US.map((item, idx) => (
               <div key={idx} className="bg-surface dark:bg-[#0E1D19] rounded-2xl p-5 border border-surface-border">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-[#244B3A] dark:text-emerald-400 flex items-center justify-center font-bold text-sm mb-3">
+                <div className="w-8 h-8 rounded-lg bg-eco-light dark:bg-eco/20 text-eco flex items-center justify-center font-bold text-sm mb-3">
                   0{idx + 1}
                 </div>
                 <h4 className="text-sm font-bold font-heading text-text-primary mb-1.5">

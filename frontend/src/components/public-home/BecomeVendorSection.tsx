@@ -64,7 +64,7 @@ export const BecomeVendorSection: React.FC = () => {
               <div className="mt-8 flex flex-col sm:flex-row items-center gap-3">
                 <Link
                   href="/vendor/register"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-slate-950 font-extrabold text-sm shadow-lg transition-all transform hover:-translate-y-0.5 active:translate-y-0"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-amber hover:bg-amber/90 text-slate-950 font-extrabold text-sm shadow-lg transition-all transform hover:-translate-y-0.5 active:translate-y-0"
                 >
                   <span>{language === 'am' ? 'አሁን አቅራቢ ሆነው ይመዝገቡ' : 'Register as a Vendor'}</span>
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -88,7 +88,7 @@ export const BecomeVendorSection: React.FC = () => {
                   key={idx}
                   className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 backdrop-blur-sm flex items-start gap-3.5"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="w-8 h-8 rounded-lg bg-eco/20 text-eco-light flex items-center justify-center shrink-0 mt-0.5">
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                     </svg>

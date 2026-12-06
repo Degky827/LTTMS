@@ -38,7 +38,7 @@ export const EcoTourismSection: React.FC = () => {
       nameEn: 'Platinum Vanguard',
       nameAm: 'ፕላቲነም ከፍተኛ ደረጃ',
       color: 'border-emerald-400/80 bg-[#1c2e24] text-emerald-100',
-      badgeBg: 'bg-emerald-500 text-white',
+      badgeBg: 'bg-eco text-white',
       descEn: 'Community co-operative ownership, active wetland restoration sponsorship, and verifiable net-zero footprint.',
       descAm: 'የማህበረሰብ የጋራ ባለቤትነት፣ የረግረጋማ መሬት መልሶ ማልማት ስፖንሰር እና ዜሮ ካርቦን አሻራ።',
     },
@@ -101,7 +101,7 @@ export const EcoTourismSection: React.FC = () => {
         <div className="text-center max-w-3xl mx-auto mb-16">
           {/* Pill Badge */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-xs font-bold mb-4 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-eco animate-pulse" />
             <span>{language === 'am' ? 'ዘላቂ እና ኃላፊነት የተሞላበት ጉዞ' : 'Sustainable & Ethical Travel'}</span>
           </div>
 
@@ -183,7 +183,7 @@ export const EcoTourismSection: React.FC = () => {
           <div className="mt-8 text-center">
             <Link
               href="/eco-tourism"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-md transition-all active:scale-95"
+              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-eco hover:bg-eco/90 text-white font-bold text-xs sm:text-sm shadow-md transition-all active:scale-95"
             >
               <span>{language === 'am' ? 'ስለ ኢኮ-ቱሪዝም ማዕቀፍ የበለጠ ይወቁ' : 'Explore Eco-Tourism Charter & Guidelines'}</span>
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
