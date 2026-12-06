@@ -1,4 +1,4 @@
-const SupportTicket = require('../models/SupportTicket');
+const { prisma } = require('../config/database');
 const sendEmail = require('../utils/email');
 const { notifyUser } = require('../utils/socket');
 const logger = require('../utils/logger');
@@ -12,26 +12,30 @@ exports.getAdminTickets = async (req, res, next) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.priority) query.priority = req.query.priority;
-    if (req.query.category) query.category = req.query.category;
-    if (req.query.assignedTo) query.assignedTo = req.query.assignedTo;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.priority) where.priority = req.query.priority;
+    if (req.query.category) where.category = req.query.category;
+    if (req.query.assignedTo) where.assignedToId = String(req.query.assignedTo);
     if (req.query.search) {
-      query.$or = [
-        { ticketNumber: { $regex: req.query.search, $options: 'i' } },
-        { subject: { $regex: req.query.search, $options: 'i' } }
+      where.OR = [
+        { ticketNumber: { contains: req.query.search, mode: 'insensitive' } },
+        { subject: { contains: req.query.search, mode: 'insensitive' } }
       ];
     }
 
     const [tickets, total] = await Promise.all([
-      SupportTicket.find(query)
-        .populate('user', 'name email role')
-        .populate('assignedTo', 'name email')
-        .sort({ priority: -1, createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      SupportTicket.countDocuments(query)
+      prisma.supportTicket.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true, role: true } },
+          assignedTo: { select: { id: true, name: true, email: true } }
+        },
+        orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }],
+        skip,
+        take: limit
+      }),
+      prisma.supportTicket.count({ where })
     ]);
 
     res.status(200).json({
@@ -52,13 +56,16 @@ exports.getAdminTickets = async (req, res, next) => {
 // @access  Private (Support / Admin)
 exports.getAdminTicketDetail = async (req, res, next) => {
   try {
-    const ticketId = req.params.ticketId || req.params.id;
-    const ticket = await SupportTicket.findById(ticketId)
-      .populate('user', 'name email role phone')
-      .populate('assignedTo', 'name email')
-      .populate('relatedBooking')
-      .populate('relatedPayment')
-      .populate('messages.sender', 'name role');
+    const ticketId = String(req.params.ticketId || req.params.id);
+    const ticket = await prisma.supportTicket.findUnique({
+      where: { id: ticketId },
+      include: {
+        user: { select: { id: true, name: true, email: true, role: true, phone: true } },
+        assignedTo: { select: { id: true, name: true, email: true } },
+        relatedBooking: true,
+        relatedPayment: true
+      }
+    });
 
     if (!ticket) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
@@ -75,26 +82,30 @@ exports.getAdminTicketDetail = async (req, res, next) => {
 // @access  Private (Support / Admin)
 exports.assignTicket = async (req, res, next) => {
   try {
+    const id = String(req.params.ticketId || req.params.id);
     const { assignedTo } = req.body;
-    const ticket = await SupportTicket.findById(req.params.ticketId || req.params.id);
-    if (!ticket) {
+    const existing = await prisma.supportTicket.findUnique({ where: { id } });
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
     }
 
-    ticket.assignedTo = assignedTo;
-    if (ticket.status === 'open') {
-      ticket.status = 'assigned';
-    }
-
-    ticket.messages.push({
-      sender: req.user.id,
+    const messages = Array.isArray(existing.messages) ? [...existing.messages] : [];
+    messages.push({
+      sender: String(req.user.id || req.user._id),
       senderRole: req.user.role,
-      message: `Ticket assigned to staff member`,
+      message: 'Ticket assigned to staff member',
       visibility: 'internal',
       createdAt: new Date()
     });
 
-    await ticket.save();
+    const ticket = await prisma.supportTicket.update({
+      where: { id },
+      data: {
+        assignedToId: String(assignedTo),
+        status: existing.status === 'open' ? 'assigned' : existing.status,
+        messages
+      }
+    });
 
     res.status(200).json({
       success: true,
@@ -111,31 +122,36 @@ exports.assignTicket = async (req, res, next) => {
 // @access  Private (Support / Admin)
 exports.updateStatus = async (req, res, next) => {
   try {
+    const id = String(req.params.ticketId || req.params.id);
     const { status, resolutionNote } = req.body;
-    const ticket = await SupportTicket.findById(req.params.ticketId || req.params.id).populate('user');
-    if (!ticket) {
+    const existing = await prisma.supportTicket.findUnique({
+      where: { id },
+      include: { user: true }
+    });
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
     }
 
-    ticket.status = status;
-    if (resolutionNote) {
-      ticket.resolutionNote = resolutionNote;
-    }
+    const updateData = { status };
+    if (resolutionNote) updateData.resolutionNote = resolutionNote;
 
     if (['resolved', 'closed'].includes(status)) {
-      ticket.resolvedBy = req.user.id;
-      ticket.resolvedAt = new Date();
+      updateData.resolvedById = String(req.user.id || req.user._id);
+      updateData.resolvedAt = new Date();
       if (status === 'closed') {
-        ticket.closedAt = new Date();
+        updateData.closedAt = new Date();
       }
     }
 
-    await ticket.save();
+    const ticket = await prisma.supportTicket.update({
+      where: { id },
+      data: updateData,
+      include: { user: true }
+    });
 
-    // Notify ticket owner
     if (ticket.user) {
-      notifyUser(ticket.user._id, 'support:status_update', {
-        ticketId: ticket._id,
+      notifyUser(ticket.user.id, 'support:status_update', {
+        ticketId: ticket.id,
         ticketNumber: ticket.ticketNumber,
         status: ticket.status
       });
@@ -156,14 +172,17 @@ exports.updateStatus = async (req, res, next) => {
 // @access  Private (Support / Admin)
 exports.updatePriority = async (req, res, next) => {
   try {
+    const id = String(req.params.ticketId || req.params.id);
     const { priority } = req.body;
-    const ticket = await SupportTicket.findById(req.params.ticketId || req.params.id);
-    if (!ticket) {
+    const existing = await prisma.supportTicket.findUnique({ where: { id } });
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
     }
 
-    ticket.priority = priority;
-    await ticket.save();
+    const ticket = await prisma.supportTicket.update({
+      where: { id },
+      data: { priority }
+    });
 
     res.status(200).json({
       success: true,
@@ -180,14 +199,19 @@ exports.updatePriority = async (req, res, next) => {
 // @access  Private (Support / Admin)
 exports.adminReply = async (req, res, next) => {
   try {
+    const id = String(req.params.ticketId || req.params.id);
     const { message, attachments } = req.body;
-    const ticket = await SupportTicket.findById(req.params.ticketId || req.params.id).populate('user');
-    if (!ticket) {
+    const existing = await prisma.supportTicket.findUnique({
+      where: { id },
+      include: { user: true }
+    });
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
     }
 
-    ticket.messages.push({
-      sender: req.user.id,
+    const messages = Array.isArray(existing.messages) ? [...existing.messages] : [];
+    messages.push({
+      sender: String(req.user.id || req.user._id),
       senderRole: req.user.role || 'support',
       message: message.trim(),
       attachments: attachments || [],
@@ -195,18 +219,22 @@ exports.adminReply = async (req, res, next) => {
       createdAt: new Date()
     });
 
-    ticket.status = 'waiting_for_user';
-    await ticket.save();
+    const ticket = await prisma.supportTicket.update({
+      where: { id },
+      data: {
+        messages,
+        status: 'waiting_for_user'
+      },
+      include: { user: true }
+    });
 
-    // Realtime notification
     if (ticket.user) {
-      notifyUser(ticket.user._id, 'support:new_message', {
-        ticketId: ticket._id,
+      notifyUser(ticket.user.id, 'support:new_message', {
+        ticketId: ticket.id,
         ticketNumber: ticket.ticketNumber,
         message: message.trim()
       });
 
-      // Send email notification
       if (ticket.user.email) {
         sendEmail({
           to: ticket.user.email,
@@ -238,14 +266,16 @@ exports.adminReply = async (req, res, next) => {
 // @access  Private (Support / Admin)
 exports.adminInternalNote = async (req, res, next) => {
   try {
+    const id = String(req.params.ticketId || req.params.id);
     const { message, attachments } = req.body;
-    const ticket = await SupportTicket.findById(req.params.ticketId || req.params.id);
-    if (!ticket) {
+    const existing = await prisma.supportTicket.findUnique({ where: { id } });
+    if (!existing) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
     }
 
-    ticket.messages.push({
-      sender: req.user.id,
+    const messages = Array.isArray(existing.messages) ? [...existing.messages] : [];
+    messages.push({
+      sender: String(req.user.id || req.user._id),
       senderRole: req.user.role || 'support',
       message: message.trim(),
       attachments: attachments || [],
@@ -253,7 +283,10 @@ exports.adminInternalNote = async (req, res, next) => {
       createdAt: new Date()
     });
 
-    await ticket.save();
+    const ticket = await prisma.supportTicket.update({
+      where: { id },
+      data: { messages }
+    });
 
     res.status(200).json({
       success: true,
