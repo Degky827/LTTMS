@@ -1,7 +1,7 @@
 const express = require('express');
-const { protect, authorize } = require('../middleware/auth');
-const validate = require('../middleware/validate');
-const { settlementRequestSchema } = require('../validation/paymentSchemas');
+const { protect, authorize } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
+const { settlementRequestSchema } = require('../validators/paymentSchemas');
 const vendorFinanceController = require('../controllers/vendorFinanceController');
 
 const router = express.Router();

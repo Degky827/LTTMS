@@ -1,7 +1,4 @@
-const Vendor = require('../models/Vendor');
-const VendorLedger = require('../models/VendorLedger');
-const CommissionTransaction = require('../models/CommissionTransaction');
-const Settlement = require('../models/Settlement');
+const { prisma } = require('../config/database');
 const vendorLedgerService = require('../services/vendorLedgerService');
 const settlementService = require('../services/settlementService');
 
@@ -9,7 +6,7 @@ const settlementService = require('../services/settlementService');
  * Helper to resolve the authenticated vendor profile
  */
 async function resolveVendor(userId) {
-  const vendor = await Vendor.findOne({ user: userId });
+  const vendor = await prisma.vendor.findUnique({ where: { userId: String(userId) } });
   if (!vendor) {
     const error = new Error('Vendor profile not found for this user account');
     error.statusCode = 404;
@@ -23,16 +20,16 @@ async function resolveVendor(userId) {
  */
 async function getOverview(req, res, next) {
   try {
-    const vendor = await resolveVendor(req.user.id);
-    const overview = await vendorLedgerService.getFinancialOverview(vendor._id);
+    const vendor = await resolveVendor(req.user.id || req.user._id);
+    const overview = await vendorLedgerService.getFinancialOverview(vendor.id);
 
     res.status(200).json({
       success: true,
       data: {
         vendor: {
-          id: vendor._id,
+          id: vendor.id,
           businessName: vendor.businessName,
-          payoutDetails: vendor.payoutDetails || null
+          payoutDetails: null
         },
         ...overview
       }
@@ -47,26 +44,30 @@ async function getOverview(req, res, next) {
  */
 async function getTransactions(req, res, next) {
   try {
-    const vendor = await resolveVendor(req.user.id);
+    const vendor = await resolveVendor(req.user.id || req.user._id);
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = { vendor: vendor._id };
+    const where = { vendorId: vendor.id };
     if (req.query.entryType) {
-      query.entryType = req.query.entryType;
+      where.entryType = req.query.entryType;
     }
 
     const [entries, total] = await Promise.all([
-      VendorLedger.find(query)
-        .populate('booking', 'bookingReference totalAmount date')
-        .populate('payment', 'txRef paymentMethod status')
-        .populate('settlement', 'settlementReference status payoutMethod')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      VendorLedger.countDocuments(query)
+      prisma.vendorLedger.findMany({
+        where,
+        include: {
+          booking: { select: { id: true, bookingReference: true, totalAmount: true, date: true } },
+          payment: { select: { id: true, txRef: true, paymentMethod: true, status: true } },
+          settlementRef: { select: { id: true, settlementReference: true, status: true, payoutMethod: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.vendorLedger.count({ where })
     ]);
 
     res.status(200).json({
@@ -89,25 +90,29 @@ async function getTransactions(req, res, next) {
  */
 async function getCommissions(req, res, next) {
   try {
-    const vendor = await resolveVendor(req.user.id);
+    const vendor = await resolveVendor(req.user.id || req.user._id);
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = { vendor: vendor._id };
+    const where = { vendorId: vendor.id };
     if (req.query.status) {
-      query.status = req.query.status;
+      where.status = req.query.status;
     }
 
     const [commissions, total] = await Promise.all([
-      CommissionTransaction.find(query)
-        .populate('booking', 'bookingReference totalAmount date')
-        .populate('payment', 'txRef paymentMethod')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      CommissionTransaction.countDocuments(query)
+      prisma.commissionTransaction.findMany({
+        where,
+        include: {
+          booking: { select: { id: true, bookingReference: true, totalAmount: true, date: true } },
+          payment: { select: { id: true, txRef: true, paymentMethod: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.commissionTransaction.count({ where })
     ]);
 
     res.status(200).json({
@@ -130,15 +135,17 @@ async function getCommissions(req, res, next) {
  */
 async function getSettlements(req, res, next) {
   try {
-    const vendor = await resolveVendor(req.user.id);
+    const vendor = await resolveVendor(req.user.id || req.user._id);
 
-    const query = { vendor: vendor._id };
+    const where = { vendorId: vendor.id };
     if (req.query.status) {
-      query.status = req.query.status;
+      where.status = req.query.status;
     }
 
-    const settlements = await Settlement.find(query)
-      .sort({ createdAt: -1 });
+    const settlements = await prisma.settlement.findMany({
+      where,
+      orderBy: { createdAt: 'desc' }
+    });
 
     res.status(200).json({
       success: true,
@@ -154,15 +161,15 @@ async function getSettlements(req, res, next) {
  */
 async function requestSettlement(req, res, next) {
   try {
-    const vendor = await resolveVendor(req.user.id);
+    const vendor = await resolveVendor(req.user.id || req.user._id);
     const { amount, payoutMethod, payoutDetails, notes } = req.body;
 
     const settlement = await settlementService.requestSettlement({
-      vendorId: vendor._id,
-      userId: req.user.id,
+      vendorId: vendor.id,
+      userId: req.user.id || req.user._id,
       amount,
-      payoutMethod: payoutMethod || vendor.payoutDetails?.method || 'bank_transfer',
-      payoutDetails: payoutDetails || vendor.payoutDetails || {},
+      payoutMethod: payoutMethod || 'bank_transfer',
+      payoutDetails: payoutDetails || {},
       notes
     });
 
