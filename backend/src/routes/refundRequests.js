@@ -7,9 +7,9 @@ const {
 } = require('../controllers/adminBookingController');
 
 const router = express.Router();
-const { protect, authorize } = require('../middleware/auth');
-const validate = require('../middleware/validate');
-const { reviewRefundRequestSchema } = require('../validation/bookingSchemas');
+const { protect, authorize } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
+const { reviewRefundRequestSchema } = require('../validators/bookingSchemas');
 
 router.use(protect);
 

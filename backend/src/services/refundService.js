@@ -1,5 +1,4 @@
-const RefundRequest = require('../models/RefundRequest');
-const Booking = require('../models/Booking');
+const { prisma } = require('../config/database');
 
 class RefundEligibilityError extends Error {
   constructor(message) {
@@ -13,13 +12,15 @@ class RefundEligibilityError extends Error {
  * Initiate a refund request for an eligible booking
  */
 async function initiateRefundRequest({ bookingId, userId, amount, reason, description }) {
-  const booking = await Booking.findById(bookingId).populate('service');
+  const booking = await prisma.booking.findUnique({
+    where: { id: String(bookingId) },
+    include: { service: true }
+  });
   if (!booking) {
     throw new RefundEligibilityError('Booking not found');
   }
 
-  const bookingUserId = booking.user ? booking.user.toString() : null;
-  if (!bookingUserId || bookingUserId !== userId.toString()) {
+  if (!booking.userId || booking.userId.toString() !== userId.toString()) {
     throw new RefundEligibilityError('You can only submit refund requests for your own bookings');
   }
 
@@ -41,10 +42,11 @@ async function initiateRefundRequest({ bookingId, userId, amount, reason, descri
     );
   }
 
-  // Prevent duplicate active refund requests
-  const existingActive = await RefundRequest.findOne({
-    booking: booking._id,
-    status: { $in: ['requested', 'submitted', 'under_review', 'approved'] }
+  const existingActive = await prisma.refundRequest.findFirst({
+    where: {
+      bookingId: booking.id,
+      status: { in: ['requested', 'submitted', 'under_review', 'approved'] }
+    }
   });
 
   if (existingActive) {
@@ -53,25 +55,28 @@ async function initiateRefundRequest({ bookingId, userId, amount, reason, descri
     );
   }
 
-  const refundRequest = await RefundRequest.create({
-    booking: booking._id,
-    user: userId,
-    vendor: booking.vendor || (booking.service && booking.service.vendor),
-    amount: requestedAmount,
-    currency: booking.currency || 'ETB',
-    reason,
-    description: description || 'Refund requested by tourist',
-    status: 'submitted'
+  return prisma.refundRequest.create({
+    data: {
+      bookingId: booking.id,
+      userId: String(userId),
+      vendorId: booking.vendorId || booking.service?.vendorId || null,
+      amount: requestedAmount,
+      currency: booking.currency || 'ETB',
+      reason,
+      description: description || 'Refund requested by tourist',
+      status: 'submitted'
+    }
   });
-
-  return refundRequest;
 }
 
 /**
  * Administrative review of a refund request
  */
 async function reviewRefundRequest(requestId, adminUser, decision, adminNote = null, rejectionReason = null) {
-  const request = await RefundRequest.findById(requestId).populate('booking user');
+  const request = await prisma.refundRequest.findUnique({
+    where: { id: String(requestId) },
+    include: { booking: true, user: true }
+  });
   if (!request) {
     throw new RefundEligibilityError('Refund request not found');
   }
@@ -80,14 +85,19 @@ async function reviewRefundRequest(requestId, adminUser, decision, adminNote = n
     throw new RefundEligibilityError('Decision must be approved, rejected, or under_review');
   }
 
-  request.status = decision;
-  request.reviewedBy = adminUser._id || adminUser.id;
-  request.reviewedAt = new Date();
-  if (adminNote) request.adminNote = adminNote;
-  if (rejectionReason && decision === 'rejected') request.rejectionReason = rejectionReason;
+  const updateData = {
+    status: decision,
+    reviewedById: adminUser ? String(adminUser.id || adminUser._id) : null,
+    reviewedAt: new Date()
+  };
+  if (adminNote) updateData.adminNote = adminNote;
+  if (rejectionReason && decision === 'rejected') updateData.rejectionReason = rejectionReason;
 
-  await request.save();
-  return request;
+  return prisma.refundRequest.update({
+    where: { id: request.id },
+    data: updateData,
+    include: { booking: true, user: true }
+  });
 }
 
 module.exports = {
