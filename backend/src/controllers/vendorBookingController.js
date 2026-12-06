@@ -1,13 +1,11 @@
-const Booking = require('../models/Booking');
-const Vendor = require('../models/Vendor');
-const RefundRequest = require('../models/RefundRequest');
+const { prisma } = require('../config/database');
 const { transitionBookingStatus } = require('../services/bookingStateMachine');
 
 /**
  * Helper to resolve authenticated vendor profile
  */
 async function resolveVendor(userId) {
-  const vendor = await Vendor.findOne({ user: userId });
+  const vendor = await prisma.vendor.findUnique({ where: { userId: String(userId) } });
   if (!vendor) {
     const error = new Error('Vendor profile not found for this user account');
     error.statusCode = 404;
@@ -19,26 +17,30 @@ async function resolveVendor(userId) {
 // @desc    Get bookings for authenticated vendor
 // @route   GET /api/v1/vendor/bookings
 // @access  Private (Vendor)
-exports.getVendorBookings = async (req, res, next) => {
+exports.getVendorBookings = async (req, res) => {
   try {
-    const vendor = await resolveVendor(req.user.id);
+    const vendor = await resolveVendor(req.user.id || req.user._id);
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = { vendor: vendor._id };
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.service) query.service = req.query.service;
+    const where = { vendorId: vendor.id };
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.service) where.serviceId = String(req.query.service);
 
     const [bookings, total] = await Promise.all([
-      Booking.find(query)
-        .populate('user', 'name email phone')
-        .populate('service', 'title price currency')
-        .sort({ date: 1, createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Booking.countDocuments(query)
+      prisma.booking.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true, phone: true } },
+          service: { select: { id: true, title: true, price: true, currency: true } }
+        },
+        orderBy: [{ date: 'asc' }, { createdAt: 'desc' }],
+        skip,
+        take: limit
+      }),
+      prisma.booking.count({ where })
     ]);
 
     res.status(200).json({
@@ -58,20 +60,21 @@ exports.getVendorBookings = async (req, res, next) => {
 // @desc    Get single booking for authenticated vendor
 // @route   GET /api/v1/vendor/bookings/:id
 // @access  Private (Vendor)
-exports.getVendorBookingById = async (req, res, next) => {
+exports.getVendorBookingById = async (req, res) => {
   try {
-    const vendor = await resolveVendor(req.user.id);
-    const booking = await Booking.findOne({
-      _id: req.params.id,
-      vendor: vendor._id
-    })
-      .populate('user', 'name email phone')
-      .populate('service')
-      .populate('destination')
-      .populate({
-        path: 'statusHistory',
-        options: { sort: { timestamp: -1 } }
-      });
+    const vendor = await resolveVendor(req.user.id || req.user._id);
+    const booking = await prisma.booking.findFirst({
+      where: {
+        id: String(req.params.id),
+        vendorId: vendor.id
+      },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true } },
+        service: true,
+        destination: true,
+        statusHistory: { orderBy: { timestamp: 'desc' } }
+      }
+    });
 
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found or does not belong to vendor' });
@@ -90,12 +93,14 @@ exports.getVendorBookingById = async (req, res, next) => {
 // @desc    Confirm pending booking
 // @route   PATCH /api/v1/vendor/bookings/:id/confirm
 // @access  Private (Vendor)
-exports.confirmVendorBooking = async (req, res, next) => {
+exports.confirmVendorBooking = async (req, res) => {
   try {
-    const vendor = await resolveVendor(req.user.id);
-    const booking = await Booking.findOne({
-      _id: req.params.id,
-      vendor: vendor._id
+    const vendor = await resolveVendor(req.user.id || req.user._id);
+    const booking = await prisma.booking.findFirst({
+      where: {
+        id: String(req.params.id),
+        vendorId: vendor.id
+      }
     });
 
     if (!booking) {
@@ -115,7 +120,7 @@ exports.confirmVendorBooking = async (req, res, next) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`user:${booking.user}`).emit('booking:update', updatedBooking);
+      io.to(`user:${booking.userId}`).emit('booking:update', updatedBooking);
       io.to('admin').emit('booking:update', updatedBooking);
     }
 
@@ -133,12 +138,14 @@ exports.confirmVendorBooking = async (req, res, next) => {
 // @desc    Reject pending booking
 // @route   PATCH /api/v1/vendor/bookings/:id/reject
 // @access  Private (Vendor)
-exports.rejectVendorBooking = async (req, res, next) => {
+exports.rejectVendorBooking = async (req, res) => {
   try {
-    const vendor = await resolveVendor(req.user.id);
-    const booking = await Booking.findOne({
-      _id: req.params.id,
-      vendor: vendor._id
+    const vendor = await resolveVendor(req.user.id || req.user._id);
+    const booking = await prisma.booking.findFirst({
+      where: {
+        id: String(req.params.id),
+        vendorId: vendor.id
+      }
     });
 
     if (!booking) {
@@ -159,7 +166,7 @@ exports.rejectVendorBooking = async (req, res, next) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`user:${booking.user}`).emit('booking:update', updatedBooking);
+      io.to(`user:${booking.userId}`).emit('booking:update', updatedBooking);
       io.to('admin').emit('booking:update', updatedBooking);
     }
 
@@ -177,25 +184,16 @@ exports.rejectVendorBooking = async (req, res, next) => {
 // @desc    Get vendor booking statistics
 // @route   GET /api/v1/vendor/bookings/statistics
 // @access  Private (Vendor)
-exports.getVendorBookingStatistics = async (req, res, next) => {
+exports.getVendorBookingStatistics = async (req, res) => {
   try {
-    const vendor = await resolveVendor(req.user.id);
+    const vendor = await resolveVendor(req.user.id || req.user._id);
 
-    const stats = await Booking.aggregate([
-      { $match: { vendor: vendor._id } },
-      {
-        $group: {
-          _id: '$status',
-          count: { $sum: 1 },
-          totalRevenue: {
-            $sum: {
-              $cond: [{ $in: ['$status', ['confirmed', 'completed']] }, '$totalAmount', 0]
-            }
-          },
-          totalGuests: { $sum: '$guests' }
-        }
-      }
-    ]);
+    const groups = await prisma.booking.groupBy({
+      by: ['status'],
+      where: { vendorId: vendor.id },
+      _count: { _all: true },
+      _sum: { totalAmount: true, guests: true }
+    });
 
     const formattedStats = {
       totalBookings: 0,
@@ -209,12 +207,16 @@ exports.getVendorBookingStatistics = async (req, res, next) => {
       totalGuestsServed: 0
     };
 
-    for (const item of stats) {
-      formattedStats.totalBookings += item.count;
-      formattedStats[item._id] = item.count;
-      formattedStats.estimatedRevenue += item.totalRevenue;
-      if (['confirmed', 'completed'].includes(item._id)) {
-        formattedStats.totalGuestsServed += item.totalGuests;
+    for (const item of groups) {
+      const count = item._count?._all || 0;
+      const rev = item._sum?.totalAmount || 0;
+      const guests = item._sum?.guests || 0;
+
+      formattedStats.totalBookings += count;
+      formattedStats[item.status] = count;
+      if (['confirmed', 'completed'].includes(item.status)) {
+        formattedStats.estimatedRevenue += rev;
+        formattedStats.totalGuestsServed += guests;
       }
     }
 
@@ -231,13 +233,17 @@ exports.getVendorBookingStatistics = async (req, res, next) => {
 // @desc    Get refund requests for vendor's services
 // @route   GET /api/v1/vendor/refund-requests
 // @access  Private (Vendor)
-exports.getVendorRefundRequests = async (req, res, next) => {
+exports.getVendorRefundRequests = async (req, res) => {
   try {
-    const vendor = await resolveVendor(req.user.id);
-    const requests = await RefundRequest.find({ vendor: vendor._id })
-      .populate('booking', 'bookingReference totalAmount status date')
-      .populate('user', 'name email')
-      .sort({ createdAt: -1 });
+    const vendor = await resolveVendor(req.user.id || req.user._id);
+    const requests = await prisma.refundRequest.findMany({
+      where: { vendorId: vendor.id },
+      include: {
+        booking: { select: { id: true, bookingReference: true, totalAmount: true, status: true, date: true } },
+        user: { select: { id: true, name: true, email: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
 
     res.status(200).json({
       success: true,
