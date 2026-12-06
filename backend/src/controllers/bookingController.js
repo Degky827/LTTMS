@@ -1,41 +1,41 @@
-const Booking = require('../models/Booking');
-const Service = require('../models/Service');
-const Vendor = require('../models/Vendor');
-const ReservationHold = require('../models/ReservationHold');
-const BookingStatusHistory = require('../models/BookingStatusHistory');
-const RefundRequest = require('../models/RefundRequest');
+const crypto = require('crypto');
+const NodeCache = require('node-cache');
+const { prisma } = require('../config/database');
 const { calculatePricing } = require('../services/pricingService');
 const { acquireCapacity, normalizeSlotKey, normalizeDate } = require('../services/capacityService');
 const { validateDateAndSchedule } = require('../services/availabilityService');
 const { transitionBookingStatus } = require('../services/bookingStateMachine');
 const { initiateRefundRequest } = require('../services/refundService');
-const NodeCache = require('node-cache');
 
 const bookingIdempotencyCache = new NodeCache({ stdTTL: 300, checkperiod: 600 });
 
 // @desc    Get all bookings
 // @route   GET /api/bookings or GET /api/v1/bookings
 // @access  Private (Admin)
-exports.getBookings = async (req, res, next) => {
+exports.getBookings = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.service) query.service = req.query.service;
-    if (req.query.vendor) query.vendor = req.query.vendor;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.service) where.serviceId = String(req.query.service);
+    if (req.query.vendor) where.vendorId = String(req.query.vendor);
 
     const [bookings, total] = await Promise.all([
-      Booking.find(query)
-        .populate('user', 'name email phone role')
-        .populate('service', 'title price currency')
-        .populate('vendor', 'businessName contactEmail')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Booking.countDocuments(query)
+      prisma.booking.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+          service: { select: { id: true, title: true, price: true, currency: true } },
+          vendor: { select: { id: true, businessName: true, businessEmail: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.booking.count({ where })
     ]);
 
     res.status(200).json({
@@ -54,23 +54,27 @@ exports.getBookings = async (req, res, next) => {
 // @desc    Get user's bookings
 // @route   GET /api/bookings/user or GET /api/v1/bookings/my
 // @access  Private (Tourist)
-exports.getUserBookings = async (req, res, next) => {
+exports.getUserBookings = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = { user: req.user.id };
-    if (req.query.status) query.status = req.query.status;
+    const where = { userId: String(req.user.id || req.user._id) };
+    if (req.query.status) where.status = req.query.status;
 
     const [bookings, total] = await Promise.all([
-      Booking.find(query)
-        .populate('service', 'title coverImage price currency duration location')
-        .populate('vendor', 'businessName rating')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Booking.countDocuments(query)
+      prisma.booking.findMany({
+        where,
+        include: {
+          service: { select: { id: true, title: true, coverImage: true, price: true, currency: true, duration: true, location: true } },
+          vendor: { select: { id: true, businessName: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.booking.count({ where })
     ]);
 
     res.status(200).json({
@@ -89,9 +93,12 @@ exports.getUserBookings = async (req, res, next) => {
 // @desc    Create new booking
 // @route   POST /api/bookings or POST /api/v1/bookings
 // @access  Private (Tourist)
-exports.createBooking = async (req, res, next) => {
+exports.createBooking = async (req, res) => {
+  const userId = String(req.user.id || req.user._id);
+  const rawIdemp = req.body.idempotencyKey || req.headers['idempotency-key'];
+  const idempotencyKey = typeof rawIdemp === 'string' && rawIdemp.trim() ? rawIdemp.trim() : null;
+
   try {
-    req.body.user = req.user.id;
     const bookingDate = new Date(req.body.date);
     const guests = Number(req.body.guests || (Number(req.body.adults || 1) + Number(req.body.children || 0)));
 
@@ -107,7 +114,10 @@ exports.createBooking = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Please provide a valid booking date' });
     }
 
-    const service = await Service.findById(req.body.service).populate('vendor');
+    const service = await prisma.service.findUnique({
+      where: { id: String(req.body.service) },
+      include: { vendor: true }
+    });
     if (!service) {
       return res.status(404).json({ success: false, message: 'Service not found' });
     }
@@ -130,14 +140,11 @@ exports.createBooking = async (req, res, next) => {
     }
 
     const timeSlotKey = normalizeSlotKey(req.body.timeSlot);
-
-    // Validate date against operating days, unavailable dates, and seasonal rules
     const scheduleValidation = validateDateAndSchedule(service, bookingDate, timeSlotKey);
     if (!scheduleValidation.valid) {
       return res.status(400).json({ success: false, message: scheduleValidation.reason });
     }
 
-    // Min / max capacity verification
     const minCap = Number(service.minBookingCapacity || 1);
     const maxCap = Number(service.maxBookingCapacity || service.dailyCapacity || 20);
     if (guests < minCap) {
@@ -153,7 +160,6 @@ exports.createBooking = async (req, res, next) => {
       });
     }
 
-    // Authoritative Backend Pricing Calculation
     const pricing = calculatePricing(service, {
       adults: req.body.adults != null ? req.body.adults : guests,
       children: req.body.children != null ? req.body.children : 0,
@@ -161,44 +167,21 @@ exports.createBooking = async (req, res, next) => {
       selectedOptions: req.body.selectedOptions
     });
 
-    req.body.guests = guests;
-    req.body.adults = pricing.adults;
-    req.body.children = pricing.children;
-    req.body.totalAmount = pricing.totalAmount;
-    req.body.priceSnapshot = pricing.priceSnapshot;
-    req.body.pricingSnapshot = pricing.pricingSnapshot;
-    req.body.currency = pricing.currency;
-    req.body.vendor = service.vendor ? (service.vendor._id || service.vendor) : null;
-    req.body.destination = service.destination || null;
-    req.body.serviceTitleSnapshot = service.title;
-    req.body.cancellationPolicySnapshot = service.cancellationPolicy;
-    req.body.timeSlot = timeSlotKey;
-
     const confirmationType = service.confirmationType || 'instant';
-    req.body.confirmationType = confirmationType;
-
-    // Check existing guests in MongoDB for immediate check & compatibility
     const normalizedDate = normalizeDate(bookingDate);
     const dayStart = new Date(normalizedDate);
     const dayEnd = new Date(normalizedDate);
     dayEnd.setDate(dayEnd.getDate() + 1);
 
-    const existingGuests = await Booking.aggregate([
-      {
-        $match: {
-          service: service._id,
-          date: { $gte: dayStart, $lt: dayEnd },
-          status: { $in: ['pending', 'confirmed'] }
-        }
+    const existingGuestsAgg = await prisma.booking.aggregate({
+      where: {
+        serviceId: service.id,
+        date: { gte: dayStart, lt: dayEnd },
+        status: { in: ['pending', 'confirmed'] }
       },
-      {
-        $group: {
-          _id: null,
-          guests: { $sum: '$guests' }
-        }
-      }
-    ]);
-    const bookedGuests = existingGuests[0]?.guests || 0;
+      _sum: { guests: true }
+    });
+    const bookedGuests = existingGuestsAgg._sum?.guests || 0;
     const capacityLimit = Number(service.dailyCapacity || 20);
     if (bookedGuests + guests > capacityLimit) {
       return res.status(409).json({
@@ -207,11 +190,8 @@ exports.createBooking = async (req, res, next) => {
       });
     }
 
-    // Idempotency check prior to capacity lock
-    const idempotencyKey = req.body.idempotencyKey || req.headers['idempotency-key'];
     if (idempotencyKey) {
-      req.body.idempotencyKey = idempotencyKey;
-      const cachedBooking = bookingIdempotencyCache.get(`${req.user.id}:${idempotencyKey}`);
+      const cachedBooking = bookingIdempotencyCache.get(`${userId}:${idempotencyKey}`);
       if (cachedBooking) {
         return res.status(200).json({
           success: true,
@@ -219,9 +199,16 @@ exports.createBooking = async (req, res, next) => {
           idempotentReplay: true
         });
       }
+      const dbExisting = await prisma.booking.findUnique({ where: { idempotencyKey } });
+      if (dbExisting) {
+        return res.status(200).json({
+          success: true,
+          data: dbExisting,
+          idempotentReplay: true
+        });
+      }
     }
 
-    // Concurrency-Safe Capacity Lock
     const asHold = confirmationType === 'vendor_confirmation';
     try {
       await acquireCapacity(service, normalizedDate, timeSlotKey, guests, { asHold });
@@ -235,50 +222,80 @@ exports.createBooking = async (req, res, next) => {
       throw capErr;
     }
 
-    // Set status based on confirmation policy
-    if (confirmationType === 'instant') {
-      req.body.status = 'confirmed';
-    } else {
-      req.body.status = 'pending';
-      req.body.holdExpiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15-minute hold
-    }
+    const status = confirmationType === 'instant' ? 'confirmed' : 'pending';
+    const holdExpiresAt = confirmationType === 'instant' ? null : new Date(Date.now() + 15 * 60 * 1000);
+    const year = new Date().getFullYear();
+    const bookingReference = `LTTMS-BK-${year}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-    const booking = await Booking.create(req.body);
-
-    // If hold active, create ReservationHold document
-    if (asHold) {
-      await ReservationHold.create({
-        booking: booking._id,
-        service: service._id,
-        serviceDate: normalizedDate,
+    const booking = await prisma.booking.create({
+      data: {
+        bookingReference,
+        userId,
+        vendorId: service.vendorId,
+        serviceId: service.id,
+        destinationId: service.destinationId || null,
+        date: normalizedDate,
+        startTime: req.body.startTime || null,
+        endTime: req.body.endTime || null,
+        timezone: req.body.timezone || 'Africa/Addis_Ababa',
         timeSlot: timeSlotKey,
-        reservedCapacity: guests,
-        status: 'active',
-        expiresAt: req.body.holdExpiresAt
+        adults: pricing.adults,
+        children: pricing.children,
+        guests,
+        selectedOptions: Array.isArray(req.body.selectedOptions) ? req.body.selectedOptions : [],
+        specialRequests: req.body.specialRequests || null,
+        contactInformation: req.body.contactInformation || {},
+        pricingSnapshot: pricing.pricingSnapshot,
+        priceSnapshot: pricing.priceSnapshot,
+        totalAmount: pricing.totalAmount,
+        currency: pricing.currency,
+        serviceTitleSnapshot: service.title,
+        confirmationType,
+        status,
+        paymentStatus: 'unpaid',
+        paymentMethod: req.body.paymentMethod || 'chapa',
+        holdExpiresAt,
+        cancellationPolicySnapshot: service.cancellationPolicy || null,
+        idempotencyKey
+      }
+    });
+
+    if (asHold) {
+      await prisma.reservationHold.create({
+        data: {
+          holdReference: `HLD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+          bookingId: booking.id,
+          serviceId: service.id,
+          serviceDate: normalizedDate,
+          timeSlot: timeSlotKey,
+          reservedCapacity: guests,
+          status: 'active',
+          expiresAt: holdExpiresAt
+        }
       });
     }
 
-    // Record initial status transition
-    await BookingStatusHistory.create({
-      booking: booking._id,
-      previousStatus: 'none',
-      newStatus: booking.status,
-      actor: req.user.id,
-      actorRole: 'tourist',
-      reason: 'Initial reservation creation',
-      metadata: { confirmationType, guests }
+    await prisma.bookingStatusHistory.create({
+      data: {
+        bookingId: booking.id,
+        previousStatus: 'none',
+        newStatus: booking.status,
+        actorId: userId,
+        actorRole: 'tourist',
+        reason: 'Initial reservation creation',
+        metadata: { confirmationType, guests }
+      }
     });
 
     if (idempotencyKey) {
-      bookingIdempotencyCache.set(`${req.user.id}:${idempotencyKey}`, booking);
+      bookingIdempotencyCache.set(`${userId}:${idempotencyKey}`, booking);
     }
 
-    // Realtime Socket.IO emission
     const io = req.app.get('io');
     if (io) {
-      io.to(`user:${req.user.id}`).emit('booking:update', booking);
-      if (service.vendor) {
-        io.to(`vendor:${service.vendor._id || service.vendor}`).emit('booking:new', booking);
+      io.to(`user:${userId}`).emit('booking:update', booking);
+      if (service.vendorId) {
+        io.to(`vendor:${service.vendorId}`).emit('booking:new', booking);
       }
       io.to('admin').emit('booking:new', booking);
     }
@@ -292,9 +309,9 @@ exports.createBooking = async (req, res, next) => {
       data: booking
     });
   } catch (err) {
-    if ((err.code === 11000 || err.name === 'MongoServerError') && req.body?.idempotencyKey) {
+    if ((err.code === 'P2002' || err.code === 11000 || err.name === 'MongoServerError') && idempotencyKey) {
       try {
-        const existingBooking = await Booking.findOne({ idempotencyKey: req.body.idempotencyKey });
+        const existingBooking = await prisma.booking.findUnique({ where: { idempotencyKey } });
         if (existingBooking) {
           return res.status(200).json({
             success: true,
@@ -302,7 +319,7 @@ exports.createBooking = async (req, res, next) => {
             idempotentReplay: true
           });
         }
-      } catch (lookupErr) {
+      } catch {
         // Fallback
       }
     }
@@ -313,19 +330,20 @@ exports.createBooking = async (req, res, next) => {
 // @desc    Get single booking by ID
 // @route   GET /api/v1/bookings/my/:id
 // @access  Private (Tourist owner)
-exports.getMyBookingById = async (req, res, next) => {
+exports.getMyBookingById = async (req, res) => {
   try {
-    const booking = await Booking.findOne({
-      _id: req.params.id,
-      user: req.user.id
-    })
-      .populate('service')
-      .populate('vendor', 'businessName rating contactPhone contactEmail')
-      .populate('destination')
-      .populate({
-        path: 'statusHistory',
-        options: { sort: { timestamp: -1 } }
-      });
+    const booking = await prisma.booking.findFirst({
+      where: {
+        id: String(req.params.id),
+        userId: String(req.user.id || req.user._id)
+      },
+      include: {
+        service: true,
+        vendor: { select: { id: true, businessName: true, businessEmail: true, phone: true } },
+        destination: true,
+        statusHistory: { orderBy: { timestamp: 'desc' } }
+      }
+    });
 
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -343,25 +361,29 @@ exports.getMyBookingById = async (req, res, next) => {
 // @desc    Get booking by reference
 // @route   GET /api/v1/bookings/reference/:reference
 // @access  Private (Authorized tourist owner, vendor, or admin)
-exports.getBookingByReference = async (req, res, next) => {
+exports.getBookingByReference = async (req, res) => {
   try {
-    const booking = await Booking.findOne({ bookingReference: req.params.reference.toUpperCase() })
-      .populate('service')
-      .populate('vendor')
-      .populate('destination');
+    const booking = await prisma.booking.findUnique({
+      where: { bookingReference: String(req.params.reference).toUpperCase() },
+      include: {
+        service: true,
+        vendor: true,
+        destination: true
+      }
+    });
 
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking reference not found' });
     }
 
-    // Role-based authorization
-    const isOwner = booking.user.toString() === req.user.id;
+    const userId = String(req.user.id || req.user._id);
+    const isOwner = booking.userId.toString() === userId;
     const isAdmin = ['admin', 'super_admin', 'support'].includes(req.user.role);
     let isVendorOwner = false;
 
     if (req.user.role === 'vendor') {
-      const vendor = await Vendor.findOne({ user: req.user.id });
-      if (vendor && booking.vendor && booking.vendor._id.toString() === vendor._id.toString()) {
+      const vendor = await prisma.vendor.findUnique({ where: { userId } });
+      if (vendor && booking.vendorId === vendor.id) {
         isVendorOwner = true;
       }
     }
@@ -382,14 +404,15 @@ exports.getBookingByReference = async (req, res, next) => {
 // @desc    Cancel booking
 // @route   POST /api/v1/bookings/:id/cancel
 // @access  Private (Tourist owner or Admin)
-exports.cancelBooking = async (req, res, next) => {
+exports.cancelBooking = async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    const booking = await prisma.booking.findUnique({ where: { id: String(req.params.id) } });
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    const isOwner = booking.user.toString() === req.user.id;
+    const userId = String(req.user.id || req.user._id);
+    const isOwner = booking.userId.toString() === userId;
     const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
 
     if (!isOwner && !isAdmin) {
@@ -401,9 +424,9 @@ exports.cancelBooking = async (req, res, next) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`user:${booking.user}`).emit('booking:update', updatedBooking);
-      if (booking.vendor) {
-        io.to(`vendor:${booking.vendor}`).emit('booking:cancelled', updatedBooking);
+      io.to(`user:${booking.userId}`).emit('booking:update', updatedBooking);
+      if (booking.vendorId) {
+        io.to(`vendor:${booking.vendorId}`).emit('booking:cancelled', updatedBooking);
       }
       io.to('admin').emit('booking:cancelled', updatedBooking);
     }
@@ -422,22 +445,25 @@ exports.cancelBooking = async (req, res, next) => {
 // @desc    Get booking status transition history
 // @route   GET /api/v1/bookings/:id/history
 // @access  Private (Owner tourist, vendor, admin)
-exports.getBookingHistory = async (req, res, next) => {
+exports.getBookingHistory = async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    const booking = await prisma.booking.findUnique({ where: { id: String(req.params.id) } });
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    const isOwner = booking.user.toString() === req.user.id;
+    const userId = String(req.user.id || req.user._id);
+    const isOwner = booking.userId.toString() === userId;
     const isAdmin = ['admin', 'super_admin', 'support'].includes(req.user.role);
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ success: false, message: 'Not authorized to access history' });
     }
 
-    const history = await BookingStatusHistory.find({ booking: booking._id })
-      .populate('actor', 'name email role')
-      .sort({ timestamp: -1 });
+    const history = await prisma.bookingStatusHistory.findMany({
+      where: { bookingId: booking.id },
+      include: { actor: { select: { id: true, name: true, email: true, role: true } } },
+      orderBy: { timestamp: 'desc' }
+    });
 
     res.status(200).json({
       success: true,
@@ -452,11 +478,11 @@ exports.getBookingHistory = async (req, res, next) => {
 // @desc    Initiate refund request
 // @route   POST /api/v1/bookings/:id/refund-requests
 // @access  Private (Tourist owner)
-exports.createBookingRefundRequest = async (req, res, next) => {
+exports.createBookingRefundRequest = async (req, res) => {
   try {
     const refundRequest = await initiateRefundRequest({
       bookingId: req.params.id,
-      userId: req.user.id,
+      userId: req.user.id || req.user._id,
       amount: req.body.amount,
       reason: req.body.reason,
       description: req.body.description
@@ -476,11 +502,15 @@ exports.createBookingRefundRequest = async (req, res, next) => {
 // @desc    Get tourist's refund requests
 // @route   GET /api/v1/refund-requests/my
 // @access  Private (Tourist)
-exports.getMyRefundRequests = async (req, res, next) => {
+exports.getMyRefundRequests = async (req, res) => {
   try {
-    const requests = await RefundRequest.find({ user: req.user.id })
-      .populate('booking', 'bookingReference totalAmount status')
-      .sort({ createdAt: -1 });
+    const requests = await prisma.refundRequest.findMany({
+      where: { userId: String(req.user.id || req.user._id) },
+      include: {
+        booking: { select: { id: true, bookingReference: true, totalAmount: true, status: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
 
     res.status(200).json({
       success: true,
@@ -495,7 +525,7 @@ exports.getMyRefundRequests = async (req, res, next) => {
 // @desc    Update booking status (backward-compatible)
 // @route   PUT /api/bookings/:id
 // @access  Private (Vendor/Admin)
-exports.updateBooking = async (req, res, next) => {
+exports.updateBooking = async (req, res) => {
   try {
     const allowedUpdates = ['status', 'paymentStatus', 'transactionId', 'adminNote'];
     const updateKeys = Object.keys(req.body);
@@ -507,19 +537,20 @@ exports.updateBooking = async (req, res, next) => {
       });
     }
 
-    let booking = await Booking.findById(req.params.id).populate({
-      path: 'service',
-      select: 'vendor'
+    let booking = await prisma.booking.findUnique({
+      where: { id: String(req.params.id) },
+      include: { service: { select: { id: true, vendorId: true } } }
     });
 
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
+    const userId = String(req.user.id || req.user._id);
     if (req.user.role === 'vendor') {
-      const vendor = await Vendor.findOne({ user: req.user.id });
-      const bookingVendorId = booking.service?.vendor?.toString();
-      if (!vendor || !bookingVendorId || vendor._id.toString() !== bookingVendorId) {
+      const vendor = await prisma.vendor.findUnique({ where: { userId } });
+      const bookingVendorId = booking.service?.vendorId || booking.vendorId;
+      if (!vendor || !bookingVendorId || vendor.id !== bookingVendorId) {
         return res.status(403).json({ success: false, message: 'Not authorized to update this booking' });
       }
     }
@@ -530,14 +561,21 @@ exports.updateBooking = async (req, res, next) => {
       });
     }
 
-    if (req.body.paymentStatus) booking.paymentStatus = req.body.paymentStatus;
-    if (req.body.transactionId) booking.transactionId = req.body.transactionId;
-    if (req.body.adminNote) booking.adminNote = req.body.adminNote;
-    await booking.save();
+    const patchData = {};
+    if (req.body.paymentStatus !== undefined) patchData.paymentStatus = req.body.paymentStatus;
+    if (req.body.transactionId !== undefined) patchData.transactionId = req.body.transactionId;
+    if (req.body.adminNote !== undefined) patchData.adminNote = req.body.adminNote;
+
+    if (Object.keys(patchData).length > 0) {
+      booking = await prisma.booking.update({
+        where: { id: booking.id },
+        data: patchData
+      });
+    }
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`user:${booking.user}`).emit('booking:update', booking);
+      io.to(`user:${booking.userId}`).emit('booking:update', booking);
       io.to('admin').emit('booking:update', booking);
     }
 

@@ -14,15 +14,15 @@ const {
 
 const router = express.Router();
 
-const { protect, authorize } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect, authorize } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   createBookingSchema,
   updateBookingSchema,
   cancelBookingSchema,
   refundRequestSchema
-} = require('../validation/bookingSchemas');
-const { requirePermission } = require('../middleware/permissions');
+} = require('../validators/bookingSchemas');
+const { requirePermission } = require('../middlewares/permissions');
 
 /**
  * @openapi
