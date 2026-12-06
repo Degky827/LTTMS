@@ -1,4 +1,4 @@
-const ReservationCapacity = require('../models/ReservationCapacity');
+const { prisma } = require('../config/database');
 
 class CapacityConflictError extends Error {
   constructor(message = 'Requested capacity exceeds available capacity for this date and time slot') {
@@ -47,51 +47,44 @@ function getEffectiveCapacity(service, timeSlotKey) {
 }
 
 /**
- * Ensure a capacity ledger document exists for the given slot
+ * Ensure a capacity ledger row exists for the given slot
  */
-async function ensureCapacitySlot(service, date, timeSlot) {
+async function ensureCapacitySlot(service, date, timeSlot, tx = prisma) {
   const normDate = normalizeDate(date);
   const slotKey = normalizeSlotKey(timeSlot);
-  const serviceId = service._id || service;
+  const serviceId = String(service.id || service._id || service);
   const totalCap = getEffectiveCapacity(service, slotKey);
 
-  const slot = await ReservationCapacity.findOneAndUpdate(
-    {
-      service: serviceId,
-      date: normDate,
-      timeSlot: slotKey
-    },
-    {
-      $setOnInsert: {
-        service: serviceId,
+  return tx.reservationCapacity.upsert({
+    where: {
+      serviceId_date_timeSlot: {
+        serviceId,
         date: normDate,
-        timeSlot: slotKey,
-        totalCapacity: totalCap,
-        reservedCapacity: 0,
-        heldCapacity: 0,
-        remainingCapacity: totalCap
+        timeSlot: slotKey
       }
     },
-    {
-      upsert: true,
-      new: true,
-      setDefaultsOnInsert: true
+    update: {},
+    create: {
+      serviceId,
+      date: normDate,
+      timeSlot: slotKey,
+      totalCapacity: totalCap,
+      reservedCapacity: 0,
+      heldCapacity: 0,
+      remainingCapacity: totalCap
     }
-  );
-
-  return slot;
+  });
 }
 
 /**
  * Concurrency-Safe Atomic Capacity Acquisition
- * 
- * Uses MongoDB document-level serialized atomic conditional update.
- * Prevents race conditions and overbooking even under high concurrency.
+ * Uses a Prisma transaction with conditional UPDATE (remainingCapacity >= requestedGuests)
+ * to prevent race conditions and overbooking under concurrency.
  */
 async function acquireCapacity(service, date, timeSlot, guests, options = {}) {
   const normDate = normalizeDate(date);
   const slotKey = normalizeSlotKey(timeSlot);
-  const serviceId = service._id || service;
+  const serviceId = String(service.id || service._id || service);
   const requestedGuests = Number(guests || 1);
   const asHold = Boolean(options.asHold);
 
@@ -99,33 +92,39 @@ async function acquireCapacity(service, date, timeSlot, guests, options = {}) {
     throw new Error('Requested capacity must be a positive integer');
   }
 
-  // Ensure slot exists prior to conditional decrement
-  await ensureCapacitySlot(service, normDate, slotKey);
+  return prisma.$transaction(async (tx) => {
+    await ensureCapacitySlot(service, normDate, slotKey, tx);
 
-  const updatedSlot = await ReservationCapacity.findOneAndUpdate(
-    {
-      service: serviceId,
-      date: normDate,
-      timeSlot: slotKey,
-      remainingCapacity: { $gte: requestedGuests }
-    },
-    {
-      $inc: {
-        heldCapacity: asHold ? requestedGuests : 0,
-        reservedCapacity: asHold ? 0 : requestedGuests,
-        remainingCapacity: -requestedGuests
+    const updated = await tx.reservationCapacity.updateMany({
+      where: {
+        serviceId,
+        date: normDate,
+        timeSlot: slotKey,
+        remainingCapacity: { gte: requestedGuests }
+      },
+      data: {
+        heldCapacity: { increment: asHold ? requestedGuests : 0 },
+        reservedCapacity: { increment: asHold ? 0 : requestedGuests },
+        remainingCapacity: { decrement: requestedGuests }
       }
-    },
-    { new: true }
-  );
+    });
 
-  if (!updatedSlot) {
-    throw new CapacityConflictError(
-      `Insufficient capacity on ${normDate.toISOString().split('T')[0]} (Slot: ${slotKey}). Requested: ${requestedGuests} seats.`
-    );
-  }
+    if (updated.count === 0) {
+      throw new CapacityConflictError(
+        `Insufficient capacity on ${normDate.toISOString().split('T')[0]} (Slot: ${slotKey}). Requested: ${requestedGuests} seats.`
+      );
+    }
 
-  return updatedSlot;
+    return tx.reservationCapacity.findUnique({
+      where: {
+        serviceId_date_timeSlot: {
+          serviceId,
+          date: normDate,
+          timeSlot: slotKey
+        }
+      }
+    });
+  });
 }
 
 /**
@@ -134,25 +133,32 @@ async function acquireCapacity(service, date, timeSlot, guests, options = {}) {
 async function convertHoldToReserved(service, date, timeSlot, guests) {
   const normDate = normalizeDate(date);
   const slotKey = normalizeSlotKey(timeSlot);
-  const serviceId = service._id || service;
+  const serviceId = String(service.id || service._id || service);
   const count = Number(guests || 1);
 
-  const updated = await ReservationCapacity.findOneAndUpdate(
-    {
-      service: serviceId,
+  const res = await prisma.reservationCapacity.updateMany({
+    where: {
+      serviceId,
       date: normDate,
       timeSlot: slotKey
     },
-    {
-      $inc: {
-        heldCapacity: -count,
-        reservedCapacity: count
-      }
-    },
-    { new: true }
-  );
+    data: {
+      heldCapacity: { decrement: count },
+      reservedCapacity: { increment: count }
+    }
+  });
 
-  return updated;
+  if (res.count === 0) return null;
+
+  return prisma.reservationCapacity.findUnique({
+    where: {
+      serviceId_date_timeSlot: {
+        serviceId,
+        date: normDate,
+        timeSlot: slotKey
+      }
+    }
+  });
 }
 
 /**
@@ -161,27 +167,34 @@ async function convertHoldToReserved(service, date, timeSlot, guests) {
 async function releaseCapacity(service, date, timeSlot, guests, options = {}) {
   const normDate = normalizeDate(date);
   const slotKey = normalizeSlotKey(timeSlot);
-  const serviceId = service._id || service;
+  const serviceId = String(service.id || service._id || service);
   const count = Number(guests || 1);
   const fromHold = Boolean(options.fromHold);
 
-  const updated = await ReservationCapacity.findOneAndUpdate(
-    {
-      service: serviceId,
+  const res = await prisma.reservationCapacity.updateMany({
+    where: {
+      serviceId,
       date: normDate,
       timeSlot: slotKey
     },
-    {
-      $inc: {
-        heldCapacity: fromHold ? -count : 0,
-        reservedCapacity: fromHold ? 0 : -count,
-        remainingCapacity: count
-      }
-    },
-    { new: true }
-  );
+    data: {
+      heldCapacity: { decrement: fromHold ? count : 0 },
+      reservedCapacity: { decrement: fromHold ? 0 : count },
+      remainingCapacity: { increment: count }
+    }
+  });
 
-  return updated;
+  if (res.count === 0) return null;
+
+  return prisma.reservationCapacity.findUnique({
+    where: {
+      serviceId_date_timeSlot: {
+        serviceId,
+        date: normDate,
+        timeSlot: slotKey
+      }
+    }
+  });
 }
 
 module.exports = {

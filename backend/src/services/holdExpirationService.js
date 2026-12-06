@@ -1,6 +1,4 @@
-const ReservationHold = require('../models/ReservationHold');
-const Booking = require('../models/Booking');
-const BookingStatusHistory = require('../models/BookingStatusHistory');
+const { prisma } = require('../config/database');
 const { releaseCapacity } = require('./capacityService');
 const logger = require('../utils/logger');
 
@@ -12,9 +10,11 @@ let cleanerTimer = null;
 async function expireStaleHolds(io = null) {
   try {
     const now = new Date();
-    const expiredHolds = await ReservationHold.find({
-      status: 'active',
-      expiresAt: { $lte: now }
+    const expiredHolds = await prisma.reservationHold.findMany({
+      where: {
+        status: 'active',
+        expiresAt: { lte: now }
+      }
     });
 
     if (!expiredHolds || expiredHolds.length === 0) {
@@ -24,50 +24,52 @@ async function expireStaleHolds(io = null) {
     let processedCount = 0;
 
     for (const hold of expiredHolds) {
-      // Transition hold status atomically
-      hold.status = 'expired';
-      await hold.save();
+      await prisma.reservationHold.update({
+        where: { id: hold.id },
+        data: { status: 'expired' }
+      });
 
-      // Release held capacity back to ledger
       try {
         await releaseCapacity(
-          hold.service,
+          hold.serviceId,
           hold.serviceDate,
           hold.timeSlot,
           hold.reservedCapacity,
           { fromHold: true }
         );
       } catch (capErr) {
-        logger.error({ err: capErr.message, holdId: hold._id }, 'Error restoring capacity for expired hold');
+        logger.error({ err: capErr.message, holdId: hold.id }, 'Error restoring capacity for expired hold');
       }
 
-      // If associated with a pending booking, expire the booking
-      if (hold.booking) {
+      if (hold.bookingId) {
         try {
-          const booking = await Booking.findById(hold.booking);
+          const booking = await prisma.booking.findUnique({ where: { id: hold.bookingId } });
           if (booking && booking.status === 'pending') {
             const previousStatus = booking.status;
-            booking.status = 'expired';
-            await booking.save();
+            const updatedBooking = await prisma.booking.update({
+              where: { id: booking.id },
+              data: { status: 'expired' }
+            });
 
-            // Record status history
-            await BookingStatusHistory.create({
-              booking: booking._id,
-              previousStatus,
-              newStatus: 'expired',
-              actor: null,
-              actorRole: 'system',
-              reason: 'Reservation hold expired before checkout completion',
-              metadata: { holdReference: hold.holdReference }
+            await prisma.bookingStatusHistory.create({
+              data: {
+                bookingId: booking.id,
+                previousStatus,
+                newStatus: 'expired',
+                actorId: null,
+                actorRole: 'system',
+                reason: 'Reservation hold expired before checkout completion',
+                metadata: { holdReference: hold.holdReference }
+              }
             });
 
             if (io) {
-              io.to(`user:${booking.user}`).emit('booking:update', booking);
-              io.to('admin').emit('booking:update', booking);
+              io.to(`user:${booking.userId}`).emit('booking:update', updatedBooking);
+              io.to('admin').emit('booking:update', updatedBooking);
             }
           }
         } catch (bkgErr) {
-          logger.error({ err: bkgErr.message, bookingId: hold.booking }, 'Error expiring booking for hold');
+          logger.error({ err: bkgErr.message, bookingId: hold.bookingId }, 'Error expiring booking for hold');
         }
       }
 
