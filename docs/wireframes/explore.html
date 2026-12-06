@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Explore (360px &amp; 1280px)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-200 text-gray-900 font-sans antialiased">
+  <header class="bg-white border-b border-gray-300 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="text-xs font-mono uppercase tracking-wider text-gray-500">LTTMS Low-Fidelity Wireframe</span>
+      <h1 class="text-lg font-bold text-gray-900">Screen: Explore (explore.html)</h1>
+    </div>
+    <nav class="flex flex-wrap gap-2 text-xs font-mono">
+      <a href="home.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">home</a>
+      <a href="explore.html" class="px-2.5 py-1 bg-gray-800 text-white rounded">explore</a>
+      <a href="service-detail.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">service-detail</a>
+      <a href="checkout.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">checkout</a>
+      <a href="login.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">login</a>
+      <a href="register-tourist.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-tourist</a>
+      <a href="register-vendor.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-vendor</a>
+      <a href="vendor-dashboard.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">vendor-dashboard</a>
+      <a href="admin-dashboard.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">admin-dashboard</a>
+    </nav>
+  </header>
+
+  <main class="p-6 overflow-x-auto">
+    <div class="flex items-start gap-10 w-max">
+      <!-- MOBILE FRAME (360px) -->
+      <section class="w-[360px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">MOBILE — 360px</div>
+        <div class="w-[360px] bg-white border-2 border-gray-400">
+          <!-- Navbar -->
+          <div class="h-14 px-4 border-b border-gray-300 flex items-center justify-between bg-gray-50">
+            <div class="px-2 py-1 border border-gray-400 bg-gray-200 text-xs font-mono">[LOGO]</div>
+            <div class="w-9 h-9 border border-gray-400 bg-gray-200 flex items-center justify-center text-xs font-mono">[MENU]</div>
+          </div>
+
+          <!-- Search + Filter/Sort Bar -->
+          <div class="p-4 border-b border-gray-300 space-y-2 bg-gray-50">
+            <div class="h-11 border border-gray-400 bg-white px-3 flex items-center text-xs text-gray-500">[Search Input: Tours, Islands...]</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="h-11 border border-gray-800 bg-gray-200 flex items-center justify-center text-xs font-bold">[Filters (3)]</div>
+              <div class="h-11 border border-gray-400 bg-white flex items-center justify-center text-xs font-mono">[Sort: Recommended v]</div>
+            </div>
+            <div class="text-[11px] font-mono text-gray-600">[24 experiences found]</div>
+          </div>
+
+          <!-- Card Grid (1 column) -->
+          <div class="p-4 space-y-3">
+            <div class="border border-gray-300 bg-white">
+              <div class="h-32 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+              <div class="p-3 space-y-1">
+                <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.8</span></div>
+                <div class="text-sm font-bold">[Service Card 1]</div>
+                <div class="text-xs text-gray-600">1,250 ETB • 4 hrs</div>
+              </div>
+            </div>
+            <div class="border border-gray-300 bg-white">
+              <div class="h-32 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+              <div class="p-3 space-y-1">
+                <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.6</span></div>
+                <div class="text-sm font-bold">[Service Card 2]</div>
+                <div class="text-xs text-gray-600">850 ETB • 2 hrs</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mobile Filters Bottom Sheet (Annotated Overlay) -->
+          <div class="border-t-4 border-gray-800 bg-gray-100 p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono font-bold">[MOBILE BOTTOM SHEET: Filters]</span>
+              <span class="text-xs font-mono border border-gray-400 px-2 py-0.5 bg-white">[X Close]</span>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="p-2 bg-white border border-gray-300">Category: [x] Boat [ ] Monastery [ ] Lodge</div>
+              <div class="p-2 bg-white border border-gray-300">Price Range: [Min ETB] — [Max ETB]</div>
+              <div class="p-2 bg-white border border-gray-300">Date: [YYYY-MM-DD]</div>
+              <div class="p-2 bg-white border border-gray-300">Eco-Badge: [x] Certified Only</div>
+              <div class="p-2 bg-white border border-gray-300">Rating: [4.0+ Stars]</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="h-11 border border-gray-400 bg-white flex items-center justify-center text-xs">[Reset]</div>
+              <div class="h-11 bg-gray-800 text-white flex items-center justify-center text-xs font-bold">[Apply Filters]</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DESKTOP FRAME (1280px) -->
+      <section class="w-[1280px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">DESKTOP — 1280px</div>
+        <div class="w-[1280px] bg-white border-2 border-gray-400">
+          <!-- Navbar -->
+          <div class="h-16 px-8 border-b border-gray-300 flex items-center justify-between bg-gray-50">
+            <div class="px-3 py-1.5 border border-gray-400 bg-gray-200 text-xs font-mono">[LOGO: LTTMS]</div>
+            <div class="h-10 w-96 border border-gray-300 bg-white px-3 flex items-center text-xs text-gray-500">[Search Input]</div>
+            <div class="flex items-center gap-2 text-xs font-mono">
+              <span class="px-3 py-1.5 border border-gray-400">Sign In</span>
+              <span class="px-3 py-1.5 bg-gray-800 text-white">Get Started</span>
+            </div>
+          </div>
+
+          <!-- Two-Column Explore Layout -->
+          <div class="p-8 grid grid-cols-12 gap-8">
+            <!-- Left Filters Sidebar -->
+            <aside class="col-span-3 border border-gray-300 bg-gray-50 p-4 space-y-4 h-fit">
+              <div class="flex items-center justify-between border-b border-gray-300 pb-2">
+                <span class="text-xs font-mono font-bold uppercase">[Filters Sidebar]</span>
+                <span class="text-[11px] underline">Clear</span>
+              </div>
+              <div class="space-y-1 text-xs">
+                <div class="font-bold">Category</div>
+                <div>[x] Boat Tours</div>
+                <div>[ ] Island Monasteries</div>
+                <div>[ ] Eco-Lodges</div>
+                <div>[ ] Guided Tours</div>
+              </div>
+              <div class="space-y-1 text-xs border-t border-gray-300 pt-3">
+                <div class="font-bold">Price Range (ETB)</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="h-9 border border-gray-300 bg-white px-2 flex items-center text-gray-500">Min</div>
+                  <div class="h-9 border border-gray-300 bg-white px-2 flex items-center text-gray-500">Max</div>
+                </div>
+              </div>
+              <div class="space-y-1 text-xs border-t border-gray-300 pt-3">
+                <div class="font-bold">Date</div>
+                <div class="h-9 border border-gray-300 bg-white px-2 flex items-center text-gray-500">[Date Picker]</div>
+              </div>
+              <div class="space-y-1 text-xs border-t border-gray-300 pt-3">
+                <div class="font-bold">Eco-Badge</div>
+                <div>[x] Eco-Certified Only</div>
+              </div>
+              <div class="space-y-1 text-xs border-t border-gray-300 pt-3">
+                <div class="font-bold">Minimum Rating</div>
+                <div>(o) 4.5+ &nbsp; ( ) 4.0+ &nbsp; ( ) Any</div>
+              </div>
+            </aside>
+
+            <!-- Results Area -->
+            <div class="col-span-9 space-y-4">
+              <!-- Sort + Count Bar -->
+              <div class="flex items-center justify-between border-b border-gray-300 pb-3">
+                <div class="text-sm font-bold">[24 Lake Tana Experiences]</div>
+                <div class="h-10 w-56 border border-gray-400 bg-gray-50 px-3 flex items-center justify-between text-xs font-mono">
+                  <span>Sort: Recommended</span><span>v</span>
+                </div>
+              </div>
+
+              <!-- 3-Column Card Grid -->
+              <div class="grid grid-cols-3 gap-5">
+                <div class="border border-gray-300 bg-white">
+                  <div class="h-36 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+                  <div class="p-3 space-y-1.5">
+                    <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.8</span></div>
+                    <div class="text-sm font-bold">[Service Card 1]</div>
+                    <div class="text-xs text-gray-600">1,250 ETB / guest</div>
+                  </div>
+                </div>
+                <div class="border border-gray-300 bg-white">
+                  <div class="h-36 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+                  <div class="p-3 space-y-1.5">
+                    <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.7</span></div>
+                    <div class="text-sm font-bold">[Service Card 2]</div>
+                    <div class="text-xs text-gray-600">950 ETB / guest</div>
+                  </div>
+                </div>
+                <div class="border border-gray-300 bg-white">
+                  <div class="h-36 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+                  <div class="p-3 space-y-1.5">
+                    <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Verified]</span><span>★ 4.9</span></div>
+                    <div class="text-sm font-bold">[Service Card 3]</div>
+                    <div class="text-xs text-gray-600">2,100 ETB / guest</div>
+                  </div>
+                </div>
+                <div class="border border-gray-300 bg-white">
+                  <div class="h-36 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+                  <div class="p-3 space-y-1.5">
+                    <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.5</span></div>
+                    <div class="text-sm font-bold">[Service Card 4]</div>
+                    <div class="text-xs text-gray-600">750 ETB / guest</div>
+                  </div>
+                </div>
+                <div class="border border-gray-300 bg-white">
+                  <div class="h-36 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+                  <div class="p-3 space-y-1.5">
+                    <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.8</span></div>
+                    <div class="text-sm font-bold">[Service Card 5]</div>
+                    <div class="text-xs text-gray-600">1,600 ETB / guest</div>
+                  </div>
+                </div>
+                <div class="border border-gray-300 bg-white">
+                  <div class="h-36 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO]</div>
+                  <div class="p-3 space-y-1.5">
+                    <div class="flex justify-between text-[11px] font-mono"><span class="px-1.5 py-0.5 bg-gray-200">[Verified]</span><span>★ 4.6</span></div>
+                    <div class="text-sm font-bold">[Service Card 6]</div>
+                    <div class="text-xs text-gray-600">1,100 ETB / guest</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pagination -->
+              <div class="pt-4 flex justify-center gap-2 text-xs font-mono">
+                <span class="px-3 py-1.5 border border-gray-300">Prev</span>
+                <span class="px-3 py-1.5 bg-gray-800 text-white">1</span>
+                <span class="px-3 py-1.5 border border-gray-300">2</span>
+                <span class="px-3 py-1.5 border border-gray-300">Next</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Home (360px &amp; 1280px)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-200 text-gray-900 font-sans antialiased">
+  <header class="bg-white border-b border-gray-300 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="text-xs font-mono uppercase tracking-wider text-gray-500">LTTMS Low-Fidelity Wireframe</span>
+      <h1 class="text-lg font-bold text-gray-900">Screen: Home (home.html)</h1>
+    </div>
+    <nav class="flex flex-wrap gap-2 text-xs font-mono">
+      <a href="home.html" class="px-2.5 py-1 bg-gray-800 text-white rounded">home</a>
+      <a href="explore.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">explore</a>
+      <a href="service-detail.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">service-detail</a>
+      <a href="checkout.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">checkout</a>
+      <a href="login.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">login</a>
+      <a href="register-tourist.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-tourist</a>
+      <a href="register-vendor.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-vendor</a>
+      <a href="vendor-dashboard.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">vendor-dashboard</a>
+      <a href="admin-dashboard.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">admin-dashboard</a>
+    </nav>
+  </header>
+
+  <main class="p-6 overflow-x-auto">
+    <div class="flex items-start gap-10 w-max">
+      <!-- MOBILE FRAME (360px) -->
+      <section class="w-[360px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">MOBILE — 360px</div>
+        <div class="w-[360px] bg-white border-2 border-gray-400">
+          <!-- Navbar -->
+          <div class="h-14 px-4 border-b border-gray-300 flex items-center justify-between bg-gray-50">
+            <div class="px-2 py-1 border border-gray-400 bg-gray-200 text-xs font-mono">[LOGO]</div>
+            <div class="flex items-center gap-2">
+              <div class="px-2 py-1 border border-gray-300 text-[11px] font-mono">EN/AM</div>
+              <div class="w-9 h-9 border border-gray-400 bg-gray-200 flex items-center justify-center text-xs font-mono">[MENU]</div>
+            </div>
+          </div>
+
+          <!-- Hero + Quick Search -->
+          <div class="p-4 bg-gray-100 border-b border-gray-300 space-y-3">
+            <div class="inline-block px-2 py-0.5 bg-gray-200 border border-gray-300 text-[10px] font-mono">[BADGE: UNESCO Biosphere]</div>
+            <div class="text-lg font-bold leading-snug">[H1: Discover Lake Tana]</div>
+            <div class="text-xs text-gray-600">[Subtitle: 2-line intro text]</div>
+            <div class="p-3 bg-white border border-gray-400 space-y-2">
+              <div class="text-[11px] font-mono font-bold text-gray-600">[QUICK SEARCH FORM]</div>
+              <div class="h-10 border border-gray-300 bg-gray-50 px-2 flex items-center text-xs text-gray-500">What (Destination / Tour)</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="h-10 border border-gray-300 bg-gray-50 px-2 flex items-center text-xs text-gray-500">When (Date)</div>
+                <div class="h-10 border border-gray-300 bg-gray-50 px-2 flex items-center text-xs text-gray-500">Guests (2)</div>
+              </div>
+              <div class="h-11 bg-gray-800 text-white text-xs font-bold flex items-center justify-center">[CTA: Find Tours]</div>
+            </div>
+          </div>
+
+          <!-- Category Shortcuts -->
+          <div class="p-4 border-b border-gray-300 space-y-2">
+            <div class="text-xs font-bold uppercase font-mono">[Category Shortcuts]</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="p-3 border border-gray-300 bg-gray-50 text-xs">[Icon] Boat Tours</div>
+              <div class="p-3 border border-gray-300 bg-gray-50 text-xs">[Icon] Monasteries</div>
+              <div class="p-3 border border-gray-300 bg-gray-50 text-xs">[Icon] Eco-Lodges</div>
+              <div class="p-3 border border-gray-300 bg-gray-50 text-xs">[Icon] Guided Walks</div>
+            </div>
+          </div>
+
+          <!-- Featured Services -->
+          <div class="p-4 border-b border-gray-300 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-bold uppercase font-mono">[Featured Services]</div>
+              <div class="text-[11px] underline font-mono">View all</div>
+            </div>
+            <div class="border border-gray-300 bg-white">
+              <div class="h-32 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono text-gray-600">[PHOTO: Service 1]</div>
+              <div class="p-3 space-y-1.5">
+                <div class="flex justify-between text-[11px] font-mono">
+                  <span class="px-1.5 py-0.5 bg-gray-200 border border-gray-300">[Eco-Badge]</span>
+                  <span>★ 4.8 (124)</span>
+                </div>
+                <div class="text-sm font-bold">[Service Title]</div>
+                <div class="text-xs text-gray-600">[Price: 1,250 ETB / guest]</div>
+              </div>
+            </div>
+            <div class="border border-gray-300 bg-white">
+              <div class="h-32 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono text-gray-600">[PHOTO: Service 2]</div>
+              <div class="p-3 space-y-1.5">
+                <div class="flex justify-between text-[11px] font-mono">
+                  <span class="px-1.5 py-0.5 bg-gray-200 border border-gray-300">[Eco-Badge]</span>
+                  <span>★ 4.7 (86)</span>
+                </div>
+                <div class="text-sm font-bold">[Service Title]</div>
+                <div class="text-xs text-gray-600">[Price: 950 ETB / guest]</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Why Book With Us -->
+          <div class="p-4 border-b border-gray-300 bg-gray-50 space-y-2">
+            <div class="text-xs font-bold uppercase font-mono">[Why Book With Us]</div>
+            <div class="p-2.5 border border-gray-300 bg-white text-xs">1. Verified Local Operators</div>
+            <div class="p-2.5 border border-gray-300 bg-white text-xs">2. UNESCO Conservation Fund</div>
+            <div class="p-2.5 border border-gray-300 bg-white text-xs">3. Direct Local Pricing</div>
+          </div>
+
+          <!-- Eco-Tourism Highlight -->
+          <div class="p-4 border-b border-gray-300 bg-gray-100 space-y-2">
+            <div class="text-xs font-bold uppercase font-mono">[Eco-Tourism Highlight]</div>
+            <div class="h-24 bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono text-gray-600">[ILLUSTRATION / MAP]</div>
+            <div class="text-xs text-gray-700">[Conservation impact summary &amp; Eco-Hub CTA]</div>
+            <div class="h-10 border border-gray-500 bg-white text-xs font-bold flex items-center justify-center">[Explore Eco-Hub]</div>
+          </div>
+
+          <!-- Footer -->
+          <div class="p-4 bg-gray-800 text-gray-200 space-y-2 text-xs">
+            <div class="font-mono font-bold">[FOOTER]</div>
+            <div>[Links: Explore | Portals | Support]</div>
+            <div class="text-[11px] text-gray-400">[Copyright &amp; Language]</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DESKTOP FRAME (1280px) -->
+      <section class="w-[1280px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">DESKTOP — 1280px</div>
+        <div class="w-[1280px] bg-white border-2 border-gray-400">
+          <!-- Navbar -->
+          <div class="h-16 px-8 border-b border-gray-300 flex items-center justify-between bg-gray-50">
+            <div class="px-3 py-1.5 border border-gray-400 bg-gray-200 text-xs font-mono">[LOGO: LTTMS]</div>
+            <div class="flex gap-5 text-xs font-mono text-gray-700">
+              <span>Explore</span><span>Destinations</span><span>Vendors</span><span>Eco-Tourism</span><span>History</span><span>About</span><span>Contact</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-mono">
+              <span class="px-2.5 py-1.5 border border-gray-300">EN / አማ</span>
+              <span class="px-3 py-1.5 border border-gray-400">Sign In</span>
+              <span class="px-3 py-1.5 bg-gray-800 text-white">Get Started</span>
+            </div>
+          </div>
+
+          <!-- Hero + Quick Search -->
+          <div class="px-12 py-12 bg-gray-100 border-b border-gray-300">
+            <div class="max-w-4xl mx-auto text-center space-y-4">
+              <div class="inline-block px-3 py-1 bg-gray-200 border border-gray-300 text-xs font-mono">[BADGE: UNESCO Biosphere Reserve]</div>
+              <div class="text-3xl font-bold">[H1: Discover the Timeless Wonder of Lake Tana]</div>
+              <div class="text-sm text-gray-600">[Subtitle: Certified boat excursions, island monasteries, and eco-lodges]</div>
+              <div class="mt-4 p-3 bg-white border-2 border-gray-400 grid grid-cols-12 gap-2 items-center text-left">
+                <div class="col-span-5 h-11 border border-gray-300 bg-gray-50 px-3 flex items-center text-xs text-gray-500">What: Destination or experience</div>
+                <div class="col-span-3 h-11 border border-gray-300 bg-gray-50 px-3 flex items-center text-xs text-gray-500">When: Preferred date</div>
+                <div class="col-span-2 h-11 border border-gray-300 bg-gray-50 px-3 flex items-center text-xs text-gray-500">Guests: 2</div>
+                <div class="col-span-2 h-11 bg-gray-800 text-white text-xs font-bold flex items-center justify-center">[Find Tours]</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Category Shortcuts -->
+          <div class="px-12 py-8 border-b border-gray-300">
+            <div class="text-xs font-bold uppercase font-mono mb-4">[Category Shortcuts — 4 Columns]</div>
+            <div class="grid grid-cols-4 gap-4">
+              <div class="p-4 border border-gray-300 bg-gray-50 text-xs font-medium">[Icon] Boat Tours &amp; Cruises</div>
+              <div class="p-4 border border-gray-300 bg-gray-50 text-xs font-medium">[Icon] Island Monasteries</div>
+              <div class="p-4 border border-gray-300 bg-gray-50 text-xs font-medium">[Icon] Eco-Lodges &amp; Stays</div>
+              <div class="p-4 border border-gray-300 bg-gray-50 text-xs font-medium">[Icon] Guided Excursions</div>
+            </div>
+          </div>
+
+          <!-- Featured Services -->
+          <div class="px-12 py-8 border-b border-gray-300 space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="text-sm font-bold uppercase font-mono">[Featured Services — 3 Columns]</div>
+              <div class="text-xs underline font-mono">Browse All Services &rarr;</div>
+            </div>
+            <div class="grid grid-cols-3 gap-6">
+              <div class="border border-gray-300 bg-white">
+                <div class="h-40 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO: Service 1]</div>
+                <div class="p-4 space-y-2">
+                  <div class="flex justify-between text-xs font-mono"><span class="px-2 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.8 (124)</span></div>
+                  <div class="font-bold text-sm">[Zege Peninsula Monastery Tour]</div>
+                  <div class="text-xs text-gray-600">[1,250 ETB / guest]</div>
+                </div>
+              </div>
+              <div class="border border-gray-300 bg-white">
+                <div class="h-40 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO: Service 2]</div>
+                <div class="p-4 space-y-2">
+                  <div class="flex justify-between text-xs font-mono"><span class="px-2 py-0.5 bg-gray-200">[Eco-Badge]</span><span>★ 4.7 (86)</span></div>
+                  <div class="font-bold text-sm">[Blue Nile Outlet Sunset Cruise]</div>
+                  <div class="text-xs text-gray-600">[950 ETB / guest]</div>
+                </div>
+              </div>
+              <div class="border border-gray-300 bg-white">
+                <div class="h-40 bg-gray-200 border-b border-gray-300 flex items-center justify-center text-xs font-mono">[PHOTO: Service 3]</div>
+                <div class="p-4 space-y-2">
+                  <div class="flex justify-between text-xs font-mono"><span class="px-2 py-0.5 bg-gray-200">[Verified]</span><span>★ 4.9 (52)</span></div>
+                  <div class="font-bold text-sm">[Dek Island Heritage Expedition]</div>
+                  <div class="text-xs text-gray-600">[2,100 ETB / guest]</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Why Book With Us -->
+          <div class="px-12 py-8 border-b border-gray-300 bg-gray-50">
+            <div class="text-sm font-bold uppercase font-mono mb-4">[Why Book With Us — 4 Pillars]</div>
+            <div class="grid grid-cols-4 gap-4 text-xs">
+              <div class="p-4 border border-gray-300 bg-white">1. 100% Verified Operators</div>
+              <div class="p-4 border border-gray-300 bg-white">2. Biosphere Protection</div>
+              <div class="p-4 border border-gray-300 bg-white">3. Direct Local Pricing</div>
+              <div class="p-4 border border-gray-300 bg-white">4. Secure Local Payments</div>
+            </div>
+          </div>
+
+          <!-- Eco-Tourism Highlight -->
+          <div class="px-12 py-10 border-b border-gray-300 bg-gray-100 grid grid-cols-12 gap-8 items-center">
+            <div class="col-span-7 space-y-3">
+              <div class="text-xs font-bold uppercase font-mono">[Eco-Tourism Highlight]</div>
+              <div class="text-xl font-bold">[Travel Responsibly Around Lake Tana]</div>
+              <div class="text-xs text-gray-700">[Zero-plastic pledge, community conservation projects, and eco-certification tiers.]</div>
+              <div class="inline-block px-4 py-2 border border-gray-500 bg-white text-xs font-bold">[Explore Eco-Tourism Hub]</div>
+            </div>
+            <div class="col-span-5 h-44 bg-gray-200 border border-gray-300 flex items-center justify-center text-xs font-mono">[MAP / CONSERVATION STATS BLOCK]</div>
+          </div>
+
+          <!-- Footer -->
+          <div class="px-12 py-8 bg-gray-800 text-gray-200 grid grid-cols-4 gap-8 text-xs">
+            <div><div class="font-bold mb-2">[LTTMS]</div><div class="text-gray-400">About &amp; Biosphere Badge</div></div>
+            <div><div class="font-bold mb-2">[Explore]</div><div class="text-gray-400">Tours / Destinations / Eco</div></div>
+            <div><div class="font-bold mb-2">[Portals]</div><div class="text-gray-400">Tourist / Vendor / Admin</div></div>
+            <div><div class="font-bold mb-2">[Support]</div><div class="text-gray-400">Bahir Dar, ET • Payment Logos</div></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
