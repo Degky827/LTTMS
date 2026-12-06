@@ -1,8 +1,6 @@
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
-const Vendor = require('../models/Vendor');
+const { prisma } = require('../config/database');
 const { config } = require('../config/env');
-const logger = require('../utils/logger');
 
 // In-memory token blacklist (short-lived access tokens revoked before expiration)
 const tokenBlacklist = new Map();
@@ -25,6 +23,24 @@ const isBlacklisted = (token) => {
 const addToBlacklist = (token, expiresIn = 15 * 60 * 1000) => {
   tokenBlacklist.set(token, Date.now() + expiresIn);
 };
+
+function normalizeUserRecord(user) {
+  if (!user) return null;
+  if (user.id && !user._id) user._id = user.id;
+  if (user._id && !user.id) user.id = user._id;
+  return user;
+}
+
+function hasPasswordChangedAfter(user, jwtTimestamp) {
+  if (typeof user?.changedPasswordAfter === 'function') {
+    return user.changedPasswordAfter(jwtTimestamp);
+  }
+  if (user?.passwordChangedAt && jwtTimestamp) {
+    const changedTimestamp = Math.floor(new Date(user.passwordChangedAt).getTime() / 1000);
+    return jwtTimestamp < changedTimestamp;
+  }
+  return false;
+}
 
 /**
  * Protect routes: verify JWT access token, check blacklist, active/suspended status, and password changes
@@ -75,8 +91,9 @@ const protect = async (req, res, next) => {
     // Look up user (or use mockUser for disconnected unit tests if provided)
     let user = req.mockUser;
     if (!user) {
-      user = await User.findById(decoded.id);
+      user = await prisma.user.findUnique({ where: { id: decoded.id } });
     }
+    user = normalizeUserRecord(user);
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'User no longer exists' });
@@ -95,7 +112,7 @@ const protect = async (req, res, next) => {
     }
 
     // Invalidate access token if password was changed after token issuance
-    if (user.changedPasswordAfter && user.changedPasswordAfter(decoded.iat)) {
+    if (hasPasswordChangedAfter(user, decoded.iat)) {
       return res.status(401).json({
         success: false,
         message: 'Password recently changed. Please log in again.'
@@ -185,7 +202,8 @@ const requireApprovedVendor = async (req, res, next) => {
   }
 
   try {
-    const vendor = await Vendor.findOne({ user: req.user._id || req.user.id });
+    const userId = req.user.id || req.user._id;
+    const vendor = await prisma.vendor.findUnique({ where: { userId } });
     if (!vendor || vendor.status !== 'approved') {
       return res.status(403).json({
         success: false,
@@ -195,6 +213,7 @@ const requireApprovedVendor = async (req, res, next) => {
       });
     }
 
+    if (vendor.id && !vendor._id) vendor._id = vendor.id;
     req.vendor = vendor;
     next();
   } catch (err) {
@@ -204,7 +223,7 @@ const requireApprovedVendor = async (req, res, next) => {
 
 /**
  * Resource ownership verification middleware generator
- * @param {Function} getOwnerIdFn - Async function (req) => Promise<string|ObjectId>
+ * @param {Function} getOwnerIdFn - Async function (req) => Promise<string>
  */
 const requireOwnership = (getOwnerIdFn) => async (req, res, next) => {
   if (!req.user) {
@@ -222,7 +241,7 @@ const requireOwnership = (getOwnerIdFn) => async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Resource not found' });
     }
 
-    const currentUserId = (req.user._id || req.user.id).toString();
+    const currentUserId = (req.user.id || req.user._id).toString();
     if (ownerId.toString() !== currentUserId) {
       return res.status(403).json({
         success: false,
@@ -275,7 +294,7 @@ const optionalAuth = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = req.mockUser || await User.findById(decoded.id);
+    const user = normalizeUserRecord(req.mockUser || await prisma.user.findUnique({ where: { id: decoded.id } }));
     if (user && user.isActive !== false && !user.isSuspended) {
       req.user = user;
     } else {
