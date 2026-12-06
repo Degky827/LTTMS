@@ -1,11 +1,4 @@
-const Booking = require('../models/Booking');
-const Payment = require('../models/Payment');
-const CommissionTransaction = require('../models/CommissionTransaction');
-const Settlement = require('../models/Settlement');
-const RefundRequest = require('../models/RefundRequest');
-const Vendor = require('../models/Vendor');
-const Review = require('../models/Review');
-const SupportTicket = require('../models/SupportTicket');
+const { prisma } = require('../config/database');
 const { convertToCSV, sendCSVResponse } = require('../utils/csvExportUtil');
 
 // @desc    Export Bookings to CSV
@@ -13,18 +6,25 @@ const { convertToCSV, sendCSVResponse } = require('../utils/csvExportUtil');
 // @access  Private (Admin)
 exports.exportBookings = async (req, res, next) => {
   try {
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
     if (req.query.startDate && req.query.endDate) {
-      query.createdAt = { $gte: new Date(req.query.startDate), $lte: new Date(req.query.endDate) };
+      where.createdAt = {
+        gte: new Date(req.query.startDate),
+        lte: new Date(req.query.endDate)
+      };
     }
 
-    const bookings = await Booking.find(query)
-      .populate('user', 'name email')
-      .populate('service', 'title')
-      .populate('vendor', 'businessName')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const bookings = await prisma.booking.findMany({
+      where,
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        service: { select: { id: true, title: true } },
+        vendor: { select: { id: true, businessName: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
       { label: 'Booking Reference', value: 'bookingReference' },
@@ -53,14 +53,18 @@ exports.exportBookings = async (req, res, next) => {
 // @access  Private (Admin)
 exports.exportPayments = async (req, res, next) => {
   try {
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
 
-    const payments = await Payment.find(query)
-      .populate('user', 'name email')
-      .populate('vendor', 'businessName')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const payments = await prisma.payment.findMany({
+      where,
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        vendor: { select: { id: true, businessName: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
       { label: 'Transaction Reference', value: 'txRef' },
@@ -88,10 +92,13 @@ exports.exportPayments = async (req, res, next) => {
 // @access  Private (Admin)
 exports.exportCommissions = async (req, res, next) => {
   try {
-    const commissions = await CommissionTransaction.find()
-      .populate('vendor', 'businessName')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const commissions = await prisma.commissionTransaction.findMany({
+      include: {
+        vendor: { select: { id: true, businessName: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
       { label: 'Gross Booking Amount', value: 'totalBookingAmount' },
@@ -116,15 +123,18 @@ exports.exportCommissions = async (req, res, next) => {
 // @access  Private (Admin)
 exports.exportRefunds = async (req, res, next) => {
   try {
-    const refunds = await RefundRequest.find()
-      .populate('user', 'name email')
-      .populate('vendor', 'businessName')
-      .populate('booking', 'bookingReference')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const refunds = await prisma.refundRequest.findMany({
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        vendor: { select: { id: true, businessName: true } },
+        booking: { select: { id: true, bookingReference: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
-      { label: 'Refund ID', value: '_id' },
+      { label: 'Refund ID', value: 'id' },
       { label: 'Booking Reference', value: r => r.booking?.bookingReference || '' },
       { label: 'Amount (ETB)', value: 'amount' },
       { label: 'Status', value: 'status' },
@@ -147,11 +157,14 @@ exports.exportRefunds = async (req, res, next) => {
 // @access  Private (Admin)
 exports.exportSettlements = async (req, res, next) => {
   try {
-    const settlements = await Settlement.find()
-      .populate('vendor', 'businessName')
-      .populate('requestedBy', 'name email')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const settlements = await prisma.settlement.findMany({
+      include: {
+        vendor: { select: { id: true, businessName: true } },
+        requestedBy: { select: { id: true, name: true, email: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
       { label: 'Settlement Reference', value: 'settlementReference' },
@@ -177,19 +190,22 @@ exports.exportSettlements = async (req, res, next) => {
 // @access  Private (Admin)
 exports.exportVendors = async (req, res, next) => {
   try {
-    const vendors = await Vendor.find()
-      .populate('user', 'name email phone')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const vendors = await prisma.vendor.findMany({
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
-      { label: 'Vendor ID', value: '_id' },
+      { label: 'Vendor ID', value: 'id' },
       { label: 'Business Name', value: 'businessName' },
       { label: 'Business Type', value: 'businessType' },
       { label: 'Verification Status', value: 'verificationStatus' },
       { label: 'Account Status', value: 'status' },
       { label: 'Owner Name', value: v => v.user?.name || '' },
-      { label: 'Contact Email', value: v => v.user?.email || v.contact || '' },
+      { label: 'Contact Email', value: v => v.user?.email || v.businessEmail || '' },
       { label: 'Phone', value: v => v.phone || v.user?.phone || '' },
       { label: 'Created At', value: 'createdAt' }
     ];
@@ -206,15 +222,18 @@ exports.exportVendors = async (req, res, next) => {
 // @access  Private (Admin)
 exports.exportReviews = async (req, res, next) => {
   try {
-    const reviews = await Review.find()
-      .populate('user', 'name email')
-      .populate('service', 'title')
-      .populate('vendor', 'businessName')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const reviews = await prisma.review.findMany({
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        service: { select: { id: true, title: true } },
+        vendor: { select: { id: true, businessName: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
-      { label: 'Review ID', value: '_id' },
+      { label: 'Review ID', value: 'id' },
       { label: 'Rating', value: 'rating' },
       { label: 'Title', value: 'title' },
       { label: 'Comment', value: 'comment' },
@@ -239,11 +258,14 @@ exports.exportReviews = async (req, res, next) => {
 // @access  Private (Admin)
 exports.exportSupportTickets = async (req, res, next) => {
   try {
-    const tickets = await SupportTicket.find()
-      .populate('user', 'name email role')
-      .populate('assignedTo', 'name email')
-      .sort({ createdAt: -1 })
-      .limit(5000);
+    const tickets = await prisma.supportTicket.findMany({
+      include: {
+        user: { select: { id: true, name: true, email: true, role: true } },
+        assignedTo: { select: { id: true, name: true, email: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5000
+    });
 
     const fields = [
       { label: 'Ticket Number', value: 'ticketNumber' },
