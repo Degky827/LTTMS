@@ -1,41 +1,44 @@
-const Booking = require('../models/Booking');
-const RefundRequest = require('../models/RefundRequest');
+const { prisma } = require('../config/database');
 const { transitionBookingStatus } = require('../services/bookingStateMachine');
 const { reviewRefundRequest } = require('../services/refundService');
 
 // @desc    Get all platform bookings with extensive filtering
 // @route   GET /api/v1/admin/bookings
 // @access  Private (Admin, Super Admin)
-exports.getAdminBookings = async (req, res, next) => {
+exports.getAdminBookings = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.vendor) query.vendor = req.query.vendor;
-    if (req.query.service) query.service = req.query.service;
-    if (req.query.user) query.user = req.query.user;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
+    if (req.query.vendor) where.vendorId = String(req.query.vendor);
+    if (req.query.service) where.serviceId = String(req.query.service);
+    if (req.query.user) where.userId = String(req.query.user);
     if (req.query.reference) {
-      query.bookingReference = { $regex: req.query.reference, $options: 'i' };
+      where.bookingReference = { contains: req.query.reference, mode: 'insensitive' };
     }
     if (req.query.startDate || req.query.endDate) {
-      query.date = {};
-      if (req.query.startDate) query.date.$gte = new Date(req.query.startDate);
-      if (req.query.endDate) query.date.$lte = new Date(req.query.endDate);
+      where.date = {};
+      if (req.query.startDate) where.date.gte = new Date(req.query.startDate);
+      if (req.query.endDate) where.date.lte = new Date(req.query.endDate);
     }
 
     const [bookings, total] = await Promise.all([
-      Booking.find(query)
-        .populate('user', 'name email phone')
-        .populate('vendor', 'businessName contactEmail')
-        .populate('service', 'title price currency')
-        .populate('destination', 'name')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Booking.countDocuments(query)
+      prisma.booking.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true, phone: true } },
+          vendor: { select: { id: true, businessName: true, businessEmail: true } },
+          service: { select: { id: true, title: true, price: true, currency: true } },
+          destination: { select: { id: true, name: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.booking.count({ where })
     ]);
 
     res.status(200).json({
@@ -54,17 +57,18 @@ exports.getAdminBookings = async (req, res, next) => {
 // @desc    Get single platform booking details
 // @route   GET /api/v1/admin/bookings/:id
 // @access  Private (Admin, Super Admin)
-exports.getAdminBookingById = async (req, res, next) => {
+exports.getAdminBookingById = async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id)
-      .populate('user', 'name email phone role')
-      .populate('vendor')
-      .populate('service')
-      .populate('destination')
-      .populate({
-        path: 'statusHistory',
-        options: { sort: { timestamp: -1 } }
-      });
+    const booking = await prisma.booking.findUnique({
+      where: { id: String(req.params.id) },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true, role: true } },
+        vendor: true,
+        service: true,
+        destination: true,
+        statusHistory: { orderBy: { timestamp: 'desc' } }
+      }
+    });
 
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -82,9 +86,9 @@ exports.getAdminBookingById = async (req, res, next) => {
 // @desc    Administrative cancellation of any booking
 // @route   PATCH /api/v1/admin/bookings/:id/cancel
 // @access  Private (Admin, Super Admin)
-exports.cancelAdminBooking = async (req, res, next) => {
+exports.cancelAdminBooking = async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    const booking = await prisma.booking.findUnique({ where: { id: String(req.params.id) } });
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
@@ -94,9 +98,9 @@ exports.cancelAdminBooking = async (req, res, next) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`user:${booking.user}`).emit('booking:update', updated);
-      if (booking.vendor) {
-        io.to(`vendor:${booking.vendor}`).emit('booking:cancelled', updated);
+      io.to(`user:${booking.userId}`).emit('booking:update', updated);
+      if (booking.vendorId) {
+        io.to(`vendor:${booking.vendorId}`).emit('booking:cancelled', updated);
       }
       io.to('admin').emit('booking:cancelled', updated);
     }
@@ -115,9 +119,9 @@ exports.cancelAdminBooking = async (req, res, next) => {
 // @desc    Update booking status by administrator
 // @route   PATCH /api/v1/admin/bookings/:id/status
 // @access  Private (Admin, Super Admin)
-exports.updateAdminBookingStatus = async (req, res, next) => {
+exports.updateAdminBookingStatus = async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    const booking = await prisma.booking.findUnique({ where: { id: String(req.params.id) } });
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
@@ -128,9 +132,9 @@ exports.updateAdminBookingStatus = async (req, res, next) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.to(`user:${booking.user}`).emit('booking:update', updated);
-      if (booking.vendor) {
-        io.to(`vendor:${booking.vendor}`).emit('booking:update', updated);
+      io.to(`user:${booking.userId}`).emit('booking:update', updated);
+      if (booking.vendorId) {
+        io.to(`vendor:${booking.vendorId}`).emit('booking:update', updated);
       }
       io.to('admin').emit('booking:update', updated);
     }
@@ -149,22 +153,13 @@ exports.updateAdminBookingStatus = async (req, res, next) => {
 // @desc    Platform booking statistics and performance
 // @route   GET /api/v1/admin/bookings/statistics
 // @access  Private (Admin, Super Admin)
-exports.getAdminBookingStatistics = async (req, res, next) => {
+exports.getAdminBookingStatistics = async (req, res) => {
   try {
-    const stats = await Booking.aggregate([
-      {
-        $group: {
-          _id: '$status',
-          count: { $sum: 1 },
-          totalRevenue: {
-            $sum: {
-              $cond: [{ $in: ['$status', ['confirmed', 'completed']] }, '$totalAmount', 0]
-            }
-          },
-          totalGuests: { $sum: '$guests' }
-        }
-      }
-    ]);
+    const groups = await prisma.booking.groupBy({
+      by: ['status'],
+      _count: { _all: true },
+      _sum: { totalAmount: true, guests: true }
+    });
 
     const formattedStats = {
       totalBookings: 0,
@@ -178,11 +173,17 @@ exports.getAdminBookingStatistics = async (req, res, next) => {
       totalGuests: 0
     };
 
-    for (const item of stats) {
-      formattedStats.totalBookings += item.count;
-      formattedStats[item._id] = item.count;
-      formattedStats.grossBookingValue += item.totalRevenue;
-      formattedStats.totalGuests += item.totalGuests;
+    for (const item of groups) {
+      const count = item._count?._all || 0;
+      const rev = item._sum?.totalAmount || 0;
+      const guests = item._sum?.guests || 0;
+
+      formattedStats.totalBookings += count;
+      formattedStats[item.status] = count;
+      if (['confirmed', 'completed'].includes(item.status)) {
+        formattedStats.grossBookingValue += rev;
+      }
+      formattedStats.totalGuests += guests;
     }
 
     res.status(200).json({
@@ -197,25 +198,29 @@ exports.getAdminBookingStatistics = async (req, res, next) => {
 // @desc    Get all platform refund requests
 // @route   GET /api/v1/admin/refund-requests
 // @access  Private (Admin, Super Admin)
-exports.getAdminRefundRequests = async (req, res, next) => {
+exports.getAdminRefundRequests = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const query = {};
-    if (req.query.status) query.status = req.query.status;
+    const where = {};
+    if (req.query.status) where.status = req.query.status;
 
     const [requests, total] = await Promise.all([
-      RefundRequest.find(query)
-        .populate('user', 'name email phone')
-        .populate('vendor', 'businessName contactEmail')
-        .populate('booking', 'bookingReference totalAmount status')
-        .populate('reviewedBy', 'name email')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      RefundRequest.countDocuments(query)
+      prisma.refundRequest.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, email: true, phone: true } },
+          vendor: { select: { id: true, businessName: true, businessEmail: true } },
+          booking: { select: { id: true, bookingReference: true, totalAmount: true, status: true } },
+          reviewedBy: { select: { id: true, name: true, email: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.refundRequest.count({ where })
     ]);
 
     res.status(200).json({
@@ -234,7 +239,7 @@ exports.getAdminRefundRequests = async (req, res, next) => {
 // @desc    Approve refund request
 // @route   PATCH /api/v1/admin/refund-requests/:id/approve
 // @access  Private (Admin, Super Admin)
-exports.approveRefundRequest = async (req, res, next) => {
+exports.approveRefundRequest = async (req, res) => {
   try {
     const request = await reviewRefundRequest(
       req.params.id,
@@ -257,7 +262,7 @@ exports.approveRefundRequest = async (req, res, next) => {
 // @desc    Reject refund request
 // @route   PATCH /api/v1/admin/refund-requests/:id/reject
 // @access  Private (Admin, Super Admin)
-exports.rejectRefundRequest = async (req, res, next) => {
+exports.rejectRefundRequest = async (req, res) => {
   try {
     const request = await reviewRefundRequest(
       req.params.id,
