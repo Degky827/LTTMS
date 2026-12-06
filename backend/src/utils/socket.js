@@ -1,7 +1,7 @@
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const logger = require('./logger');
-const Message = require('../models/Message');
+const { prisma } = require('../config/database');
 
 let io = null;
 
@@ -26,7 +26,7 @@ function initSocket(server, allowedOrigins = ['http://localhost:3000']) {
   // Strict JWT Authentication middleware for Socket.IO
   io.use((socket, next) => {
     try {
-      const token = socket.handshake.auth?.token || 
+      const token = socket.handshake.auth?.token ||
                     socket.handshake.headers?.authorization?.replace('Bearer ', '');
 
       if (!token) {
@@ -113,15 +113,18 @@ function initSocket(server, allowedOrigins = ['http://localhost:3000']) {
           return;
         }
 
-        // Save message to MongoDB
-        const message = await Message.create({
-          sender: senderId,
-          receiver,
-          content: content.trim()
+        // Save message via Prisma
+        const populatedMessage = await prisma.message.create({
+          data: {
+            senderId: String(senderId),
+            receiverId: String(receiver),
+            content: content.trim()
+          },
+          include: {
+            sender: { select: { id: true, name: true, email: true } },
+            receiver: { select: { id: true, name: true, email: true } }
+          }
         });
-
-        const populatedMessage = await Message.findById(message._id)
-          .populate('sender receiver', 'name email');
 
         // Deliver in realtime to receiver's private room
         io.to(`user:${receiver}`).emit('message:receive', populatedMessage);
