@@ -22,8 +22,7 @@
     "incremental": true,
     "paths": {
       "@/*": [
-        "./src/*",
-        "./*"
+        "./src/*"
       ]
     }
   },

@@ -16,7 +16,7 @@ import {
   joinUserRoom,
   joinVendorRoom,
   joinAdminRoom,
-} from '@/utils/socket'
+} from '@/lib/socket'
 
 export interface LoginCredentials {
   email: string

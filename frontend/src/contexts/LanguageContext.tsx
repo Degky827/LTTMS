@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
-import enTranslations from '../../locales/en.json'
-import amTranslations from '../../locales/am.json'
+import enTranslations from '@/locales/en.json'
+import amTranslations from '@/locales/am.json'
 
 export type Language = 'en' | 'am'
 
