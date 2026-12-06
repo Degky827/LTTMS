@@ -309,7 +309,7 @@ exports.createBooking = async (req, res) => {
       data: booking
     });
   } catch (err) {
-    if ((err.code === 'P2002' || err.code === 11000 || err.name === 'MongoServerError') && idempotencyKey) {
+    if (err.code === 'P2002' && idempotencyKey) {
       try {
         const existingBooking = await prisma.booking.findUnique({ where: { idempotencyKey } });
         if (existingBooking) {

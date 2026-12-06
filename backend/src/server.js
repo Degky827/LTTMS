@@ -44,12 +44,12 @@ async function startServer(port = config.PORT) {
       });
     });
 
-    // Connect to MongoDB
+    // Connect to PostgreSQL
     if (config.NODE_ENV !== 'test') {
       try {
         await connectDB();
       } catch (dbErr) {
-        logger.warn({ err: dbErr.message }, 'Initial MongoDB connection failed. Retrying in background...');
+        logger.warn({ err: dbErr.message }, 'Initial PostgreSQL connection failed. Retrying in background...');
       }
     }
 

@@ -92,7 +92,7 @@ test('ERRORS: errorHandler middleware transforms Prisma P2003 foreign key & P202
   assert.ok(res2.state.body.message.includes('Invalid resource identifier'));
 });
 
-test('ERRORS: errorHandler transforms PrismaClientValidationError and legacy duplicate key 11000', () => {
+test('ERRORS: errorHandler transforms PrismaClientValidationError and PostgreSQL duplicate key 23505', () => {
   const valErr = new Error('Invalid field type');
   valErr.name = 'PrismaClientValidationError';
 
@@ -102,8 +102,8 @@ test('ERRORS: errorHandler transforms PrismaClientValidationError and legacy dup
   assert.equal(res1.state.status, 400);
 
   const dupErr = new Error('duplicate key');
-  dupErr.code = 11000;
-  dupErr.keyValue = { email: 'dup@test.com' };
+  dupErr.code = '23505';
+  dupErr.meta = { target: ['email'] };
   const res2 = makeRes();
   errorHandler(dupErr, req, res2, () => {});
   assert.equal(res2.state.status, 409);

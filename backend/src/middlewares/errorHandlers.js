@@ -14,15 +14,13 @@ const errorHandler = (err, req, res, next) => {
   let error = err;
   const requestId = req.requestId || req.id;
 
-  // Handle Prisma unique constraint violation (P2002) & legacy DB codes
-  if (err.code === 'P2002' || err.code === 11000 || err.code === '23505') {
+  // Handle Prisma unique constraint violation (P2002) & PostgreSQL 23505
+  if (err.code === 'P2002' || err.code === '23505') {
     let fieldName = 'field';
     if (Array.isArray(err.meta?.target) && err.meta.target.length > 0) {
       fieldName = err.meta.target.join(', ');
     } else if (typeof err.meta?.target === 'string' && err.meta.target) {
       fieldName = err.meta.target;
-    } else if (err.keyValue && Object.keys(err.keyValue).length > 0) {
-      fieldName = Object.keys(err.keyValue).join(', ');
     }
     const message = `Duplicate value entered for ${fieldName}. Please choose another value.`;
     error = new AppError(message, 409);
@@ -40,8 +38,8 @@ const errorHandler = (err, req, res, next) => {
     error = new AppError(`Invalid related resource reference${field}`, 400);
   }
 
-  // Handle invalid identifier / cast errors (Prisma P2023, PostgreSQL 22P02, CastError)
-  if (err.name === 'CastError' || err.code === '22P02' || err.code === 'P2023') {
+  // Handle invalid identifier / cast errors (Prisma P2023, PostgreSQL 22P02)
+  if (err.code === '22P02' || err.code === 'P2023') {
     const message = `Invalid resource identifier${err.value ? `: ${err.value}` : ''}`;
     error = new AppError(message, 400);
   }
