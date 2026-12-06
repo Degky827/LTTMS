@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { cn } from '@/lib/utils/cn'
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
@@ -25,7 +25,13 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     },
     ref
   ) => {
-    const inputId = id || name || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined)
+    const generatedId = useId()
+    const inputId = id || name || generatedId
+    const describedBy = error
+      ? `${inputId}-error`
+      : helperText
+        ? `${inputId}-desc`
+        : undefined
 
     return (
       <div className={cn('w-full flex flex-col gap-1.5', containerClassName)}>
@@ -34,7 +40,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
             htmlFor={inputId}
             className="text-xs font-semibold uppercase tracking-wider text-text-primary"
           >
-            {label} {required && <span className="text-status-danger">*</span>}
+            {label} {required && <span className="text-danger">*</span>}
           </label>
         )}
         <textarea
@@ -43,19 +49,20 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           name={name}
           rows={rows}
           disabled={disabled}
-          aria-invalid={!!error}
-          aria-describedby={error ? `${inputId}-error` : helperText ? `${inputId}-desc` : undefined}
+          required={required}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
           className={cn(
-            'w-full p-3.5 text-sm rounded-lg border bg-white text-text-primary placeholder:text-text-muted transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-1 resize-y disabled:bg-gray-100 disabled:cursor-not-allowed',
+            'w-full min-h-[44px] p-3.5 text-sm rounded-lg border bg-surface text-text-primary placeholder:text-text-muted transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 resize-y disabled:opacity-60 disabled:cursor-not-allowed',
             error
-              ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/30'
-              : 'border-surface-border focus:border-primary-500 focus:ring-primary-500/20 hover:border-primary-300',
+              ? 'border-danger focus-visible:border-danger focus-visible:ring-danger/40'
+              : 'border-surface-border focus-visible:border-lake focus-visible:ring-lake/30 hover:border-lake/50',
             className
           )}
           {...props}
         />
         {error ? (
-          <p id={`${inputId}-error`} className="text-xs text-status-danger font-medium mt-0.5">
+          <p id={`${inputId}-error`} className="text-xs text-danger font-medium mt-0.5">
             {error}
           </p>
         ) : helperText ? (
