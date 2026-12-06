@@ -8,7 +8,7 @@ const {
 } = require('../controllers/notificationController');
 
 const router = express.Router();
-const { protect } = require('../middleware/auth');
+const { protect } = require('../middlewares/auth');
 
 // All notification endpoints require user authentication
 router.use(protect);

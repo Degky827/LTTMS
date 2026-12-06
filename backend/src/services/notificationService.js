@@ -1,4 +1,4 @@
-const Notification = require('../models/Notification');
+const { prisma } = require('../config/database');
 const { getIO } = require('../utils/socket');
 const logger = require('../utils/logger');
 
@@ -22,24 +22,25 @@ async function createNotification({
     throw new Error('recipient, type, title, and message are required to create a notification');
   }
 
-  const notification = await Notification.create({
-    recipient,
-    recipientRole,
-    sender,
-    type,
-    title,
-    message,
-    relatedResource: relatedResource || { resourceType: null, resourceId: null },
-    actionUrl,
-    priority,
-    channel
+  const notification = await prisma.notification.create({
+    data: {
+      recipientId: String(recipient),
+      recipientRole,
+      senderId: sender ? String(sender) : null,
+      type,
+      title,
+      message,
+      relatedResource: relatedResource || { resourceType: null, resourceId: null },
+      actionUrl,
+      priority,
+      channel
+    }
   });
 
-  // Real-time dispatch via Socket.IO
   const activeIo = io || getIO();
   if (activeIo) {
     activeIo.to(`user:${recipient}`).emit('notification:new', {
-      id: notification._id,
+      id: notification.id,
       type: notification.type,
       title: notification.title,
       message: notification.message,
@@ -49,7 +50,7 @@ async function createNotification({
     });
   }
 
-  logger.info({ recipient, type, notificationId: notification._id }, 'Notification created and dispatched');
+  logger.info({ recipient, type, notificationId: notification.id }, 'Notification created and dispatched');
   return notification;
 }
 
@@ -57,25 +58,28 @@ async function createNotification({
  * Retrieve user's notifications (paginated)
  */
 async function getUserNotifications(userId, options = {}) {
+  const uid = String(userId);
   const page = Math.max(1, parseInt(options.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(options.limit, 10) || 20));
   const skip = (page - 1) * limit;
 
-  const query = { recipient: userId };
+  const where = { recipientId: uid };
   if (options.isRead !== undefined && options.isRead !== null && options.isRead !== '') {
-    query.isRead = options.isRead === 'true' || options.isRead === true;
+    where.isRead = options.isRead === 'true' || options.isRead === true;
   }
   if (options.type) {
-    query.type = options.type;
+    where.type = options.type;
   }
 
   const [notifications, total, unreadCount] = await Promise.all([
-    Notification.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit),
-    Notification.countDocuments(query),
-    Notification.countDocuments({ recipient: userId, isRead: false })
+    prisma.notification.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: limit
+    }),
+    prisma.notification.count({ where }),
+    prisma.notification.count({ where: { recipientId: uid, isRead: false } })
   ]);
 
   return {
@@ -94,16 +98,18 @@ async function getUserNotifications(userId, options = {}) {
  * Get count of unread notifications for a user
  */
 async function getUnreadCount(userId) {
-  return Notification.countDocuments({ recipient: userId, isRead: false });
+  return prisma.notification.count({ where: { recipientId: String(userId), isRead: false } });
 }
 
 /**
  * Mark a single notification as read
  */
 async function markNotificationAsRead(notificationId, userId) {
-  const notification = await Notification.findOne({
-    _id: notificationId,
-    recipient: userId
+  const notification = await prisma.notification.findFirst({
+    where: {
+      id: String(notificationId),
+      recipientId: String(userId)
+    }
   });
 
   if (!notification) {
@@ -113,9 +119,10 @@ async function markNotificationAsRead(notificationId, userId) {
   }
 
   if (!notification.isRead) {
-    notification.isRead = true;
-    notification.readAt = new Date();
-    await notification.save();
+    return prisma.notification.update({
+      where: { id: notification.id },
+      data: { isRead: true, readAt: new Date() }
+    });
   }
 
   return notification;
@@ -125,24 +132,26 @@ async function markNotificationAsRead(notificationId, userId) {
  * Mark all notifications as read for a user
  */
 async function markAllNotificationsAsRead(userId) {
-  const result = await Notification.updateMany(
-    { recipient: userId, isRead: false },
-    { $set: { isRead: true, readAt: new Date() } }
-  );
+  const result = await prisma.notification.updateMany({
+    where: { recipientId: String(userId), isRead: false },
+    data: { isRead: true, readAt: new Date() }
+  });
 
-  return { modifiedCount: result.modifiedCount };
+  return { modifiedCount: result.count };
 }
 
 /**
  * Delete a user notification
  */
 async function deleteNotification(notificationId, userId) {
-  const result = await Notification.deleteOne({
-    _id: notificationId,
-    recipient: userId
+  const result = await prisma.notification.deleteMany({
+    where: {
+      id: String(notificationId),
+      recipientId: String(userId)
+    }
   });
 
-  if (result.deletedCount === 0) {
+  if (result.count === 0) {
     const error = new Error('Notification not found');
     error.statusCode = 404;
     throw error;
