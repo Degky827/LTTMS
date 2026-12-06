@@ -1,5 +1,5 @@
 # ==============================================================================
-# LTTMS V1 — Production Docker Compose Configuration
+# LTTMS V2 — Production Docker Compose Configuration
 # Features Nginx reverse proxy, non-exposed internal ports, and log rotation
 # Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 # ==============================================================================
@@ -29,8 +29,8 @@ services:
         max-size: "20m"
         max-file: "5"
 
-  mongodb:
-    container_name: lttms-mongodb-prod
+  postgres:
+    container_name: lttms-postgres-prod
     restart: always
     deploy:
       resources:

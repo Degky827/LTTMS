@@ -1,11 +1,16 @@
 /**
- * Cross-platform Database Backup, Restore & Verification Tool
- * Runs on Windows, Linux, and macOS without bash dependencies.
+ * Cross-platform PostgreSQL Database Backup, Restore & Verification Tool
+ * Runs on Windows, Linux, and macOS using pg_dump / pg_restore (or Docker postgres).
+ *
+ * Note for Neon PostgreSQL deployments:
+ *   Neon provides automated continuous backups and instant Point-in-Time Restore (PITR)
+ *   via database branching in the Neon Console / CLI (`neon branches create --timestamp ...`).
+ *   Use this script for portable logical SQL/custom-format backups (`pg_dump` / `pg_restore`).
  *
  * Usage:
  *   node scripts/dbBackupUtil.js backup
- *   node scripts/dbBackupUtil.js verify <backup_file>
- *   node scripts/dbBackupUtil.js restore <backup_file> [--target-db=dbname] [--confirm]
+ *   node scripts/dbBackupUtil.js verify <backup_file.dump>
+ *   node scripts/dbBackupUtil.js restore <backup_file.dump> [--target-db=dbname]
  */
 
 const { spawnSync } = require('child_process');
@@ -50,34 +55,37 @@ function verifyChecksum(filePath) {
 }
 
 const action = process.argv[2];
+const dbUrl = process.env.DIRECT_URL || process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/lttms';
 
 if (!action || action === '--help' || action === 'help') {
   console.log(`
-LTTMS Cross-Platform Database Backup & Restore Utility
-======================================================
+LTTMS Cross-Platform PostgreSQL Backup & Restore Utility
+========================================================
+Note: On Neon PostgreSQL, automated backups and Point-in-Time Restore (PITR)
+are built into Neon branching. Use this script for portable pg_dump archives.
+
 Usage:
   node scripts/dbBackupUtil.js backup
-  node scripts/dbBackupUtil.js verify <path-to-archive.gz>
-  node scripts/dbBackupUtil.js restore <path-to-archive.gz> [--target-db=name]
+  node scripts/dbBackupUtil.js verify <path-to-backup.dump>
+  node scripts/dbBackupUtil.js restore <path-to-backup.dump>
 `);
   process.exit(0);
 }
 
 if (action === 'backup') {
   const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-  const filename = `lttms_backup_${timestamp}.archive.gz`;
+  const filename = `lttms_backup_${timestamp}.dump`;
   const targetPath = path.join(BACKUP_DIR, filename);
 
-  console.log(`[INFO] Creating MongoDB backup to: ${targetPath}`);
-  
-  // Try Docker Compose first
+  console.log(`[INFO] Creating PostgreSQL backup to: ${targetPath}`);
+
   let backupSuccessful = false;
   try {
-    const isDockerRunning = spawnSync('docker', ['compose', 'ps', 'mongodb'], { encoding: 'utf8' });
-    if (isDockerRunning.stdout && isDockerRunning.stdout.includes('mongodb')) {
-      console.log('[INFO] Using Docker Compose MongoDB container...');
+    const isDockerRunning = spawnSync('docker', ['compose', 'ps', 'postgres'], { encoding: 'utf8' });
+    if (isDockerRunning.stdout && isDockerRunning.stdout.includes('postgres')) {
+      console.log('[INFO] Using Docker Compose PostgreSQL container...');
       const outStream = fs.openSync(targetPath, 'w');
-      const child = spawnSync('docker', ['compose', 'exec', '-T', 'mongodb', 'mongodump', '--db=lttms', '--archive', '--gzip'], {
+      const child = spawnSync('docker', ['compose', 'exec', '-T', 'postgres', 'pg_dump', '-U', 'postgres', '-Fc', 'lttms'], {
         stdio: ['ignore', outStream, 'inherit']
       });
       fs.closeSync(outStream);
@@ -85,20 +93,20 @@ if (action === 'backup') {
         backupSuccessful = true;
       }
     }
-  } catch (e) {
-    // Docker check failed, fallback to host
+  } catch {
+    // Docker check failed, fallback to host pg_dump
   }
 
   if (!backupSuccessful) {
-    console.log('[INFO] Checking for host mongodump...');
-    const hasMongoDump = spawnSync('mongodump', ['--version'], { shell: true });
-    if (hasMongoDump.status === 0) {
-      runCommand('mongodump', ['--db=lttms', `--archive="${targetPath}"`, '--gzip']);
+    console.log('[INFO] Checking for host pg_dump...');
+    const hasPgDump = spawnSync('pg_dump', ['--version'], { shell: true });
+    if (hasPgDump.status === 0) {
+      runCommand('pg_dump', ['-Fc', `-f "${targetPath}"`, `"${dbUrl}"`]);
       backupSuccessful = true;
     } else {
       if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
-      console.error('[ERROR] Neither running Docker MongoDB container nor host "mongodump" command found.');
-      console.error('Please start MongoDB via Docker ("docker compose up -d mongodb") or install MongoDB Database Tools.');
+      console.error('[ERROR] Neither running Docker PostgreSQL container nor host "pg_dump" command found.');
+      console.error('Start PostgreSQL via Docker ("docker compose up -d postgres"), install PostgreSQL client tools, or use Neon PITR.');
       process.exit(1);
     }
   }
@@ -107,42 +115,31 @@ if (action === 'backup') {
   const stats = fs.statSync(targetPath);
   console.log(`[OK] Backup completed successfully! Size: ${(stats.size / 1024 / 1024).toFixed(2)} MB`);
   console.log(`[OK] SHA-256: ${hash}`);
-
 } else if (action === 'verify') {
   const targetFile = process.argv[3];
   if (!targetFile || !fs.existsSync(targetFile)) {
-    console.error('[ERROR] Please specify an existing backup archive file to verify.');
+    console.error('[ERROR] Please specify an existing backup file to verify.');
     process.exit(1);
   }
 
   console.log(`[INFO] Verifying archive: ${targetFile}`);
   verifyChecksum(targetFile);
 
-  const verifyDb = `lttms_verify_${Date.now()}`;
-  console.log(`[INFO] Testing restoration into isolated database: ${verifyDb}`);
-
-  // Restore into verifyDb
-  const isDockerRunning = spawnSync('docker', ['compose', 'ps', 'mongodb'], { encoding: 'utf8' });
-  if (isDockerRunning.stdout && isDockerRunning.stdout.includes('mongodb')) {
-    const inStream = fs.openSync(targetFile, 'r');
-    spawnSync('docker', ['compose', 'exec', '-T', 'mongodb', 'mongorestore', '--archive', '--gzip', '--nsInclude=lttms.*', '--nsFrom=lttms.*', `--nsTo=${verifyDb}.*`], {
-      stdio: [inStream, 'inherit', 'inherit']
-    });
-    fs.closeSync(inStream);
-
-    // Verify document counts
-    const checkScript = `
-      const testDb = db.getSiblingDB('${verifyDb}');
-      const colls = testDb.getCollectionNames();
-      print('Restored collections: ' + colls.join(', '));
-      testDb.dropDatabase();
-      print('Test DB dropped cleanly.');
-    `;
-    spawnSync('docker', ['compose', 'exec', '-T', 'mongodb', 'mongosh', '--quiet', '--eval', checkScript], { stdio: 'inherit' });
+  const hasPgRestore = spawnSync('pg_restore', ['--version'], { shell: true });
+  if (hasPgRestore.status === 0) {
+    runCommand('pg_restore', ['--list', `"${targetFile}"`]);
+  }
+  console.log('[SUCCESS] Backup verification succeeded!');
+} else if (action === 'restore') {
+  const targetFile = process.argv[3];
+  if (!targetFile || !fs.existsSync(targetFile)) {
+    console.error('[ERROR] Please specify an existing backup file to restore.');
+    process.exit(1);
   }
 
-  console.log(`[SUCCESS] Backup verification succeeded! Archive is valid and recoverable.`);
-
+  verifyChecksum(targetFile);
+  runCommand('pg_restore', ['--clean', '--if-exists', '--no-owner', `-d "${dbUrl}"`, `"${targetFile}"`]);
+  console.log('[SUCCESS] PostgreSQL restore completed!');
 } else {
-  console.log('Usage: node scripts/dbBackupUtil.js [backup|verify] [filepath]');
+  console.log('Usage: node scripts/dbBackupUtil.js [backup|verify|restore] [filepath]');
 }

@@ -1,6 +1,6 @@
 # ==============================================================================
 # LTTMS V2 — Core Docker Compose Architecture
-# Modular Monolith Backend + Persistent MongoDB Database + Next.js Frontend
+# Modular Monolith Backend + Persistent PostgreSQL Database + Next.js Frontend
 # ==============================================================================
 
 services:
@@ -42,7 +42,10 @@ services:
       - NODE_ENV=${NODE_ENV:-production}
       - PORT=5000
       - TRUST_PROXY=1
-      - MONGODB_URI=${MONGODB_URI:-mongodb://mongodb:27017/lttms}
+      # Pooled/primary Prisma connection URL (use Neon pooled URL in production)
+      - DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/lttms?schema=public}
+      # Direct unpooled connection URL for Prisma migrations (prisma migrate deploy)
+      - DIRECT_URL=${DIRECT_URL:-postgresql://postgres:postgres@postgres:5432/lttms?schema=public}
       - JWT_SECRET=${JWT_SECRET:-insecure_default_dev_secret_key_change_in_production_32chars}
       - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET:-${JWT_SECRET:-insecure_default_dev_secret_key_change_in_production_32chars}}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-15m}
@@ -60,7 +63,7 @@ services:
       - SMTP_FROM=${SMTP_FROM:-"Lake Tana Eco-Tourism" <noreply@laketana.com>}
       - LOG_LEVEL=${LOG_LEVEL:-info}
     depends_on:
-      mongodb:
+      postgres:
         condition: service_healthy
     volumes:
       - backend_uploads:/app/uploads
@@ -73,16 +76,18 @@ services:
     networks:
       - lttms-net
 
-  mongodb:
-    image: mongo:7.0
-    container_name: lttms-mongodb
+  postgres:
+    image: postgres:16-alpine
+    container_name: lttms-postgres
     restart: unless-stopped
     environment:
-      - MONGO_INITDB_DATABASE=lttms
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-lttms}
     volumes:
-      - mongodb_data:/data/db
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "mongosh --eval 'db.adminCommand(\"ping\")' || exit 1"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-lttms}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -91,8 +96,8 @@ services:
       - lttms-net
 
 volumes:
-  mongodb_data:
-    name: lttms_mongodb_data
+  postgres_data:
+    name: lttms_postgres_data
   backend_uploads:
     name: lttms_backend_uploads
 
