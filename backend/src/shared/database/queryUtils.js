@@ -6,7 +6,7 @@
 /**
  * Escape special regex characters to prevent ReDoS and unintentional pattern matching
  * @param {string} text - Unsanitized search string
- * @returns {string} - Escaped regex string safe for new RegExp()
+ * @returns {string} - Escaped regex string
  */
 function escapeRegex(text) {
   if (typeof text !== 'string') return '';
@@ -42,19 +42,17 @@ function parsePagination(query = {}, defaults = {}) {
  * @param {string|Object} sortParam - Sort input from query (e.g. '-createdAt', 'price:asc', 'price-low')
  * @param {string[]} allowedFields - Whitelist of allowed field names
  * @param {Object} defaultSort - Fallback sort object (default: { createdAt: -1 })
- * @returns {Object} - MongoDB sort specification
+ * @returns {Object} - Sort specification
  */
 function parseSort(sortParam, allowedFields = [], defaultSort = { createdAt: -1 }) {
   if (!sortParam) return defaultSort;
 
-  // Handle common friendly sort aliases
   if (sortParam === 'price-low' || sortParam === 'price_asc') return { price: 1 };
   if (sortParam === 'price-high' || sortParam === 'price_desc') return { price: -1 };
   if (sortParam === 'rating' || sortParam === 'rating-high') return { rating: -1 };
   if (sortParam === 'oldest') return { createdAt: 1 };
   if (sortParam === 'newest') return { createdAt: -1 };
 
-  // If already an object
   if (typeof sortParam === 'object' && !Array.isArray(sortParam)) {
     const sanitized = {};
     for (const [key, val] of Object.entries(sortParam)) {
@@ -94,26 +92,32 @@ function parseSort(sortParam, allowedFields = [], defaultSort = { createdAt: -1 
 }
 
 /**
- * Apply safe date range filter to a MongoDB query filter object
- * @param {Object} filter - Query filter accumulator
- * @param {string} field - Date field name in model (e.g. 'createdAt', 'date')
- * @param {string|Date} startDate - Start date bound
- * @param {string|Date} endDate - End date bound
+ * Convert a parsed sort spec ({ price: 1, createdAt: -1 }) or string ('-createdAt') into a Prisma orderBy array.
  */
-function applyDateRange(filter, field = 'createdAt', startDate, endDate) {
+function toPrismaOrderBy(sortParam, allowedFields = [], defaultSort = { createdAt: -1 }) {
+  const parsed = parseSort(sortParam, allowedFields, defaultSort);
+  return Object.entries(parsed).map(([field, dir]) => ({
+    [field]: dir === -1 || dir === 'desc' ? 'desc' : 'asc'
+  }));
+}
+
+/**
+ * Apply safe date range filter to a filter object (supports legacy and Prisma styles)
+ */
+function applyDateRange(filter, field = 'createdAt', startDate, endDate, { prismaStyle = false } = {}) {
   if (!startDate && !endDate) return filter;
 
   const range = {};
   if (startDate) {
     const from = new Date(startDate);
     if (!Number.isNaN(from.getTime())) {
-      range.$gte = from;
+      range[prismaStyle ? 'gte' : '$gte'] = from;
     }
   }
   if (endDate) {
     const to = new Date(endDate);
     if (!Number.isNaN(to.getTime())) {
-      range.$lte = to;
+      range[prismaStyle ? 'lte' : '$lte'] = to;
     }
   }
 
@@ -126,11 +130,6 @@ function applyDateRange(filter, field = 'createdAt', startDate, endDate) {
 
 /**
  * Format standard pagination response payload
- * @param {Array} items - Retrieved document records
- * @param {number} total - Total matching records
- * @param {number} page - Current page
- * @param {number} limit - Items per page
- * @returns {Object} - Standardized response JSON structure
  */
 function formatPaginatedResponse(items, total, page, limit) {
   const totalPages = Math.max(Math.ceil(total / limit), 1);
@@ -152,33 +151,66 @@ function formatPaginatedResponse(items, total, page, limit) {
 }
 
 /**
- * Execute a standard paginated query against a Mongoose model
- * @param {import('mongoose').Model} model - Mongoose model
- * @param {Object} options - Query execution options
- * @returns {Promise<Object>} - Formatted paginated response
+ * Execute a standard paginated query against a Prisma delegate or legacy model
  */
 async function paginate(model, options = {}) {
   const {
+    where = {},
     filter = {},
     query = {},
     allowedSortFields = [],
     defaultSort = { createdAt: -1 },
-    populate = null,
+    include = null,
     select = null,
+    populate = null,
     searchFields = [],
     search = null
   } = options;
 
-  // Clone base filter
-  const finalFilter = Object.assign({}, filter);
-
-  // Parse pagination params
   const { page, limit, skip } = parsePagination(query, {
     defaultLimit: options.defaultLimit || 10,
     maxLimit: options.maxLimit || 100
   });
 
-  // Apply search keyword across specified text fields if provided
+  const sortParam = query.sortBy || query.sort || options.sort;
+
+  // Prisma delegate branch (model.findMany & model.count)
+  if (typeof model?.findMany === 'function' && typeof model?.count === 'function') {
+    const finalWhere = Object.assign({}, filter, where);
+    const searchKeyword = search || query.search;
+
+    if (searchKeyword && typeof searchKeyword === 'string' && searchKeyword.trim() && searchFields.length > 0) {
+      const trimmed = searchKeyword.trim();
+      const orClause = searchFields.map((field) => ({
+        [field]: { contains: trimmed, mode: 'insensitive' }
+      }));
+      if (finalWhere.OR) {
+        finalWhere.AND = [...(finalWhere.AND || []), { OR: orClause }];
+      } else {
+        finalWhere.OR = orClause;
+      }
+    }
+
+    const orderBy = toPrismaOrderBy(sortParam, allowedSortFields, defaultSort);
+    const findArgs = {
+      where: finalWhere,
+      orderBy,
+      skip,
+      take: limit
+    };
+    if (include) findArgs.include = include;
+    if (select) findArgs.select = select;
+
+    const [total, data] = await Promise.all([
+      model.count({ where: finalWhere }),
+      model.findMany(findArgs)
+    ]);
+
+    return formatPaginatedResponse(data, total, page, limit);
+  }
+
+  // Legacy chainable delegate branch (used in unit tests)
+  const finalFilter = Object.assign({}, filter);
   const searchKeyword = search || query.search;
   if (searchKeyword && typeof searchKeyword === 'string' && searchKeyword.trim()) {
     const trimmed = searchKeyword.trim();
@@ -187,16 +219,12 @@ async function paginate(model, options = {}) {
       const searchRegex = new RegExp(escaped, 'i');
       finalFilter.$or = searchFields.map(f => ({ [f]: searchRegex }));
     } else {
-      // Default to MongoDB text index if no individual fields are specified
       finalFilter.$text = { $search: trimmed };
     }
   }
 
-  // Parse sort parameters
-  const sortParam = query.sortBy || query.sort || options.sort;
   const sort = parseSort(sortParam, allowedSortFields, defaultSort);
 
-  // Parallel count and document query
   const [total, data] = await Promise.all([
     model.countDocuments(finalFilter),
     (async () => {
@@ -220,6 +248,7 @@ module.exports = {
   escapeRegex,
   parsePagination,
   parseSort,
+  toPrismaOrderBy,
   applyDateRange,
   formatPaginatedResponse,
   paginate
