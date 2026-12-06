@@ -1,26 +1,28 @@
-const Payment = require('../models/Payment');
-const Booking = require('../models/Booking');
 const crypto = require('crypto');
+const { prisma } = require('../config/database');
 
 /**
  * Generate or retrieve official receipt details for a payment
  */
 async function getPaymentReceipt(identifier, currentUser) {
-  // Can look up by _id, receiptNumber, or txRef
-  const isObjectId = /^[0-9a-fA-F]{24}$/.test(identifier);
-  const query = isObjectId
-    ? { $or: [{ _id: identifier }, { receiptNumber: identifier }, { txRef: identifier }] }
-    : { $or: [{ receiptNumber: identifier }, { txRef: identifier }] };
-
-  const payment = await Payment.findOne(query)
-    .populate('user', 'name email phone')
-    .populate({
-      path: 'booking',
-      populate: [
-        { path: 'service', select: 'title category location pricing' },
-        { path: 'vendor', select: 'businessName contact phone' }
+  let payment = await prisma.payment.findFirst({
+    where: {
+      OR: [
+        { id: String(identifier) },
+        { receiptNumber: String(identifier) },
+        { txRef: String(identifier) }
       ]
-    });
+    },
+    include: {
+      user: { select: { id: true, name: true, email: true, phone: true } },
+      booking: {
+        include: {
+          service: { select: { id: true, title: true, category: true, location: true } },
+          vendor: { select: { id: true, businessName: true, businessEmail: true, phone: true } }
+        }
+      }
+    }
+  });
 
   if (!payment) {
     const error = new Error('Receipt or payment record not found');
@@ -28,10 +30,9 @@ async function getPaymentReceipt(identifier, currentUser) {
     throw error;
   }
 
-  // Access control
   if (currentUser) {
-    const isOwner = payment.user && payment.user._id.toString() === currentUser.id;
-    const isVendor = payment.booking?.vendor && payment.booking.vendor._id.toString() === currentUser.vendorId;
+    const isOwner = payment.userId === (currentUser.id || currentUser._id);
+    const isVendor = payment.booking?.vendor?.id && payment.booking.vendor.id === currentUser.vendorId;
     const isStaff = ['admin', 'super_admin', 'support'].includes(currentUser.role);
 
     if (!isOwner && !isVendor && !isStaff) {
@@ -41,12 +42,23 @@ async function getPaymentReceipt(identifier, currentUser) {
     }
   }
 
-  // Ensure receiptNumber exists
   if (!payment.receiptNumber) {
     const year = new Date().getFullYear();
     const randomHex = crypto.randomBytes(3).toString('hex').toUpperCase();
-    payment.receiptNumber = `RCP-${year}-${randomHex}`;
-    await payment.save();
+    const receiptNumber = `RCP-${year}-${randomHex}`;
+    payment = await prisma.payment.update({
+      where: { id: payment.id },
+      data: { receiptNumber },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true } },
+        booking: {
+          include: {
+            service: { select: { id: true, title: true, category: true, location: true } },
+            vendor: { select: { id: true, businessName: true, businessEmail: true, phone: true } }
+          }
+        }
+      }
+    });
   }
 
   const booking = payment.booking || {};
@@ -81,7 +93,7 @@ async function getPaymentReceipt(identifier, currentUser) {
     },
     vendor: {
       businessName: vendor.businessName || 'Lake Tana Verified Vendor',
-      contact: vendor.contact || 'N/A'
+      contact: vendor.businessEmail || vendor.phone || 'N/A'
     },
     issuer: {
       platform: 'Lake Tana Tourism Management System (LTTMS)',
