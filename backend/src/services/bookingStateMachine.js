@@ -1,5 +1,4 @@
-const BookingStatusHistory = require('../models/BookingStatusHistory');
-const ReservationHold = require('../models/ReservationHold');
+const { prisma } = require('../config/database');
 const { releaseCapacity, convertHoldToReserved } = require('./capacityService');
 
 const ALLOWED_TRANSITIONS = {
@@ -26,7 +25,7 @@ async function transitionBookingStatus(booking, newStatus, actorUser = null, opt
   const currentStatus = booking.status;
 
   if (currentStatus === newStatus) {
-    return booking; // No-op
+    return booking;
   }
 
   const allowedNext = ALLOWED_TRANSITIONS[currentStatus] || [];
@@ -37,16 +36,18 @@ async function transitionBookingStatus(booking, newStatus, actorUser = null, opt
   }
 
   const actorRole = actorUser ? (actorUser.role || 'tourist') : (options.actorRole || 'system');
-  const actorId = actorUser ? (actorUser._id || actorUser.id) : null;
+  const actorId = actorUser ? String(actorUser.id || actorUser._id) : null;
   const reason = options.reason || null;
 
-  // Authorization checks based on role
+  const bookingId = String(booking.id || booking._id);
+  const bookingTouristId = booking.userId || (booking.user && (booking.user.id || booking.user._id || booking.user));
+  const bookingServiceId = booking.serviceId || (booking.service && (booking.service.id || booking.service._id || booking.service));
+
   if (actorRole === 'tourist') {
     if (newStatus !== 'cancelled') {
       throw new InvalidBookingStateTransitionError('Tourists are only permitted to cancel their own bookings');
     }
-    const bookingTouristId = booking.user ? booking.user.toString() : null;
-    if (bookingTouristId && actorId && bookingTouristId !== actorId.toString()) {
+    if (bookingTouristId && actorId && bookingTouristId.toString() !== actorId) {
       throw new InvalidBookingStateTransitionError('You can only cancel your own bookings');
     }
   }
@@ -57,62 +58,63 @@ async function transitionBookingStatus(booking, newStatus, actorUser = null, opt
     }
   }
 
-  // Handle capacity ledger implications
   const guests = Number(booking.guests || booking.totalParticipants || 1);
   const timeSlot = booking.timeSlot || 'all_day';
   const bookingDate = booking.date || booking.bookingDate;
 
+  const updateData = { status: newStatus };
+
   if (newStatus === 'confirmed' && currentStatus === 'pending') {
-    // Convert held capacity to reserved capacity
     try {
-      await convertHoldToReserved(booking.service, bookingDate, timeSlot, guests);
-      await ReservationHold.updateMany(
-        { booking: booking._id, status: 'active' },
-        { status: 'converted', convertedAt: new Date() }
-      );
-    } catch (capErr) {
-      // Continue or log error
+      await convertHoldToReserved(bookingServiceId, bookingDate, timeSlot, guests);
+      await prisma.reservationHold.updateMany({
+        where: { bookingId, status: 'active' },
+        data: { status: 'converted', convertedAt: new Date() }
+      });
+    } catch {
+      // Non-fatal capacity sync fallback
     }
   } else if (['cancelled', 'rejected', 'expired'].includes(newStatus)) {
-    // Release capacity back to ledger
     const wasPending = currentStatus === 'pending';
     try {
-      await releaseCapacity(booking.service, bookingDate, timeSlot, guests, { fromHold: wasPending });
-      await ReservationHold.updateMany(
-        { booking: booking._id, status: 'active' },
-        { status: 'released', releasedAt: new Date() }
-      );
-    } catch (capErr) {
-      // Continue or log error
+      await releaseCapacity(bookingServiceId, bookingDate, timeSlot, guests, { fromHold: wasPending });
+      await prisma.reservationHold.updateMany({
+        where: { bookingId, status: 'active' },
+        data: { status: 'released', releasedAt: new Date() }
+      });
+    } catch {
+      // Non-fatal capacity sync fallback
     }
 
     if (newStatus === 'cancelled') {
-      booking.cancelledAt = new Date();
-      booking.cancellationReason = reason;
-      booking.cancelledBy = actorId;
+      updateData.cancelledAt = new Date();
+      updateData.cancellationReason = reason;
+      updateData.cancelledById = actorId;
     } else if (newStatus === 'rejected') {
-      booking.rejectedAt = new Date();
-      booking.rejectionReason = reason;
-      booking.rejectedBy = actorId;
+      updateData.rejectedAt = new Date();
+      updateData.rejectionReason = reason;
+      updateData.rejectedById = actorId;
     }
   }
 
-  // Update booking record
-  booking.status = newStatus;
-  await booking.save();
-
-  // Create immutable status history record
-  await BookingStatusHistory.create({
-    booking: booking._id,
-    previousStatus: currentStatus,
-    newStatus,
-    actor: actorId,
-    actorRole,
-    reason,
-    metadata: options.metadata || {}
+  const updatedBooking = await prisma.booking.update({
+    where: { id: bookingId },
+    data: updateData
   });
 
-  return booking;
+  await prisma.bookingStatusHistory.create({
+    data: {
+      bookingId,
+      previousStatus: currentStatus,
+      newStatus,
+      actorId,
+      actorRole,
+      reason,
+      metadata: options.metadata || {}
+    }
+  });
+
+  return updatedBooking;
 }
 
 module.exports = {
