@@ -25,8 +25,8 @@ const {
 
 const router = express.Router();
 
-const { protect, authorize, requireApprovedVendor, optionalAuth } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect, authorize, requireApprovedVendor, optionalAuth } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   serviceQuerySchema,
   createServiceSchema,
@@ -37,7 +37,7 @@ const {
   serviceImageUpdateSchema,
   serviceImageReorderSchema,
   serviceModerationSchema
-} = require('../validation/serviceSchemas');
+} = require('../validators/serviceSchemas');
 
 /**
  * @openapi
