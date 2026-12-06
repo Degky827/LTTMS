@@ -7,9 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const http = require('http');
-const mongoose = require('mongoose');
-mongoose.set('bufferCommands', false);
-const app = require('../index');
+const app = require('../src/app');
 
 let server;
 test.before(() => {
@@ -126,7 +124,7 @@ test('auth rate limiter blocks excessive requests', async () => {
 // ==================== VALIDATION SCHEMAS ====================
 
 test('ZOD: createServiceSchema rejects missing title', async () => {
-  const { createServiceSchema } = require('../validation/serviceSchemas');
+  const { createServiceSchema } = require('../src/validators/serviceSchemas');
   const result = await createServiceSchema.safeParseAsync({
     body: { description: 'A great tour', price: 50, category: 'tour' }
   });
@@ -134,7 +132,7 @@ test('ZOD: createServiceSchema rejects missing title', async () => {
 });
 
 test('ZOD: createServiceSchema rejects negative price', async () => {
-  const { createServiceSchema } = require('../validation/serviceSchemas');
+  const { createServiceSchema } = require('../src/validators/serviceSchemas');
   const result = await createServiceSchema.safeParseAsync({
     body: { title: 'Boat Tour', description: 'A great boat tour on Lake Tana', price: -10, category: 'tour' }
   });
@@ -142,7 +140,7 @@ test('ZOD: createServiceSchema rejects negative price', async () => {
 });
 
 test('ZOD: createServiceSchema accepts valid data', async () => {
-  const { createServiceSchema } = require('../validation/serviceSchemas');
+  const { createServiceSchema } = require('../src/validators/serviceSchemas');
   const result = await createServiceSchema.safeParseAsync({
     body: { title: 'Boat Tour', description: 'A great boat tour on Lake Tana', price: 50, category: 'tour' }
   });
@@ -150,7 +148,7 @@ test('ZOD: createServiceSchema accepts valid data', async () => {
 });
 
 test('ZOD: createReviewSchema rejects rating > 5', async () => {
-  const { createReviewSchema } = require('../validation/reviewSchemas');
+  const { createReviewSchema } = require('../src/validators/reviewSchemas');
   const result = await createReviewSchema.safeParseAsync({
     body: { service: 'abc123', rating: 10, comment: 'Great!' }
   });
@@ -158,7 +156,7 @@ test('ZOD: createReviewSchema rejects rating > 5', async () => {
 });
 
 test('ZOD: createReviewSchema rejects empty comment', async () => {
-  const { createReviewSchema } = require('../validation/reviewSchemas');
+  const { createReviewSchema } = require('../src/validators/reviewSchemas');
   const result = await createReviewSchema.safeParseAsync({
     body: { service: 'abc123', rating: 5, comment: '' }
   });
@@ -166,7 +164,7 @@ test('ZOD: createReviewSchema rejects empty comment', async () => {
 });
 
 test('ZOD: sendMessageSchema rejects missing subject', async () => {
-  const { sendMessageSchema } = require('../validation/messageSchemas');
+  const { sendMessageSchema } = require('../src/validators/messageSchemas');
   const result = await sendMessageSchema.safeParseAsync({
     body: { recipient: 'abc123', message: 'Hello there' }
   });
@@ -174,7 +172,7 @@ test('ZOD: sendMessageSchema rejects missing subject', async () => {
 });
 
 test('ZOD: sendMessageSchema accepts valid message', async () => {
-  const { sendMessageSchema } = require('../validation/messageSchemas');
+  const { sendMessageSchema } = require('../src/validators/messageSchemas');
   const result = await sendMessageSchema.safeParseAsync({
     body: { recipient: 'abc123', subject: 'Question', message: 'Hello there' }
   });
@@ -184,7 +182,7 @@ test('ZOD: sendMessageSchema accepts valid message', async () => {
 // ==================== TOKEN BLACKLIST ====================
 
 test('auth middleware blacklist functions', async () => {
-  const { getBlacklistSize } = require('../middleware/auth');
+  const { getBlacklistSize } = require('../src/middlewares/auth');
   const size = getBlacklistSize();
   assert.equal(typeof size, 'number');
   assert.ok(size >= 0);
@@ -193,7 +191,7 @@ test('auth middleware blacklist functions', async () => {
 // ==================== EMAIL UTILITY ====================
 
 test('sendEmail utility returns false when no transport', async () => {
-  const sendEmail = require('../utils/email');
+  const sendEmail = require('../src/utils/email');
   const result = await sendEmail({ to: 'test@test.com', subject: 'Test', template: 'default', context: { name: 'Test' } });
   assert.equal(result, true);
 });

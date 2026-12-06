@@ -6,37 +6,79 @@ process.env.CHAPA_WEBHOOK_SECRET = 'test-chapa-webhook-secret-key-32chars';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const jwt = require('jsonwebtoken');
 const request = require('supertest');
 
-const app = require('../app');
-const User = require('../models/User');
-const Vendor = require('../models/Vendor');
-const Booking = require('../models/Booking');
-const { swaggerSpec } = require('../config/swagger');
-const { convertToCSV } = require('../utils/csvExportUtil');
+const app = require('../src/app');
+const { prisma } = require('../src/config/database');
+const { swaggerSpec } = require('../src/config/swagger');
+const { convertToCSV } = require('../src/utils/csvExportUtil');
 const { FIXTURE_IDS, TOKENS, TEST_USERS } = require('./setup/test-helpers');
 
-// Stub User.findById for authentication across all 5 roles
+const orig = {
+  userFindUnique: prisma.user.findUnique,
+  userUpdate: prisma.user.update,
+  userCount: prisma.user.count,
+  vendorFindUnique: prisma.vendor.findUnique,
+  vendorGroupBy: prisma.vendor.groupBy,
+  serviceCount: prisma.service.count,
+  bookingFindUnique: prisma.booking.findUnique,
+  bookingGroupBy: prisma.booking.groupBy,
+  paymentAggregate: prisma.payment.aggregate,
+  commissionAggregate: prisma.commissionTransaction.aggregate,
+  settlementGroupBy: prisma.settlement.groupBy,
+  refundCount: prisma.refundRequest.count,
+  supportFindMany: prisma.supportTicket.findMany,
+  supportCount: prisma.supportTicket.count,
+  supportGroupBy: prisma.supportTicket.groupBy,
+  reviewGroupBy: prisma.review.groupBy,
+  auditFindMany: prisma.auditLog.findMany
+};
+
 test.beforeEach(() => {
-  User.findById = async (id) => {
+  prisma.user.findUnique = async ({ where }) => {
+    const id = where?.id ? String(where.id) : null;
     if (!id) return null;
-    const idStr = id.toString();
-    if (idStr === FIXTURE_IDS.tourist) return { ...TEST_USERS.tourist };
-    if (idStr === FIXTURE_IDS.otherTourist) return { ...TEST_USERS.tourist, _id: FIXTURE_IDS.otherTourist, id: FIXTURE_IDS.otherTourist, email: 'other@example.com' };
-    if (idStr === FIXTURE_IDS.vendorUser) return { ...TEST_USERS.vendorUser };
-    if (idStr === FIXTURE_IDS.support) return { ...TEST_USERS.support };
-    if (idStr === FIXTURE_IDS.admin) return { ...TEST_USERS.admin };
-    if (idStr === FIXTURE_IDS.superAdmin) return { ...TEST_USERS.superAdmin };
+    if (id === FIXTURE_IDS.tourist) return { ...TEST_USERS.tourist };
+    if (id === FIXTURE_IDS.otherTourist) return { ...TEST_USERS.tourist, _id: FIXTURE_IDS.otherTourist, id: FIXTURE_IDS.otherTourist, email: 'other@example.com' };
+    if (id === FIXTURE_IDS.vendorUser) return { ...TEST_USERS.vendorUser };
+    if (id === FIXTURE_IDS.support) return { ...TEST_USERS.support };
+    if (id === FIXTURE_IDS.admin) return { ...TEST_USERS.admin };
+    if (id === FIXTURE_IDS.superAdmin) return { ...TEST_USERS.superAdmin };
     return null;
   };
 
-  Vendor.findOne = async (query) => {
-    if (query?.user === FIXTURE_IDS.vendorUser || query?.user?.toString() === FIXTURE_IDS.vendorUser) {
-      return { _id: FIXTURE_IDS.vendorProfile, user: FIXTURE_IDS.vendorUser, businessName: 'Lake Tana Eco Charters', status: 'approved' };
+  prisma.vendor.findUnique = async ({ where }) => {
+    if (where?.userId === FIXTURE_IDS.vendorUser) {
+      return {
+        id: FIXTURE_IDS.vendorProfile,
+        _id: FIXTURE_IDS.vendorProfile,
+        userId: FIXTURE_IDS.vendorUser,
+        businessName: 'Lake Tana Eco Charters',
+        status: 'approved'
+      };
     }
     return null;
   };
+});
+
+test.afterEach(() => {
+  prisma.user.findUnique = orig.userFindUnique;
+  prisma.user.update = orig.userUpdate;
+  prisma.user.count = orig.userCount;
+  prisma.vendor.findUnique = orig.vendorFindUnique;
+  prisma.vendor.groupBy = orig.vendorGroupBy;
+  prisma.service.count = orig.serviceCount;
+  prisma.booking.findUnique = orig.bookingFindUnique;
+  prisma.booking.groupBy = orig.bookingGroupBy;
+  prisma.payment.aggregate = orig.paymentAggregate;
+  prisma.commissionTransaction.aggregate = orig.commissionAggregate;
+  prisma.settlement.groupBy = orig.settlementGroupBy;
+  prisma.refundRequest.count = orig.refundCount;
+  prisma.supportTicket.findMany = orig.supportFindMany;
+  prisma.supportTicket.count = orig.supportCount;
+  prisma.supportTicket.groupBy = orig.supportGroupBy;
+  prisma.review.groupBy = orig.reviewGroupBy;
+  prisma.auditLog.findMany = orig.auditFindMany;
 });
 
 // ============================================================================
@@ -59,7 +101,6 @@ test('STEP 9 SWAGGER: /api-docs.json and /swagger.json return complete OpenAPI 3
   assert.equal(res.body.openapi, '3.0.3');
   assert.equal(res.body.info.title, 'Lake Tana Tourism Management System (LTTMS) API');
 
-  // Verify Security Schemes: bearerAuth and cookieAuth
   const sec = res.body.components.securitySchemes;
   assert.ok(sec.bearerAuth, 'Must define bearerAuth security scheme');
   assert.equal(sec.bearerAuth.type, 'http');
@@ -67,7 +108,6 @@ test('STEP 9 SWAGGER: /api-docs.json and /swagger.json return complete OpenAPI 3
   assert.equal(sec.bearerAuth.bearerFormat, 'JWT');
   assert.ok(sec.cookieAuth, 'Must define cookieAuth security scheme');
 
-  // Verify tags coverage across all modules
   const tags = res.body.tags.map(t => t.name);
   const requiredTags = [
     'Authentication', 'User Management', 'Vendors', 'Destinations',
@@ -79,7 +119,6 @@ test('STEP 9 SWAGGER: /api-docs.json and /swagger.json return complete OpenAPI 3
     assert.ok(tags.includes(tag), `OpenAPI spec must contain '${tag}' tag`);
   });
 
-  // Verify complete endpoint paths coverage (> 140 paths)
   const pathsCount = Object.keys(res.body.paths).length;
   assert.ok(pathsCount >= 140, `Expected at least 140 documented paths, found ${pathsCount}`);
 });
@@ -129,20 +168,17 @@ test('STEP 9 RBAC: Access with invalid or expired token is rejected with 401', a
 });
 
 test('STEP 9 RBAC: Tourist can access tourist endpoints, blocked from vendor and admin', async () => {
-  // 1. Permitted tourist endpoint
   const resMe = await request(app)
     .get('/api/v1/auth/me')
     .set('Authorization', `Bearer ${TOKENS.tourist}`);
   assert.equal(resMe.status, 200);
   assert.equal(resMe.body.data.role, 'tourist');
 
-  // 2. Forbidden vendor endpoint
   const resVendor = await request(app)
     .get('/api/v1/vendor/finance/overview')
     .set('Authorization', `Bearer ${TOKENS.tourist}`);
   assert.equal(resVendor.status, 403);
 
-  // 3. Forbidden admin endpoint
   const resAdmin = await request(app)
     .get('/api/v1/admin/dashboard/overview')
     .set('Authorization', `Bearer ${TOKENS.tourist}`);
@@ -150,42 +186,38 @@ test('STEP 9 RBAC: Tourist can access tourist endpoints, blocked from vendor and
 });
 
 test('STEP 9 RBAC: Vendor can access vendor finance, blocked from admin dashboard', async () => {
-  const vendorLedgerService = require('../services/vendorLedgerService');
+  const vendorLedgerService = require('../src/services/vendorLedgerService');
+  const origOverview = vendorLedgerService.getFinancialOverview;
   vendorLedgerService.getFinancialOverview = async () => ({
     currency: 'ETB',
     currentBalance: 9200,
     availableBalance: 7200
   });
 
-  const resVendor = await request(app)
-    .get('/api/v1/vendor/finance/overview')
-    .set('Authorization', `Bearer ${TOKENS.vendor}`);
-  assert.equal(resVendor.status, 200);
+  try {
+    const resVendor = await request(app)
+      .get('/api/v1/vendor/finance/overview')
+      .set('Authorization', `Bearer ${TOKENS.vendor}`);
+    assert.equal(resVendor.status, 200);
 
-  const resAdmin = await request(app)
-    .get('/api/v1/admin/dashboard/overview')
-    .set('Authorization', `Bearer ${TOKENS.vendor}`);
-  assert.equal(resAdmin.status, 403);
+    const resAdmin = await request(app)
+      .get('/api/v1/admin/dashboard/overview')
+      .set('Authorization', `Bearer ${TOKENS.vendor}`);
+    assert.equal(resAdmin.status, 403);
+  } finally {
+    vendorLedgerService.getFinancialOverview = origOverview;
+  }
 });
 
 test('STEP 9 RBAC: Support role can access support tickets, blocked from super_admin role assignment', async () => {
-  const SupportTicket = require('../models/SupportTicket');
-  SupportTicket.find = () => ({
-    sort: () => ({
-      skip: () => ({
-        limit: () => Promise.resolve([])
-      })
-    })
-  });
-  SupportTicket.countDocuments = async () => 0;
+  prisma.supportTicket.findMany = async () => [];
+  prisma.supportTicket.count = async () => 0;
 
-  // Support access to support tickets
   const resSupport = await request(app)
     .get('/api/v1/support/tickets/my-tickets')
     .set('Authorization', `Bearer ${TOKENS.support}`);
   assert.equal(resSupport.status, 200);
 
-  // Support blocked from assigning roles
   const resRole = await request(app)
     .put(`/api/v1/admin/users/${FIXTURE_IDS.tourist}/role`)
     .set('Authorization', `Bearer ${TOKENS.support}`)
@@ -194,35 +226,24 @@ test('STEP 9 RBAC: Support role can access support tickets, blocked from super_a
 });
 
 test('STEP 9 RBAC: Admin can view admin dashboard, but cannot assign admin/super_admin roles', async () => {
-  const Service = require('../models/Service');
-  const Payment = require('../models/Payment');
-  const CommissionTransaction = require('../models/CommissionTransaction');
-  const Settlement = require('../models/Settlement');
-  const RefundRequest = require('../models/RefundRequest');
-  const SupportTicket = require('../models/SupportTicket');
-  const Review = require('../models/Review');
-  const AuditLog = require('../models/AuditLog');
+  prisma.user.count = async () => 10;
+  prisma.vendor.groupBy = async () => [];
+  prisma.service.count = async () => 5;
+  prisma.booking.groupBy = async () => [];
+  prisma.payment.aggregate = async () => ({ _sum: { amount: 0 }, _count: { _all: 0 } });
+  prisma.commissionTransaction.aggregate = async () => ({ _sum: { commissionAmount: 0, vendorEarning: 0 } });
+  prisma.settlement.groupBy = async () => [];
+  prisma.refundRequest.count = async () => 0;
+  prisma.supportTicket.groupBy = async () => [];
+  prisma.review.groupBy = async () => [];
+  prisma.auditLog.findMany = async () => [];
 
-  User.countDocuments = async () => 10;
-  Vendor.aggregate = async () => [];
-  Service.aggregate = async () => [];
-  Booking.aggregate = async () => [];
-  Payment.aggregate = async () => [];
-  CommissionTransaction.aggregate = async () => [];
-  Settlement.aggregate = async () => [];
-  RefundRequest.countDocuments = async () => 0;
-  SupportTicket.aggregate = async () => [];
-  Review.aggregate = async () => [];
-  AuditLog.find = () => ({ populate: () => ({ sort: () => ({ limit: () => Promise.resolve([]) }) }) });
-
-  // Admin accesses dashboard
   const resDash = await request(app)
     .get('/api/v1/admin/dashboard/overview')
     .set('Authorization', `Bearer ${TOKENS.admin}`);
   assert.equal(resDash.status, 200);
   assert.equal(resDash.body.success, true);
 
-  // Regular admin cannot promote a user to admin or super_admin
   const resAssign = await request(app)
     .put(`/api/v1/admin/users/${FIXTURE_IDS.tourist}/role`)
     .set('Authorization', `Bearer ${TOKENS.admin}`)
@@ -231,15 +252,21 @@ test('STEP 9 RBAC: Admin can view admin dashboard, but cannot assign admin/super
 });
 
 test('STEP 9 RBAC: Super-Admin can promote user roles', async () => {
-  let targetUser = {
+  const targetUser = {
+    id: FIXTURE_IDS.tourist,
     _id: FIXTURE_IDS.tourist,
-    role: 'tourist',
-    save: async function () { return this; }
+    name: 'Target Tourist',
+    email: 'tourist@example.com',
+    role: 'tourist'
   };
-  User.findById = async (id) => {
-    if (id.toString() === FIXTURE_IDS.superAdmin) return { ...TEST_USERS.superAdmin };
-    if (id.toString() === FIXTURE_IDS.tourist) return targetUser;
+  prisma.user.findUnique = async ({ where }) => {
+    if (where.id === FIXTURE_IDS.superAdmin) return { ...TEST_USERS.superAdmin };
+    if (where.id === FIXTURE_IDS.tourist) return targetUser;
     return null;
+  };
+  prisma.user.update = async ({ data }) => {
+    Object.assign(targetUser, data);
+    return { ...targetUser };
   };
 
   const resAssign = await request(app)
@@ -269,7 +296,6 @@ test('STEP 9 SECURITY: CSV Formula Injection (DDE) values are sanitized with lea
   const csv = convertToCSV(records, fields);
   const rows = csv.split('\r\n');
 
-  // Verify dangerous formula prefixes are escaped
   assert.ok(rows[1].includes(`"'=cmd|""/C calc""!A0"`));
   assert.ok(rows[1].includes(`"'+100-50"`));
   assert.ok(rows[1].includes(`"'@SUM(A1:A10)"`));
@@ -277,7 +303,6 @@ test('STEP 9 SECURITY: CSV Formula Injection (DDE) values are sanitized with lea
 });
 
 test('STEP 9 SECURITY: NoSQL object injection in string inputs is rejected with 400', async () => {
-  // Attacker sends { "$gt": "" } instead of a string email
   const res = await request(app)
     .post('/api/v1/auth/login')
     .send({
@@ -296,17 +321,17 @@ test('STEP 9 SECURITY: Mass assignment attack attempting to elevate role in regi
       name: 'Hacker User',
       email: 'hacker@example.com',
       password: 'Password123!',
-      role: 'super_admin' // Unauthorized attempt to self-assign super_admin
+      role: 'super_admin'
     });
 
-  // Role enum in register schema only allows tourist or vendor
   assert.equal(res.status, 400);
 });
 
 test('STEP 9 SECURITY: IDOR defense - Tourist cannot cancel another tourist booking', async () => {
-  Booking.findById = async () => ({
+  prisma.booking.findUnique = async () => ({
+    id: FIXTURE_IDS.booking,
     _id: FIXTURE_IDS.booking,
-    user: FIXTURE_IDS.otherTourist, // Owned by other tourist
+    userId: FIXTURE_IDS.otherTourist,
     status: 'confirmed'
   });
 

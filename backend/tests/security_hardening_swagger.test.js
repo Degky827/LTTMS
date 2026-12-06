@@ -9,14 +9,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const http = require('http');
-const mongoose = require('mongoose');
-mongoose.set('bufferCommands', false);
 
-const app = require('../index');
-const { swaggerSpec } = require('../config/swagger');
-const logger = require('../utils/logger');
-const { errorHandler } = require('../middleware/errorHandlers');
-const { authLimiter, passwordResetLimiter, verificationLimiter, refreshLimiter } = require('../middleware/rateLimiters');
+const app = require('../src/app');
+const { swaggerSpec } = require('../src/config/swagger');
+const logger = require('../src/utils/logger');
+const { errorHandler } = require('../src/middlewares/errorHandlers');
+const { authLimiter, passwordResetLimiter, verificationLimiter, refreshLimiter } = require('../src/middlewares/rateLimiters');
 
 let server;
 test.before(() => {
@@ -152,7 +150,7 @@ test('LOGGER REDACTION: Sensitive authentication fields are configured for censo
 // ============================================================================
 
 test('ERROR SANITIZATION: Operational errors return safe messages and hide stack traces for non-500s', () => {
-  const { AppError } = require('../shared/errors/AppError');
+  const { AppError } = require('../src/shared/errors/AppError');
   const req = { originalUrl: '/test-error', method: 'GET', requestId: 'test-req-123' };
   let responseBody = null;
   let statusCode = 200;

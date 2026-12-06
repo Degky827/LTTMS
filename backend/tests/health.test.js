@@ -2,10 +2,8 @@ process.env.NODE_ENV = 'test';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
-const mongoose = require('mongoose');
-mongoose.set('bufferCommands', false);
 
-const app = require('../app');
+const app = require('../src/app');
 
 test('HEALTH: GET / returns API metadata and version endpoints', async () => {
   const res = await request(app).get('/');
