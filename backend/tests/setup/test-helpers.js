@@ -1,11 +1,14 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose');
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-at-least-32-characters-long-key';
 process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'test-refresh-secret-at-least-32-chars-long';
 
-// Standard deterministic ObjectIds for consistent testing
+function generateTestId() {
+  return crypto.randomBytes(12).toString('hex');
+}
+
 const FIXTURE_IDS = {
   tourist: '654321000000000000000201',
   otherTourist: '654321000000000000000202',
@@ -24,9 +27,6 @@ const FIXTURE_IDS = {
   notification: '654321000000000000000215'
 };
 
-/**
- * Generate authenticated JWT tokens for testing
- */
 function createTestToken(payload, options = {}) {
   return jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '15m', ...options });
 }
@@ -44,9 +44,6 @@ const TOKENS = {
   tampered: jwt.sign({ id: FIXTURE_IDS.tourist, role: 'tourist' }, 'wrong-secret-key-signature')
 };
 
-/**
- * Standard test user objects matching User model
- */
 const TEST_USERS = {
   tourist: {
     _id: FIXTURE_IDS.tourist,
@@ -56,7 +53,7 @@ const TEST_USERS = {
     role: 'tourist',
     isActive: true,
     isSuspended: false,
-    isEmailVerified: true
+    isVerified: true
   },
   vendorUser: {
     _id: FIXTURE_IDS.vendorUser,
@@ -67,7 +64,7 @@ const TEST_USERS = {
     vendorId: FIXTURE_IDS.vendorProfile,
     isActive: true,
     isSuspended: false,
-    isEmailVerified: true
+    isVerified: true
   },
   support: {
     _id: FIXTURE_IDS.support,
@@ -77,7 +74,7 @@ const TEST_USERS = {
     role: 'support',
     isActive: true,
     isSuspended: false,
-    isEmailVerified: true
+    isVerified: true
   },
   admin: {
     _id: FIXTURE_IDS.admin,
@@ -87,7 +84,7 @@ const TEST_USERS = {
     role: 'admin',
     isActive: true,
     isSuspended: false,
-    isEmailVerified: true
+    isVerified: true
   },
   superAdmin: {
     _id: FIXTURE_IDS.superAdmin,
@@ -97,7 +94,7 @@ const TEST_USERS = {
     role: 'super_admin',
     isActive: true,
     isSuspended: false,
-    isEmailVerified: true
+    isVerified: true
   }
 };
 
@@ -105,5 +102,6 @@ module.exports = {
   FIXTURE_IDS,
   TOKENS,
   TEST_USERS,
-  createTestToken
+  createTestToken,
+  generateTestId
 };

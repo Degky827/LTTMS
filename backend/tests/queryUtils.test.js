@@ -7,7 +7,7 @@ const {
   applyDateRange,
   formatPaginatedResponse,
   paginate
-} = require('../shared/database/queryUtils');
+} = require('../src/shared/database/queryUtils');
 
 test('QUERY UTILS: escapeRegex escapes special characters safely', () => {
   assert.equal(escapeRegex('Lake Tana (Monastery) & Boats [V1]'), 'Lake Tana \\(Monastery\\) & Boats \\[V1\\]');

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadConfig } = require('../config/env');
+const { loadConfig } = require('../src/config/env');
 
 test('ENV: loads default development configuration with fallbacks', () => {
   const config = loadConfig({

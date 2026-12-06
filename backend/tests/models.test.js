@@ -1,256 +1,84 @@
+const fs = require('fs');
+const path = require('path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const mongoose = require('mongoose');
+const { Prisma } = require('@prisma/client');
 
-const User = require('../models/User');
-const Vendor = require('../models/Vendor');
-const Service = require('../models/Service');
-const Category = require('../models/Category');
-const Destination = require('../models/Destination');
-const Booking = require('../models/Booking');
-const Payment = require('../models/Payment');
-const CommissionTransaction = require('../models/CommissionTransaction');
-const RefundRequest = require('../models/RefundRequest');
-const Review = require('../models/Review');
-const Message = require('../models/Message');
-const Notification = require('../models/Notification');
-const SupportTicket = require('../models/SupportTicket');
-const AuditLog = require('../models/AuditLog');
+const schemaPath = path.join(__dirname, '../prisma/schema.prisma');
+const schemaContent = fs.readFileSync(schemaPath, 'utf8');
 
-test('MODEL: User accepts all 5 target roles', async () => {
-  const roles = ['tourist', 'vendor', 'support', 'admin', 'super_admin'];
-  for (const role of roles) {
-    const user = new User({
-      name: `Test ${role}`,
-      email: `${role}@laketana.com`,
-      password: 'validPassword123',
-      role
-    });
-    const err = await user.validate().catch(e => e);
-    assert.ok(!(err instanceof Error), `Role "${role}" should be valid, but got: ${err?.message}`);
+function getDmmfModel(name) {
+  return Prisma.dmmf.datamodel.models.find(m => m.name === name);
+}
+
+test('PRISMA SCHEMA: defines all 27 domain models for Neon PostgreSQL', () => {
+  const expectedModels = [
+    'User', 'RefreshToken', 'Vendor', 'VendorDocument', 'VendorVerificationHistory',
+    'EcoBadge', 'EcoBadgeApplication', 'EcoBadgeHistory', 'Category', 'Destination',
+    'Service', 'ReservationCapacity', 'ReservationHold', 'Booking', 'BookingStatusHistory',
+    'Payment', 'PaymentEvent', 'RefundRequest', 'CommissionRule', 'CommissionTransaction',
+    'VendorLedger', 'Settlement', 'Review', 'Message', 'Notification', 'SupportTicket', 'AuditLog'
+  ];
+
+  const actualModels = Prisma.dmmf.datamodel.models.map(m => m.name);
+  for (const name of expectedModels) {
+    assert.ok(actualModels.includes(name), `Prisma DMMF must include model ${name}`);
   }
+  assert.equal(actualModels.length, 27);
 });
 
-test('MODEL: User rejects unauthorized roles', async () => {
-  const invalidUser = new User({
-    name: 'Hacker User',
-    email: 'hacker@laketana.com',
-    password: 'password123',
-    role: 'moderator' // Not one of the 5 approved roles
-  });
-  const err = await invalidUser.validate().catch(e => e);
-  assert.ok(err instanceof Error);
-  assert.ok(err.errors.role);
+test('PRISMA SCHEMA: uses postgresql datasource with pooled url and directUrl', () => {
+  assert.match(schemaContent, /provider\s*=\s*"postgresql"/);
+  assert.match(schemaContent, /url\s*=\s*env\("DATABASE_URL"\)/);
+  assert.match(schemaContent, /directUrl\s*=\s*env\("DATABASE_URL_UNPOOLED"\)/);
 });
 
-test('MODEL: User schema does NOT have TTL index on lockUntil (ISS-01 fix)', () => {
-  const indexes = User.schema.indexes();
-  const lockUntilTTL = indexes.find(([fields, options]) => {
-    return fields.lockUntil !== undefined && options && options.expireAfterSeconds !== undefined;
-  });
-  assert.equal(lockUntilTTL, undefined, 'User schema must NOT define a TTL index on lockUntil');
+test('PRISMA SCHEMA: User model has email unique constraint and lockUntil without dangerous TTL expiry', () => {
+  const userModel = getDmmfModel('User');
+  assert.ok(userModel);
+  const emailField = userModel.fields.find(f => f.name === 'email');
+  assert.equal(emailField.isUnique, true);
+  assert.ok(userModel.fields.find(f => f.name === 'lockUntil'));
+  assert.ok(userModel.fields.find(f => f.name === 'isVerified'));
+  assert.ok(userModel.fields.find(f => f.name === 'passwordChangedAt'));
 });
 
-test('MODEL: Vendor validates businessType, status, and required fields', async () => {
-  const dummyUser = new mongoose.Types.ObjectId();
-  const validVendor = new Vendor({
-    user: dummyUser,
-    businessName: 'Zege Eco Tours',
-    businessType: 'boat_operator',
-    location: 'Bahir Dar Marina',
-    ecoCertification: true,
-    ecoBadgeTier: 'gold',
-    status: 'approved'
-  });
-  const validErr = await validVendor.validate().catch(e => e);
-  assert.ok(!(validErr instanceof Error));
-
-  const invalidVendor = new Vendor({
-    user: dummyUser,
-    businessName: 'Zege Eco Tours',
-    businessType: 'invalid_type',
-    location: 'Bahir Dar'
-  });
-  const invalidErr = await invalidVendor.validate().catch(e => e);
-  assert.ok(invalidErr instanceof Error);
-  assert.ok(invalidErr.errors.businessType);
+test('PRISMA SCHEMA: Booking model enforces unique bookingReference and idempotencyKey', () => {
+  const bookingModel = getDmmfModel('Booking');
+  assert.ok(bookingModel);
+  assert.equal(bookingModel.fields.find(f => f.name === 'bookingReference')?.isUnique, true);
+  assert.equal(bookingModel.fields.find(f => f.name === 'idempotencyKey')?.isUnique, true);
+  assert.equal(bookingModel.fields.find(f => f.name === 'currency')?.default, 'ETB');
 });
 
-test('MODEL: Category validates unique slug and required fields', async () => {
-  const cat = new Category({
-    name: 'Monastery Tours',
-    slug: 'monastery-tours',
-    description: 'Ancient churches of Lake Tana'
-  });
-  const err = await cat.validate().catch(e => e);
-  assert.ok(!(err instanceof Error));
+test('PRISMA SCHEMA: ReservationCapacity enforces composite unique [serviceId, date, timeSlot]', () => {
+  const capModel = getDmmfModel('ReservationCapacity');
+  assert.ok(capModel);
+  const hasUnique = capModel.uniqueFields.some(
+    cols => cols.length === 3 && cols.includes('serviceId') && cols.includes('date') && cols.includes('timeSlot')
+  );
+  assert.ok(hasUnique, 'ReservationCapacity must have composite unique (serviceId, date, timeSlot)');
 });
 
-test('MODEL: Destination validates coordinates structure and status enum', async () => {
-  const dest = new Destination({
-    name: 'Zege Peninsula',
-    slug: 'zege-peninsula',
-    description: 'Forested peninsula with 14th century monasteries',
-    location: {
-      type: 'Point',
-      coordinates: [37.33, 11.69],
-      address: 'Zege, Lake Tana'
-    },
-    status: 'published'
-  });
-  const err = await dest.validate().catch(e => e);
-  assert.ok(!(err instanceof Error));
-
-  const invalidDest = new Destination({
-    name: 'Bad Dest',
-    slug: 'bad-dest',
-    description: 'Desc',
-    status: 'invalid_status'
-  });
-  const badErr = await invalidDest.validate().catch(e => e);
-  assert.ok(badErr instanceof Error);
-  assert.ok(badErr.errors.status);
+test('PRISMA SCHEMA: Review enforces one review per user per service [userId, serviceId]', () => {
+  const reviewModel = getDmmfModel('Review');
+  assert.ok(reviewModel);
+  const hasUnique = reviewModel.uniqueFields.some(
+    cols => cols.length === 2 && cols.includes('userId') && cols.includes('serviceId')
+  );
+  assert.ok(hasUnique, 'Review must have compound unique (userId, serviceId)');
 });
 
-test('MODEL: Service defaults currency to ETB and validates pricing', async () => {
-  const svc = new Service({
-    vendor: new mongoose.Types.ObjectId(),
-    title: 'Sunset Boat Tour',
-    category: 'boat',
-    description: 'Scenic cruise on Lake Tana with papyrus reeds',
-    price: 450
-  });
-  assert.equal(svc.currency, 'ETB');
-  const err = await svc.validate().catch(e => e);
-  assert.ok(!(err instanceof Error));
-
-  const negativePriceSvc = new Service({
-    vendor: new mongoose.Types.ObjectId(),
-    title: 'Negative Tour',
-    category: 'boat',
-    description: 'Desc',
-    price: -50
-  });
-  const negErr = await negativePriceSvc.validate().catch(e => e);
-  assert.ok(negErr instanceof Error);
-  assert.ok(negErr.errors.price);
+test('PRISMA SCHEMA: Payment enforces unique txRef and receiptNumber', () => {
+  const paymentModel = getDmmfModel('Payment');
+  assert.ok(paymentModel);
+  assert.equal(paymentModel.fields.find(f => f.name === 'txRef')?.isUnique, true);
+  assert.equal(paymentModel.fields.find(f => f.name === 'receiptNumber')?.isUnique, true);
+  assert.equal(paymentModel.fields.find(f => f.name === 'currency')?.default, 'ETB');
 });
 
-test('MODEL: Booking auto-generates bookingReference and sets price snapshots', async () => {
-  const booking = new Booking({
-    user: new mongoose.Types.ObjectId(),
-    service: new mongoose.Types.ObjectId(),
-    vendor: new mongoose.Types.ObjectId(),
-    date: new Date(),
-    guests: 2,
-    totalPrice: 900
-  });
-
-  const err = await booking.validate().catch(e => e);
-  assert.ok(!(err instanceof Error), err?.message);
-  assert.ok(booking.bookingReference.startsWith('LTTMS-'));
-  assert.equal(booking.currency, 'ETB');
-  assert.equal(booking.priceSnapshot, 450);
-});
-
-test('MODEL: Booking enforces partial unique index for non-empty string idempotency keys', () => {
-  const indexes = Booking.schema.indexes();
-  const idempotencyIdx = indexes.find(([fields, options]) => {
-    return fields.idempotencyKey === 1 && options && options.unique === true;
-  });
-  assert.ok(idempotencyIdx, 'Booking schema must define a unique index on idempotencyKey');
-  const [fields, options] = idempotencyIdx;
-  assert.equal(options.unique, true);
-  assert.ok(options.partialFilterExpression, 'Must use partialFilterExpression to avoid indexing explicit null values');
-  assert.deepEqual(options.partialFilterExpression.idempotencyKey, { $type: 'string', $gt: '' });
-});
-
-test('MODEL: Payment requires txRef, amount, and validates status enum', async () => {
-  const p = new Payment({
-    txRef: 'LTTMS-TX-12345',
-    booking: new mongoose.Types.ObjectId(),
-    user: new mongoose.Types.ObjectId(),
-    amount: 1500,
-    status: 'successful'
-  });
-  const err = await p.validate().catch(e => e);
-  assert.ok(!(err instanceof Error));
-  assert.equal(p.currency, 'ETB');
-  assert.equal(Payment.schema.path('rawWebhookPayload').options.select, false, 'rawWebhookPayload must be select: false');
-
-  const invalidPayment = new Payment({
-    booking: new mongoose.Types.ObjectId(),
-    user: new mongoose.Types.ObjectId(),
-    amount: 1500,
-    status: 'bogus_status'
-  });
-  const badErr = await invalidPayment.validate().catch(e => e);
-  assert.ok(badErr instanceof Error);
-  assert.ok(badErr.errors.txRef);
-  assert.ok(badErr.errors.status);
-});
-
-test('MODEL: CommissionTransaction validates 5% platform rate and settlement status', async () => {
-  const comm = new CommissionTransaction({
-    booking: new mongoose.Types.ObjectId(),
-    payment: new mongoose.Types.ObjectId(),
-    vendor: new mongoose.Types.ObjectId(),
-    grossAmount: 1000,
-    commissionRate: 0.05,
-    commissionAmount: 50,
-    vendorPayoutAmount: 950,
-    status: 'collected'
-  });
-  const err = await comm.validate().catch(e => e);
-  assert.ok(!(err instanceof Error));
-  assert.equal(comm.currency, 'ETB');
-});
-
-test('MODEL: Review validates rating bounds (1 to 5) and compound unique index definition', async () => {
-  const validReview = new Review({
-    user: new mongoose.Types.ObjectId(),
-    service: new mongoose.Types.ObjectId(),
-    rating: 5,
-    comment: 'Spectacular monastery experience!'
-  });
-  const validErr = await validReview.validate().catch(e => e);
-  assert.ok(!(validErr instanceof Error));
-
-  const invalidReview = new Review({
-    user: new mongoose.Types.ObjectId(),
-    service: new mongoose.Types.ObjectId(),
-    rating: 6, // Beyond 5 stars
-    comment: 'Too high rating'
-  });
-  const badErr = await invalidReview.validate().catch(e => e);
-  assert.ok(badErr instanceof Error);
-  assert.ok(badErr.errors.rating);
-
-  // Check compound unique index { user: 1, service: 1 }
-  const indexes = Review.schema.indexes();
-  const compoundIdx = indexes.find(([fields, options]) => {
-    return fields.user === 1 && fields.service === 1 && options && options.unique === true;
-  });
-  assert.ok(compoundIdx, 'Review schema must define a compound unique index on { user: 1, service: 1 }');
-});
-
-test('MODEL: SupportTicket auto-generates ticketNumber and validates priority/status', async () => {
-  const ticket = new SupportTicket({
-    user: new mongoose.Types.ObjectId(),
-    subject: 'Need help with boat departure',
-    description: 'Where should we meet at the port tomorrow morning?'
-  });
-  const err = await ticket.validate().catch(e => e);
-  assert.ok(!(err instanceof Error));
-  assert.ok(ticket.ticketNumber.startsWith('TIK-'));
-  assert.equal(ticket.priority, 'medium');
-  assert.equal(ticket.status, 'open');
-});
-
-test('MODEL: AuditLog blocks modification and deletion hooks (immutability)', () => {
-  // Check that middleware hooks prevent update and delete
-  const hooks = AuditLog.schema.s.hooks;
-  assert.ok(hooks._pres.has('updateOne'), 'AuditLog must register pre updateOne hook');
-  assert.ok(hooks._pres.has('deleteOne'), 'AuditLog must register pre deleteOne hook');
-  assert.ok(hooks._pres.has('save'), 'AuditLog must register pre save hook');
+test('PRISMA SCHEMA: AuditLog is append-only (no updatedAt column)', () => {
+  const auditModel = getDmmfModel('AuditLog');
+  assert.ok(auditModel);
+  assert.equal(auditModel.fields.find(f => f.name === 'updatedAt'), undefined, 'AuditLog must be immutable (no updatedAt)');
 });

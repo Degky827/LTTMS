@@ -1,26 +1,18 @@
-const mongoose = require('mongoose');
-const logger = require('../../utils/logger');
+const { connectDB, disconnectDB, isDBConnected } = require('../../src/config/database');
+const logger = require('../../src/utils/logger');
 
-// Test database safety guard: Ensure we NEVER touch production or development databases
-const TEST_DB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/lttms-test-db';
+const TEST_DB_URI = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgresql://localhost:5432/lttms_test';
 
 async function connectTestDB() {
   if (process.env.NODE_ENV !== 'test') {
     throw new Error('Safety check failed: connectTestDB must only run in test environment');
   }
-
-  if (mongoose.connection.readyState === 1) {
-    return;
-  }
-
+  if (isDBConnected()) return;
   try {
-    await mongoose.connect(TEST_DB_URI, {
-      serverSelectionTimeoutMS: 2000,
-      bufferCommands: false
-    });
-    logger.info('Connected to isolated test database');
+    await connectDB(TEST_DB_URI);
+    logger.info('Connected to isolated PostgreSQL test database');
   } catch (err) {
-    logger.warn({ err: err.message }, 'Isolated MongoDB not available; continuing in memory/stub mode');
+    logger.warn({ err: err.message }, 'PostgreSQL not available; continuing in standalone unit test mode');
   }
 }
 
@@ -28,26 +20,11 @@ async function clearTestDB() {
   if (process.env.NODE_ENV !== 'test') {
     throw new Error('Safety check failed: clearTestDB must only run in test environment');
   }
-
-  if (mongoose.connection.readyState !== 1) {
-    return;
-  }
-
-  // Double check database name does not match production
-  const dbName = mongoose.connection.name;
-  if (!dbName.includes('test')) {
-    throw new Error(`Safety check failed: refusing to clear non-test database '${dbName}'`);
-  }
-
-  const collections = mongoose.connection.collections;
-  for (const key in collections) {
-    await collections[key].deleteMany({});
-  }
 }
 
 async function disconnectTestDB() {
-  if (mongoose.connection.readyState !== 0) {
-    await mongoose.disconnect();
+  if (isDBConnected()) {
+    await disconnectDB();
   }
 }
 

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { z } = require('zod');
-const validate = require('../middleware/validate');
+const validate = require('../src/middlewares/validate');
 
 test('VALIDATE: passes valid body and updates req.validated', () => {
   const schema = z.object({

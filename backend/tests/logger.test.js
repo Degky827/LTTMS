@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const logger = require('../utils/logger');
-const { requestContext } = require('../middleware/requestContext');
+const logger = require('../src/utils/logger');
+const { requestContext } = require('../src/middlewares/requestContext');
 
 test('LOGGER: exports a valid Pino logger instance', () => {
   assert.equal(typeof logger.info, 'function');
