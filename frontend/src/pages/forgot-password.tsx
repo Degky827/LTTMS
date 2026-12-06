@@ -17,11 +17,11 @@ export default function ForgotPasswordPage() {
     setError('')
     setLoading(true)
     try {
-      const API = (await import('../utils/api')).default
-      await API.post('/auth/forgot-password', { email })
+      const { apiClient } = await import('@/lib/api/client')
+      await apiClient.post('/auth/forgot-password', { email })
       setSent(true)
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Something went wrong. Please check the email.')
+      setError(err.response?.data?.message || err.message || 'Something went wrong. Please check the email.')
     } finally {
       setLoading(false)
     }

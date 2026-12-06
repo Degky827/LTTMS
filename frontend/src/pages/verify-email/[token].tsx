@@ -16,13 +16,13 @@ export default function VerifyEmail() {
     if (!token) return
     const verify = async () => {
       try {
-        const API = (await import('../../utils/api')).default
-        const res = await API.get(`/auth/verify-email/${token}`)
+        const { apiClient } = await import('@/lib/api/client')
+        const res = await apiClient.get<{ message?: string }>(`/auth/verify-email/${token}`)
         setStatus('success')
-        setMessage(res.data.message)
+        setMessage(res.message || 'Email verified successfully')
       } catch (err: any) {
         setStatus('error')
-        setMessage(err.response?.data?.message || 'Verification failed. The link may be expired.')
+        setMessage(err.response?.data?.message || err.message || 'Verification failed. The link may be expired.')
       }
     }
     verify()

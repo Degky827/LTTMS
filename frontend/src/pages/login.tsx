@@ -125,17 +125,17 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      const API = (await import('../utils/api')).default
-      const res = await API.post('/auth/verify-2fa', {
+      const { apiClient } = await import('@/lib/api/client')
+      const res = await apiClient.post<{ token: string; user: any }>('/auth/verify-2fa', {
         twoFactorToken: twoFactor!.token,
         code: twoFactorCode,
       })
-      localStorage.setItem('token', res.data.token)
-      localStorage.setItem('user', JSON.stringify(res.data.user))
-      const user = res.data.user
+      localStorage.setItem('token', res.token)
+      localStorage.setItem('user', JSON.stringify(res.user))
+      const user = res.user
       handleRoleRedirect(user.role)
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid verification code')
+      setError(err.response?.data?.message || err.message || 'Invalid verification code')
     } finally {
       setLoading(false)
     }

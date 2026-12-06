@@ -23,11 +23,11 @@ export default function ResetPassword() {
     if (password.length < 6) { setError('Password must be at least 6 characters'); return }
     setLoading(true)
     try {
-      const API = (await import('../../utils/api')).default
-      await API.put(`/auth/reset-password/${token}`, { password })
+      const { apiClient } = await import('@/lib/api/client')
+      await apiClient.put(`/auth/reset-password/${token}`, { password })
       setSuccess(true)
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid or expired reset link')
+      setError(err.response?.data?.message || err.message || 'Invalid or expired reset link')
     } finally {
       setLoading(false)
     }

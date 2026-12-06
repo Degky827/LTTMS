@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { PublicLayout } from '@/components/layouts/PublicLayout'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { FaBookOpen, FaChevronRight, FaLandmark, FaExternalLinkAlt } from 'react-icons/fa'
-import { lakeTanaHistorySources, lakeTanaHistoryTimeline } from '../data/lakeTanaHistory'
+import { lakeTanaHistorySources, lakeTanaHistoryTimeline } from '@/data/lakeTanaHistory'
 
 export default function HistoryPage() {
   const { t } = useLanguage()
