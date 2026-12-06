@@ -29,29 +29,29 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseClasses =
-      'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 disabled:pointer-events-none select-none'
+      'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 disabled:pointer-events-none select-none'
 
     const sizeClasses = {
-      sm: 'text-xs px-3 py-1.5 gap-1.5 h-8',
-      md: 'text-sm px-4 py-2 gap-2 h-10',
-      lg: 'text-base px-6 py-2.5 gap-2.5 h-12',
+      sm: 'text-xs px-3.5 py-2 gap-1.5 min-h-[44px]',
+      md: 'text-sm px-4 py-2.5 gap-2 min-h-[44px]',
+      lg: 'text-base px-6 py-3 gap-2.5 min-h-[48px]',
     }
 
     const variantClasses = {
       primary:
-        'bg-primary-500 text-white hover:bg-primary-600 focus:ring-primary-500/50 shadow-lake-sm hover:shadow-lake-md',
+        'bg-lake text-white hover:bg-lake-dark focus-visible:ring-lake shadow-card hover:shadow-card-hover',
       secondary:
-        'bg-teal-500 text-white hover:bg-teal-600 focus:ring-teal-500/50 shadow-lake-sm hover:shadow-lake-md',
+        'bg-eco text-white hover:bg-eco/90 focus-visible:ring-eco shadow-card hover:shadow-card-hover',
       accent:
-        'bg-gold-500 text-text-primary hover:bg-gold-400 focus:ring-gold-500/50 shadow-lake-sm hover:shadow-lake-md font-semibold',
+        'bg-amber text-text-primary hover:bg-amber/90 focus-visible:ring-amber shadow-card hover:shadow-card-hover font-semibold',
       outline:
-        'border border-primary-500 text-primary-500 bg-transparent hover:bg-primary-50 focus:ring-primary-500/30',
+        'border border-lake text-lake bg-transparent hover:bg-lake-light focus-visible:ring-lake',
       ghost:
-        'text-text-primary bg-transparent hover:bg-primary-50/60 hover:text-primary-600 focus:ring-primary-500/20',
+        'text-text-primary bg-transparent hover:bg-lake-light/70 hover:text-lake-dark focus-visible:ring-lake',
       danger:
-        'bg-status-danger text-white hover:bg-red-700 focus:ring-red-500/50 shadow-sm',
+        'bg-danger text-white hover:bg-danger/90 focus-visible:ring-danger shadow-sm',
       warning:
-        'bg-amber-500 text-white hover:bg-amber-600 focus:ring-amber-500/50 shadow-sm',
+        'bg-warning text-white hover:bg-warning/90 focus-visible:ring-warning shadow-sm',
     }
 
     return (
@@ -59,6 +59,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         disabled={disabled || isLoading}
+        aria-busy={isLoading || undefined}
         className={cn(
           baseClasses,
           sizeClasses[size],
