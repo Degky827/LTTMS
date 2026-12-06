@@ -14,21 +14,44 @@ const errorHandler = (err, req, res, next) => {
   let error = err;
   const requestId = req.requestId || req.id;
 
-  // Handle Mongoose bad ObjectId / CastError
-  if (err.name === 'CastError') {
-    const message = `Invalid resource identifier: ${err.value}`;
-    error = new AppError(message, 400);
-  }
-
-  // Handle Mongoose duplicate key error (11000)
-  if (err.code === 11000) {
-    const fields = Object.keys(err.keyValue || {});
-    const fieldName = fields.length > 0 ? fields.join(', ') : 'field';
+  // Handle Prisma unique constraint violation (P2002) & legacy DB codes
+  if (err.code === 'P2002' || err.code === 11000 || err.code === '23505') {
+    let fieldName = 'field';
+    if (Array.isArray(err.meta?.target) && err.meta.target.length > 0) {
+      fieldName = err.meta.target.join(', ');
+    } else if (typeof err.meta?.target === 'string' && err.meta.target) {
+      fieldName = err.meta.target;
+    } else if (err.keyValue && Object.keys(err.keyValue).length > 0) {
+      fieldName = Object.keys(err.keyValue).join(', ');
+    }
     const message = `Duplicate value entered for ${fieldName}. Please choose another value.`;
     error = new AppError(message, 409);
   }
 
-  // Handle Mongoose schema validation error
+  // Handle Prisma record not found (P2025)
+  if (err.code === 'P2025') {
+    const message = err.meta?.cause || 'Requested resource not found';
+    error = new AppError(message, 404);
+  }
+
+  // Handle Prisma foreign key constraint failure (P2003)
+  if (err.code === 'P2003') {
+    const field = err.meta?.field_name ? `: ${err.meta.field_name}` : '';
+    error = new AppError(`Invalid related resource reference${field}`, 400);
+  }
+
+  // Handle invalid identifier / cast errors (Prisma P2023, PostgreSQL 22P02, CastError)
+  if (err.name === 'CastError' || err.code === '22P02' || err.code === 'P2023') {
+    const message = `Invalid resource identifier${err.value ? `: ${err.value}` : ''}`;
+    error = new AppError(message, 400);
+  }
+
+  // Handle Prisma client validation errors
+  if (err.name === 'PrismaClientValidationError') {
+    error = new AppError('Database query validation failed', 400);
+  }
+
+  // Handle generic schema validation error
   if (err.name === 'ValidationError' && !err.isOperational) {
     const errors = Object.values(err.errors || {}).map(val => ({
       field: val.path,
