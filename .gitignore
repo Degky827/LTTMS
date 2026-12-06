@@ -48,3 +48,4 @@ docker-compose.override.yml
 backups/
 *.dump
 *.gz
+.neon
