@@ -1,11 +1,9 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose');
-const RefreshToken = require('../models/RefreshToken');
-const User = require('../models/User');
+const { prisma, isDBConnected } = require('../config/database');
 const logger = require('../utils/logger');
 
-// Fallback in-memory session store when MongoDB is disconnected (e.g. in standalone unit tests)
+// Fallback in-memory session store when DB is disconnected (e.g. in standalone unit tests)
 const memorySessionStore = new Map();
 
 /**
@@ -25,8 +23,10 @@ const hashToken = (token) => {
 const sanitizeUser = (user) => {
   if (!user) return null;
   const raw = user.toObject ? user.toObject() : { ...user };
+  const id = raw.id || (raw._id ? raw._id.toString() : null);
   return {
-    id: raw._id ? raw._id.toString() : raw.id,
+    id,
+    _id: id,
     name: raw.name,
     email: raw.email,
     phone: raw.phone || null,
@@ -46,13 +46,9 @@ const sanitizeUser = (user) => {
 
 /**
  * Issue an access token and a hashed refresh token pair
- * @param {object} user - User document or object
- * @param {boolean} rememberMe - Whether long-lived session is requested
- * @param {object} reqContext - Client IP, userAgent, or existing family ID
- * @returns {Promise<{ accessToken: string, refreshToken: string, tokenHash: string, family: string, expiresAt: Date }>}
  */
 const issueTokenPair = async (user, rememberMe = false, reqContext = {}) => {
-  const userId = user._id ? user._id.toString() : user.id;
+  const userId = String(user.id || user._id);
   const accessExpiry = rememberMe ? '7d' : process.env.JWT_EXPIRES_IN || '15m';
   const refreshExpiry = rememberMe ? '90d' : process.env.JWT_REFRESH_EXPIRES_IN || '30d';
 
@@ -62,7 +58,6 @@ const issueTokenPair = async (user, rememberMe = false, reqContext = {}) => {
   const jti = crypto.randomUUID();
   const family = reqContext.family || crypto.randomUUID();
 
-  // Short-lived Access Token
   const accessToken = jwt.sign(
     { id: userId, role: user.role },
     process.env.JWT_SECRET,
@@ -73,7 +68,6 @@ const issueTokenPair = async (user, rememberMe = false, reqContext = {}) => {
     }
   );
 
-  // Longer-lived Refresh Token
   const refreshTokenSecret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
   const refreshToken = jwt.sign(
     { id: userId, jti, family, type: 'refresh' },
@@ -85,15 +79,12 @@ const issueTokenPair = async (user, rememberMe = false, reqContext = {}) => {
     }
   );
 
-  // Calculate expiration date
   const refreshMaxAgeMs = rememberMe ? 90 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
   const expiresAt = new Date(Date.now() + refreshMaxAgeMs);
-
-  // Store SHA-256 hash of refresh token, never plaintext
   const tokenHash = hashToken(refreshToken);
 
   const sessionData = {
-    user: userId,
+    userId,
     tokenHash,
     family,
     jti,
@@ -106,10 +97,10 @@ const issueTokenPair = async (user, rememberMe = false, reqContext = {}) => {
     expiresAt
   };
 
-  if (mongoose.connection.readyState === 1) {
-    await RefreshToken.create(sessionData);
+  if (isDBConnected()) {
+    await prisma.refreshToken.create({ data: sessionData });
   } else {
-    memorySessionStore.set(tokenHash, { ...sessionData, _id: crypto.randomUUID() });
+    memorySessionStore.set(tokenHash, { ...sessionData, id: crypto.randomUUID(), _id: crypto.randomUUID() });
   }
 
   return {
@@ -123,16 +114,12 @@ const issueTokenPair = async (user, rememberMe = false, reqContext = {}) => {
 
 /**
  * Rotate a refresh token with reuse detection
- * @param {string} rawRefreshToken
- * @param {object} reqContext
- * @returns {Promise<{ status: string, user?: object, tokens?: object, message?: string }>}
  */
 const rotateRefreshToken = async (rawRefreshToken, reqContext = {}) => {
   if (!rawRefreshToken || typeof rawRefreshToken !== 'string') {
     return { status: 'invalid', message: 'No refresh token provided' };
   }
 
-  // 1. Verify cryptographic signature and claims
   const refreshTokenSecret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
   let decoded;
   try {
@@ -140,11 +127,10 @@ const rotateRefreshToken = async (rawRefreshToken, reqContext = {}) => {
       issuer: process.env.JWT_ISSUER || 'lttms-api',
       audience: process.env.JWT_AUDIENCE || 'lttms-client'
     });
-  } catch (err) {
-    // If verify fails, try without issuer/audience check in case token was created before config
+  } catch {
     try {
       decoded = jwt.verify(rawRefreshToken, refreshTokenSecret);
-    } catch (innerErr) {
+    } catch {
       return { status: 'invalid', message: 'Invalid or expired refresh token' };
     }
   }
@@ -155,32 +141,30 @@ const rotateRefreshToken = async (rawRefreshToken, reqContext = {}) => {
 
   const tokenHash = hashToken(rawRefreshToken);
 
-  // 2. Look up stored session token by hash
   let storedToken;
-  if (mongoose.connection.readyState === 1) {
-    storedToken = await RefreshToken.findOne({ tokenHash });
+  if (isDBConnected()) {
+    storedToken = await prisma.refreshToken.findUnique({ where: { tokenHash } });
   } else {
     storedToken = memorySessionStore.get(tokenHash);
   }
 
-  // 3. Handle reuse or missing token
   if (!storedToken) {
     return { status: 'invalid', message: 'Refresh token record not found or revoked' };
   }
 
-  // REUSE DETECTION: If token was already revoked, someone is replaying an old token!
+  const storedUserId = storedToken.userId || storedToken.user;
+
   if (storedToken.isRevoked) {
     logger.warn(
-      { userId: storedToken.user, family: storedToken.family, tokenHash },
+      { userId: storedUserId, family: storedToken.family, tokenHash },
       'SECURITY ALERT: Refresh token reuse detected! Invalidating session family.'
     );
 
-    // Invalidate all tokens in the compromised family
-    if (mongoose.connection.readyState === 1) {
-      await RefreshToken.updateMany(
-        { family: storedToken.family },
-        { isRevoked: true, revokedAt: new Date(), revokedReason: 'reuse_detected' }
-      );
+    if (isDBConnected()) {
+      await prisma.refreshToken.updateMany({
+        where: { family: storedToken.family },
+        data: { isRevoked: true, revokedAt: new Date(), revokedReason: 'reuse_detected' }
+      });
     } else {
       for (const [key, val] of memorySessionStore.entries()) {
         if (val.family === storedToken.family) {
@@ -195,17 +179,22 @@ const rotateRefreshToken = async (rawRefreshToken, reqContext = {}) => {
     };
   }
 
-  // Check expiration
   if (new Date(storedToken.expiresAt) <= new Date()) {
     return { status: 'expired', message: 'Refresh token has expired' };
   }
 
-  // 4. Validate user
   let user;
-  if (mongoose.connection.readyState === 1) {
-    user = await User.findById(storedToken.user);
+  if (isDBConnected()) {
+    user = await prisma.user.findUnique({ where: { id: storedUserId } });
   } else {
-    user = reqContext.mockUser || { _id: storedToken.user, id: storedToken.user, role: 'tourist', isActive: true, name: 'Test User', email: 'test@laketana.com' };
+    user = reqContext.mockUser || {
+      _id: storedUserId,
+      id: storedUserId,
+      role: 'tourist',
+      isActive: true,
+      name: 'Test User',
+      email: 'test@laketana.com'
+    };
   }
 
   if (!user) {
@@ -216,20 +205,22 @@ const rotateRefreshToken = async (rawRefreshToken, reqContext = {}) => {
     return { status: 'user_inactive', message: 'Account has been deactivated' };
   }
 
-  // 5. Issue new rotated token pair preserving token family
   const newTokens = await issueTokenPair(user, false, {
     family: storedToken.family,
     ip: reqContext.ip,
     userAgent: reqContext.userAgent
   });
 
-  // 6. Mark previous token as rotated and link to replacement
-  if (mongoose.connection.readyState === 1) {
-    storedToken.isRevoked = true;
-    storedToken.revokedAt = new Date();
-    storedToken.revokedReason = 'rotated';
-    storedToken.replacedByTokenHash = newTokens.tokenHash;
-    await storedToken.save();
+  if (isDBConnected()) {
+    await prisma.refreshToken.update({
+      where: { id: storedToken.id },
+      data: {
+        isRevoked: true,
+        revokedAt: new Date(),
+        revokedReason: 'rotated',
+        replacedByTokenHash: newTokens.tokenHash
+      }
+    });
   } else {
     memorySessionStore.set(tokenHash, {
       ...storedToken,
@@ -249,17 +240,15 @@ const rotateRefreshToken = async (rawRefreshToken, reqContext = {}) => {
 
 /**
  * Revoke a single refresh token session
- * @param {string} rawRefreshToken
- * @param {string} reason
  */
 const revokeRefreshToken = async (rawRefreshToken, reason = 'logout') => {
   if (!rawRefreshToken) return;
   const tokenHash = hashToken(rawRefreshToken);
-  if (mongoose.connection.readyState === 1) {
-    await RefreshToken.updateOne(
-      { tokenHash },
-      { isRevoked: true, revokedAt: new Date(), revokedReason: reason }
-    );
+  if (isDBConnected()) {
+    await prisma.refreshToken.updateMany({
+      where: { tokenHash },
+      data: { isRevoked: true, revokedAt: new Date(), revokedReason: reason }
+    });
   } else {
     const existing = memorySessionStore.get(tokenHash);
     if (existing) {
@@ -275,19 +264,19 @@ const revokeRefreshToken = async (rawRefreshToken, reason = 'logout') => {
 
 /**
  * Revoke all active sessions for a user
- * @param {string} userId
- * @param {string} reason
  */
 const revokeAllUserTokens = async (userId, reason = 'logout_all') => {
   if (!userId) return;
-  if (mongoose.connection.readyState === 1) {
-    await RefreshToken.updateMany(
-      { user: userId, isRevoked: false },
-      { isRevoked: true, revokedAt: new Date(), revokedReason: reason }
-    );
+  const uid = String(userId);
+  if (isDBConnected()) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: uid, isRevoked: false },
+      data: { isRevoked: true, revokedAt: new Date(), revokedReason: reason }
+    });
   } else {
     for (const [key, val] of memorySessionStore.entries()) {
-      if (val.user.toString() === userId.toString()) {
+      const valUid = val.userId || val.user;
+      if (valUid && valUid.toString() === uid) {
         memorySessionStore.set(key, {
           ...val,
           isRevoked: true,
@@ -301,23 +290,24 @@ const revokeAllUserTokens = async (userId, reason = 'logout_all') => {
 
 /**
  * Retrieve safe metadata for all active sessions belonging to a user
- * @param {string} userId
- * @returns {Promise<Array<{ id: string, family: string, ip: string, userAgent: string, createdAt: Date, expiresAt: Date }>>}
  */
 const getUserActiveSessions = async (userId) => {
   if (!userId) return [];
-  const uid = userId.toString();
+  const uid = String(userId);
   const now = new Date();
 
-  if (mongoose.connection.readyState === 1) {
-    const sessions = await RefreshToken.find({
-      user: userId,
-      isRevoked: false,
-      expiresAt: { $gt: now }
-    }).sort({ createdAt: -1 });
+  if (isDBConnected()) {
+    const sessions = await prisma.refreshToken.findMany({
+      where: {
+        userId: uid,
+        isRevoked: false,
+        expiresAt: { gt: now }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
 
     return sessions.map((s) => ({
-      id: s._id.toString(),
+      id: s.id,
       family: s.family,
       ip: s.ip,
       userAgent: s.userAgent,
@@ -327,12 +317,12 @@ const getUserActiveSessions = async (userId) => {
     }));
   }
 
-  // Memory store fallback
   const active = [];
   for (const [key, val] of memorySessionStore.entries()) {
-    if (val.user.toString() === uid && !val.isRevoked && new Date(val.expiresAt) > now) {
+    const valUid = val.userId || val.user;
+    if (valUid && valUid.toString() === uid && !val.isRevoked && new Date(val.expiresAt) > now) {
       active.push({
-        id: val._id ? val._id.toString() : key,
+        id: val.id ? val.id.toString() : (val._id ? val._id.toString() : key),
         family: val.family,
         ip: val.ip,
         userAgent: val.userAgent,
@@ -347,28 +337,27 @@ const getUserActiveSessions = async (userId) => {
 
 /**
  * Revoke a specific session by ID ensuring ownership
- * @param {string} userId
- * @param {string} sessionId
- * @returns {Promise<boolean>}
  */
 const revokeSessionById = async (userId, sessionId) => {
   if (!userId || !sessionId) return false;
-  const uid = userId.toString();
+  const uid = String(userId);
 
-  if (mongoose.connection.readyState === 1) {
-    const session = await RefreshToken.findOne({ _id: sessionId, user: userId });
+  if (isDBConnected()) {
+    const session = await prisma.refreshToken.findFirst({
+      where: { id: String(sessionId), userId: uid }
+    });
     if (!session || session.isRevoked) return false;
-    session.isRevoked = true;
-    session.revokedAt = new Date();
-    session.revokedReason = 'user_revoked';
-    await session.save();
+    await prisma.refreshToken.update({
+      where: { id: session.id },
+      data: { isRevoked: true, revokedAt: new Date(), revokedReason: 'user_revoked' }
+    });
     return true;
   }
 
-  // Memory store fallback
   for (const [key, val] of memorySessionStore.entries()) {
-    const sId = val._id ? val._id.toString() : key;
-    if (sId === sessionId.toString() && val.user.toString() === uid) {
+    const valUid = val.userId || val.user;
+    const sId = val.id ? val.id.toString() : (val._id ? val._id.toString() : key);
+    if (sId === sessionId.toString() && valUid && valUid.toString() === uid) {
       if (val.isRevoked) return false;
       memorySessionStore.set(key, {
         ...val,
@@ -382,14 +371,7 @@ const revokeSessionById = async (userId, sessionId) => {
   return false;
 };
 
-/**
- * Helper to inspect memory session store size (for testing)
- */
 const getMemorySessionStoreSize = () => memorySessionStore.size;
-
-/**
- * Helper to clear memory session store (for testing)
- */
 const clearMemorySessionStore = () => memorySessionStore.clear();
 
 module.exports = {
