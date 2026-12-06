@@ -60,7 +60,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Select Language"
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-text-primary bg-surface hover:bg-gray-100 dark:hover:bg-gray-800 border border-surface-border rounded-lg shadow-lake-sm transition-colors"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-text-primary bg-surface hover:bg-lake-light/60 dark:hover:bg-surface-card border border-surface-border rounded-lg shadow-card transition-colors"
       >
         <span className="text-sm leading-none">{currentLang.flag}</span>
         <span className="hidden sm:inline-block">{currentLang.nativeName}</span>
@@ -88,7 +88,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
                 'w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium text-left transition-colors',
                 language === l.code
                   ? 'bg-primary-50 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300 font-bold'
-                  : 'text-text-primary hover:bg-gray-100 dark:hover:bg-gray-800'
+                  : 'text-text-primary hover:bg-lake-light/60 dark:hover:bg-surface-card'
               )}
             >
               <div className="flex items-center gap-2">

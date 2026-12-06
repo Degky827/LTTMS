@@ -105,7 +105,7 @@ export const TravelerReviews: React.FC = () => {
 
               {/* Author */}
               <div className="flex items-center gap-3 pt-4 border-t border-surface-border">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-700 to-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-lake to-eco text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
                   {rev.avatar}
                 </div>
                 <div>
@@ -113,7 +113,7 @@ export const TravelerReviews: React.FC = () => {
                     {rev.name}
                   </h4>
                   <p className="text-[11px] text-text-secondary">
-                    {rev.location} • <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Verified Traveler</span>
+                    {rev.location} • <span className="text-eco font-semibold">Verified Traveler</span>
                   </p>
                 </div>
               </div>

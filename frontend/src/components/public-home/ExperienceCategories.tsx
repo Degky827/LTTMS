@@ -22,7 +22,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'የጀልባ ጉዞዎች እና ክሩዝ',
       descEn: 'Private boat charters, island transfers, and sunset lake cruises.',
       descAm: 'የግል ጀልባ ኪራይ፣ የደሴት ማመላለሻዎች እና የጀንበር መጥለቂያ ክሩዞች።',
-      color: 'from-blue-600/10 to-teal-600/10 text-teal-600 dark:text-teal-400',
+      color: 'from-lake/10 to-lake-light/40 text-lake dark:text-lake-light',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -35,7 +35,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'የደሴት ገዳማት',
       descEn: 'Ancient 14th-century round churches housing priceless murals.',
       descAm: 'የ14ኛው ክፍለ ዘመን ቅርሶች እና ታሪካዊ ደሴት ገዳማት ጉብኝት።',
-      color: 'from-amber-600/10 to-gold-600/10 text-gold-600 dark:text-gold-400',
+      color: 'from-amber/15 to-amber/5 text-warning dark:text-amber',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
@@ -48,7 +48,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'ኢኮ-ሎጆች እና ማረፊያዎች',
       descEn: 'Waterfront eco-resorts committed to conservation and green practices.',
       descAm: 'የሐይቅ ዳርቻ ለአካባቢ ተስማሚ የሆኑ ሎጆች እና ዘና የሚያሰኙ ሆቴሎች።',
-      color: 'from-emerald-600/10 to-primary-600/10 text-primary-700 dark:text-primary-400',
+      color: 'from-eco/10 to-eco-light/40 text-eco dark:text-eco-light',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
@@ -61,7 +61,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'የተመሩ ታሪካዊ ጉብኝቶች',
       descEn: 'Certified local Bahir Dar guides with deep indigenous knowledge.',
       descAm: 'ከተረጋገጡ የአካባቢው አስጎብኚዎች ጋር ጥልቅ ታሪካዊ ማብራሪያ።',
-      color: 'from-indigo-600/10 to-blue-600/10 text-indigo-600 dark:text-indigo-400',
+      color: 'from-lake/15 to-lake-light/30 text-lake-dark dark:text-lake-light',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
@@ -74,7 +74,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'የዓባይ ፏፏቴ የእግር ጉዞ',
       descEn: 'Scenic hikes to "Tis Issat" smoke of fire and Portuguese bridge.',
       descAm: 'ወደ ጢስ ዓባይ ፏፏቴ እና ጥንታዊ የፖርቹጋል ድልድይ የሚደረግ አስደናቂ ጉዞ።',
-      color: 'from-cyan-600/10 to-teal-600/10 text-cyan-600 dark:text-cyan-400',
+      color: 'from-lake/10 to-eco/10 text-lake dark:text-lake-light',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z" />
@@ -87,7 +87,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'የአእዋፋት እና የረግረጋማ ቦታዎች ምልከታ',
       descEn: 'Over 217 bird species including great white pelicans and fish eagles.',
       descAm: 'ከ217 በላይ የአዕዋፋት ዝርያዎች እና የጣና ሐይቅ የተፈጥሮ አራዊት።',
-      color: 'from-emerald-600/10 to-green-600/10 text-emerald-600 dark:text-emerald-400',
+      color: 'from-eco/15 to-eco-light/30 text-eco dark:text-eco-light',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -101,7 +101,7 @@ export const ExperienceCategories: React.FC = () => {
       titleAm: 'ባህላዊ ምግብ እና የቡና ሥነ-ሥርዓት',
       descEn: 'Authentic Amhara cuisine, lake fish, and traditional Buna ceremonies.',
       descAm: 'የጣና ትኩስ አሳ፣ የባሕር ዳር ባህላዊ ምግቦች እና እውነተኛ የቡና ቁርስ።',
-      color: 'from-orange-600/10 to-amber-600/10 text-amber-700 dark:text-amber-400',
+      color: 'from-amber/15 to-amber/5 text-warning dark:text-amber',
       icon: ({ className }) => (
         <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />

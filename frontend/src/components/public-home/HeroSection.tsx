@@ -6,7 +6,7 @@ export const HeroSection: React.FC = () => {
   const { language } = useLanguage()
 
   return (
-    <section className="relative overflow-hidden bg-slate-50 transition-colors">
+    <section className="relative overflow-hidden bg-sand/40 transition-colors">
       {/* Daylight Lake Tana Landscape Background */}
       <div className="relative min-h-[580px] sm:min-h-[640px] lg:min-h-[720px] flex items-center">
         {/* Landscape Photograph */}
