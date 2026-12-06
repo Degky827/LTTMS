@@ -15,14 +15,14 @@ const {
 } = require('../controllers/vendorController');
 
 const router = express.Router();
-const { protect, authorize, optionalAuth } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect, authorize, optionalAuth } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   vendorProfileSchema,
   updateVendorProfileSchema,
   uploadDocumentSchema,
   vendorStatusUpdateSchema
-} = require('../validation/vendorSchemas');
+} = require('../validators/vendorSchemas');
 
 /**
  * @openapi
