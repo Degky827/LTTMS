@@ -576,7 +576,7 @@ Example — `POST /api/services` (vendor):
   "price": 50, "category": "boat", "dailyCapacity": 12, "ecoFriendly": true }
 
 // Response 201
-{ "success": true, "data": { "_id": "...", "vendor": "<vendorId>", "title": "...",
+{ "success": true, "data": { "id": "...", "vendor": "<vendorId>", "title": "...",
   "category": "boat", "price": 50, "dailyCapacity": 12, "ecoFriendly": true,
   "availability": true, "rating": 0, "images": [], "createdAt": "..." } }
 ```
@@ -596,7 +596,7 @@ Example — `POST /api/bookings`:
 { "service": "66f...", "date": "2026-08-15", "guests": 2, "idempotencyKey": "req-abc-1234" }
 
 // Response 201
-{ "success": true, "data": { "_id": "...", "user": "...", "service": "...",
+{ "success": true, "data": { "id": "...", "user": "...", "service": "...",
   "date": "...", "guests": 2, "totalAmount": 100, "status": "pending",
   "paymentStatus": "unpaid", "paymentMethod": "chapa" } }
 // 409 if day capacity exceeded; 200 idempotent replay on duplicate key
@@ -686,7 +686,7 @@ erDiagram
     SERVICE ||--o{ REVIEW : "gets"
 
     USER {
-        ObjectId _id PK
+        String id PK
         string name
         string email UK
         string phone
@@ -706,8 +706,8 @@ erDiagram
         date createdAt
     }
     VENDOR {
-        ObjectId _id PK
-        ObjectId user FK
+        String id PK
+        String user FK
         string businessName UK
         string location
         boolean ecoCertification
@@ -720,8 +720,8 @@ erDiagram
         date createdAt
     }
     SERVICE {
-        ObjectId _id PK
-        ObjectId vendor FK
+        String id PK
+        String vendor FK
         string title
         string category "tour|hotel|food|monastery|boat|waterfall"
         string description
@@ -734,9 +734,9 @@ erDiagram
         date createdAt
     }
     BOOKING {
-        ObjectId _id PK
-        ObjectId user FK
-        ObjectId service FK
+        String id PK
+        String user FK
+        String service FK
         date date
         number guests default 1
         number totalAmount
@@ -747,17 +747,17 @@ erDiagram
         date createdAt
     }
     REVIEW {
-        ObjectId _id PK
-        ObjectId user FK
-        ObjectId service FK
+        String id PK
+        String user FK
+        String service FK
         number rating "1..5"
         string comment
         date createdAt
     }
     MESSAGE {
-        ObjectId _id PK
-        ObjectId sender FK
-        ObjectId receiver FK
+        String id PK
+        String sender FK
+        String receiver FK
         string content
         boolean isRead default false
         date createdAt
@@ -773,7 +773,7 @@ erDiagram
 * **Relationships**: `User → Booking (user)`, `User → Review (user)`, `User → Message (sender/receiver)`, `User → Vendor (user)`.
 
 ### Vendor (`models/Vendor.js`)
-* **Fields**: `user` (ObjectId ref User, req), `businessName` (String, req, unique), `location` (String, req), `ecoCertification` (Bool), `description`, `phone`, `status` (enum pending/approved/rejected/suspended/blacklisted, default pending), `licenseFile`, `rejectionReason`, `approvedAt`, `createdAt`.
+* **Fields**: `user` (String ref User, req), `businessName` (String, req, unique), `location` (String, req), `ecoCertification` (Bool), `description`, `phone`, `status` (enum pending/approved/rejected/suspended/blacklisted, default pending), `licenseFile`, `rejectionReason`, `approvedAt`, `createdAt`.
 * **Relationships**: `Vendor → User`, `Vendor → Service (vendor)`.
 
 ### Service (`models/Service.js`)
