@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Admin Dashboard (360px &amp; 1280px)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-200 text-gray-900 font-sans antialiased">
+  <header class="bg-white border-b border-gray-300 px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="text-xs font-mono uppercase tracking-wider text-gray-500">LTTMS Low-Fidelity Wireframe</span>
+      <h1 class="text-lg font-bold text-gray-900">Screen: Admin Dashboard (admin-dashboard.html)</h1>
+    </div>
+    <nav class="flex flex-wrap gap-2 text-xs font-mono">
+      <a href="home.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">home</a>
+      <a href="explore.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">explore</a>
+      <a href="service-detail.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">service-detail</a>
+      <a href="checkout.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">checkout</a>
+      <a href="login.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">login</a>
+      <a href="register-tourist.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-tourist</a>
+      <a href="register-vendor.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">register-vendor</a>
+      <a href="vendor-dashboard.html" class="px-2.5 py-1 bg-gray-100 border border-gray-300 rounded">vendor-dashboard</a>
+      <a href="admin-dashboard.html" class="px-2.5 py-1 bg-gray-800 text-white rounded">admin-dashboard</a>
+    </nav>
+  </header>
+
+  <main class="p-6 overflow-x-auto">
+    <div class="flex items-start gap-10 w-max">
+      <!-- MOBILE FRAME (360px) -->
+      <section class="w-[360px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">MOBILE — 360px</div>
+        <div class="w-[360px] bg-white border-2 border-gray-400">
+          <!-- Top Bar -->
+          <div class="h-14 px-4 border-b border-gray-300 flex items-center justify-between bg-gray-50">
+            <div class="flex items-center gap-2">
+              <div class="w-9 h-9 border border-gray-400 bg-gray-200 flex items-center justify-center text-[10px] font-mono">[MENU]</div>
+              <span class="text-xs font-bold">Admin Console</span>
+            </div>
+            <span class="px-2 py-1 bg-gray-200 text-[10px] font-mono">SUPER_ADMIN</span>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <!-- Mobile Group Pills (Collapsed Sidebar) -->
+            <div class="flex gap-1.5 overflow-x-auto pb-1 text-[10px] font-mono">
+              <span class="px-2.5 py-1.5 bg-gray-800 text-white shrink-0">Users</span>
+              <span class="px-2.5 py-1.5 border border-gray-300 bg-gray-50 shrink-0">Vendors</span>
+              <span class="px-2.5 py-1.5 border border-gray-300 bg-gray-50 shrink-0">Finance</span>
+              <span class="px-2.5 py-1.5 border border-gray-300 bg-gray-50 shrink-0">Moderation</span>
+              <span class="px-2.5 py-1.5 border border-gray-300 bg-gray-50 shrink-0">System</span>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div class="p-3 border border-gray-300 bg-gray-50"><div class="text-[10px] font-mono">USERS</div><div class="text-lg font-bold">1,420</div></div>
+              <div class="p-3 border border-gray-300 bg-gray-50"><div class="text-[10px] font-mono">PENDING KYC</div><div class="text-lg font-bold">7</div></div>
+              <div class="p-3 border border-gray-300 bg-gray-50"><div class="text-[10px] font-mono">GMV (ETB)</div><div class="text-lg font-bold">612K</div></div>
+              <div class="p-3 border border-gray-300 bg-gray-50"><div class="text-[10px] font-mono">MODERATION</div><div class="text-lg font-bold">4</div></div>
+            </div>
+
+            <!-- Action Queue -->
+            <div class="space-y-2 text-xs">
+              <div class="font-mono font-bold uppercase">[Pending Queues]</div>
+              <div class="p-3 border border-gray-300 bg-white flex justify-between items-center">
+                <span>Vendor KYC: 7 awaiting</span>
+                <span class="px-2 py-1 bg-gray-800 text-white text-[10px]">Review</span>
+              </div>
+              <div class="p-3 border border-gray-300 bg-white flex justify-between items-center">
+                <span>Refund Requests: 2 open</span>
+                <span class="px-2 py-1 border border-gray-400 text-[10px]">Open</span>
+              </div>
+              <div class="p-3 border border-gray-300 bg-white flex justify-between items-center">
+                <span>Service Moderation: 4</span>
+                <span class="px-2 py-1 border border-gray-400 text-[10px]">Open</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DESKTOP FRAME (1280px) -->
+      <section class="w-[1280px] shrink-0">
+        <div class="text-xs font-mono font-bold text-gray-700 mb-2">DESKTOP — 1280px</div>
+        <div class="w-[1280px] bg-white border-2 border-gray-400 grid grid-cols-12 min-h-[680px]">
+          <!-- Left Admin Sidebar (5 Required Groups) -->
+          <aside class="col-span-3 border-r border-gray-300 bg-gray-50 p-4 space-y-4 text-xs">
+            <div class="px-3 py-1.5 border border-gray-400 bg-gray-200 font-mono font-bold w-fit">[ADMIN CONSOLE]</div>
+            <div class="p-2 bg-gray-800 text-white font-mono font-bold">Overview Dashboard</div>
+
+            <div class="space-y-1">
+              <div class="font-mono font-bold text-[11px] uppercase text-gray-600">1. Users</div>
+              <div class="pl-2 space-y-1">
+                <div class="p-1.5 bg-white border border-gray-300">All Users</div>
+                <div class="p-1.5 bg-white border border-gray-300">Tourists</div>
+                <div class="p-1.5 bg-white border border-gray-300">Support Agents</div>
+                <div class="p-1.5 bg-white border border-gray-300">Roles &amp; Permissions</div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="font-mono font-bold text-[11px] uppercase text-gray-600">2. Vendors</div>
+              <div class="pl-2 space-y-1">
+                <div class="p-1.5 bg-white border border-gray-300">Vendors Directory</div>
+                <div class="p-1.5 bg-white border border-gray-300">KYC Verification (7)</div>
+                <div class="p-1.5 bg-white border border-gray-300">Eco-Badges</div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="font-mono font-bold text-[11px] uppercase text-gray-600">3. Finance</div>
+              <div class="pl-2 space-y-1">
+                <div class="p-1.5 bg-white border border-gray-300">Bookings &amp; Payments</div>
+                <div class="p-1.5 bg-white border border-gray-300">Commissions &amp; Config</div>
+                <div class="p-1.5 bg-white border border-gray-300">Refunds &amp; Reports</div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="font-mono font-bold text-[11px] uppercase text-gray-600">4. Moderation</div>
+              <div class="pl-2 space-y-1">
+                <div class="p-1.5 bg-white border border-gray-300">Services Moderation</div>
+                <div class="p-1.5 bg-white border border-gray-300">Reviews &amp; Complaints</div>
+                <div class="p-1.5 bg-white border border-gray-300">Support Tickets</div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="font-mono font-bold text-[11px] uppercase text-gray-600">5. System</div>
+              <div class="pl-2 space-y-1">
+                <div class="p-1.5 bg-white border border-gray-300">Analytics</div>
+                <div class="p-1.5 bg-white border border-gray-300">Audit Logs</div>
+                <div class="p-1.5 bg-white border border-gray-300">Platform Settings</div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Main Admin Workspace -->
+          <div class="col-span-9 p-8 space-y-6">
+            <div class="flex items-center justify-between border-b border-gray-300 pb-4">
+              <div>
+                <div class="text-xl font-bold">[Admin Overview Dashboard]</div>
+                <div class="text-xs text-gray-600">Marketplace health, KYC queues, financial ledger, and moderation</div>
+              </div>
+              <div class="px-3 py-1.5 border border-gray-400 text-xs font-mono">[Export Report]</div>
+            </div>
+
+            <!-- 4 KPI Cards -->
+            <div class="grid grid-cols-4 gap-4">
+              <div class="p-4 border border-gray-300 bg-gray-50">
+                <div class="text-[11px] font-mono text-gray-600">TOTAL USERS</div>
+                <div class="text-2xl font-bold">1,420</div>
+              </div>
+              <div class="p-4 border border-gray-300 bg-gray-50">
+                <div class="text-[11px] font-mono text-gray-600">PENDING KYC</div>
+                <div class="text-2xl font-bold">7</div>
+              </div>
+              <div class="p-4 border border-gray-300 bg-gray-50">
+                <div class="text-[11px] font-mono text-gray-600">GROSS VOLUME</div>
+                <div class="text-2xl font-bold">612,400 ETB</div>
+              </div>
+              <div class="p-4 border border-gray-300 bg-gray-50">
+                <div class="text-[11px] font-mono text-gray-600">MODERATION QUEUE</div>
+                <div class="text-2xl font-bold">4</div>
+              </div>
+            </div>
+
+            <!-- Queues + Chart Placeholders -->
+            <div class="grid grid-cols-12 gap-6">
+              <div class="col-span-7 border border-gray-300 p-4 space-y-3">
+                <div class="text-xs font-mono font-bold uppercase">[Revenue &amp; Bookings Trend Chart]</div>
+                <div class="h-48 bg-gray-100 border border-gray-300 flex items-center justify-center text-xs font-mono">[CHART PLACEHOLDER]</div>
+              </div>
+              <div class="col-span-5 border border-gray-300 p-4 space-y-3 text-xs">
+                <div class="font-mono font-bold uppercase">[Action Queues]</div>
+                <div class="p-3 bg-gray-50 border border-gray-300 flex justify-between"><span>Vendor KYC Verification</span><span class="font-bold">7</span></div>
+                <div class="p-3 bg-gray-50 border border-gray-300 flex justify-between"><span>Service Moderation</span><span class="font-bold">4</span></div>
+                <div class="p-3 bg-gray-50 border border-gray-300 flex justify-between"><span>Refund Approvals</span><span class="font-bold">2</span></div>
+                <div class="p-3 bg-gray-50 border border-gray-300 flex justify-between"><span>Open Complaints</span><span class="font-bold">3</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
