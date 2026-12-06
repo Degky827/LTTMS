@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useAuth } from '@/contexts/AuthContext'
@@ -6,154 +6,154 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher'
 import { cn } from '@/lib/utils/cn'
 
-interface NavItem {
+interface NavLinkItem {
   id: string
-  labelEn: string
-  labelAm: string
+  href: string
+  labelKey: string
+  fallback: string
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { id: 'home', labelEn: 'Home', labelAm: 'መነሻ' },
-  { id: 'explore', labelEn: 'Explore', labelAm: 'አስስ' },
-  { id: 'destinations', labelEn: 'Destinations', labelAm: 'መዳረሻዎች' },
-  { id: 'experiences', labelEn: 'Experiences', labelAm: 'ተሞክሮዎች' },
-  { id: 'eco-tourism', labelEn: 'Eco-Tourism', labelAm: 'ኢኮ-ቱሪዝም' },
-  { id: 'about', labelEn: 'About', labelAm: 'ስለ እኛ' },
-  { id: 'contact', labelEn: 'Contact', labelAm: 'አድራሻ' },
+export const MAIN_NAV_ITEMS: NavLinkItem[] = [
+  { id: 'home', href: '/', labelKey: 'nav.home', fallback: 'Home' },
+  { id: 'explore', href: '/explore', labelKey: 'nav.explore', fallback: 'Explore' },
+  { id: 'vendors', href: '/vendors', labelKey: 'nav.vendors', fallback: 'Vendors' },
+  { id: 'eco-tourism', href: '/eco-tourism', labelKey: 'nav.ecoTourism', fallback: 'Eco-Tourism' },
+  { id: 'about', href: '/about', labelKey: 'nav.aboutLakeTana', fallback: 'About Lake Tana' },
+  { id: 'contact', href: '/contact', labelKey: 'nav.contactUs', fallback: 'Contact' },
 ]
+
+export function getRoleDashboardPath(role?: string): string {
+  if (role === 'admin' || role === 'super_admin' || role === 'support') {
+    return '/admin/dashboard'
+  }
+  if (role === 'vendor') {
+    return '/vendor/dashboard'
+  }
+  return '/tourist'
+}
 
 export const PublicNavbar: React.FC = () => {
   const router = useRouter()
   const { user, isAuthenticated, logout } = useAuth()
-  const { language } = useLanguage()
+  const { t } = useLanguage()
 
   const [scrolled, setScrolled] = useState(false)
-  const [activeSection, setActiveSection] = useState<string>('home')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
 
-  // Track active section and scroll state
+  const accountDropdownRef = useRef<HTMLDivElement>(null)
+  const mobileDrawerRef = useRef<HTMLDivElement>(null)
+  const mobileToggleRef = useRef<HTMLButtonElement>(null)
+
   useEffect(() => {
-    const handleScroll = () => {
-      const scrollY = window.scrollY
-      setScrolled(scrollY > 15)
-
-      // Only perform single-page section spy when on the homepage
-      if (router.pathname !== '/') return
-
-      // Near bottom of the page -> activate 'contact'
-      if (window.innerHeight + Math.ceil(scrollY) >= document.documentElement.scrollHeight - 60) {
-        setActiveSection('contact')
-        return
-      }
-
-      // At top of page -> activate 'home'
-      if (scrollY < 120) {
-        setActiveSection('home')
-        return
-      }
-
-      const navHeight = 76
-      let current = 'home'
-
-      for (const item of NAV_ITEMS) {
-        const el = document.getElementById(item.id)
-        if (el) {
-          const rect = el.getBoundingClientRect()
-          if (rect.top <= navHeight + 80) {
-            current = item.id
-          }
-        }
-      }
-
-      setActiveSection(current)
-    }
-
+    const handleScroll = () => setScrolled(window.scrollY > 15)
     window.addEventListener('scroll', handleScroll, { passive: true })
     handleScroll()
     return () => window.removeEventListener('scroll', handleScroll)
-  }, [router.pathname])
+  }, [])
 
-  // Handle hash on initial load or route transition
+  // Close account dropdown on outside click or Escape
   useEffect(() => {
-    if (typeof window === 'undefined') return
-    const hash = window.location.hash.replace('#', '')
-    if (hash && NAV_ITEMS.some((item) => item.id === hash)) {
-      setTimeout(() => {
-        const target = document.getElementById(hash)
-        if (target) {
-          const navHeight = 72
-          const elementPosition = target.getBoundingClientRect().top + window.pageYOffset
-          const offsetPosition = Math.max(0, elementPosition - navHeight)
-          window.scrollTo({
-            top: offsetPosition,
-            behavior: 'smooth',
-          })
-          setActiveSection(hash)
-        }
-      }, 150)
+    const handleClickOutside = (e: MouseEvent) => {
+      if (accountDropdownRef.current && !accountDropdownRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false)
+      }
     }
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAccountMenuOpen(false)
+      }
+    }
+    if (accountMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside)
+      document.addEventListener('keydown', handleEscape)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [accountMenuOpen])
+
+  // Keyboard accessibility for mobile drawer: Escape closes & focus trap
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const drawer = mobileDrawerRef.current
+    if (!drawer) return
+
+    const focusableSelector =
+      'a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const focusables = Array.from(drawer.querySelectorAll<HTMLElement>(focusableSelector))
+    const firstFocusable = focusables[0]
+    const lastFocusable = focusables[focusables.length - 1]
+    firstFocusable?.focus()
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setMobileMenuOpen(false)
+        mobileToggleRef.current?.focus()
+        return
+      }
+      if (e.key === 'Tab' && focusables.length > 0) {
+        if (e.shiftKey && document.activeElement === firstFocusable) {
+          e.preventDefault()
+          lastFocusable?.focus()
+        } else if (!e.shiftKey && document.activeElement === lastFocusable) {
+          e.preventDefault()
+          firstFocusable?.focus()
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [mobileMenuOpen])
+
+  // Close menus on route change
+  useEffect(() => {
+    setMobileMenuOpen(false)
+    setAccountMenuOpen(false)
   }, [router.asPath])
 
-  // Smooth scroll handler with sticky navbar offset
-  const handleNavClick = (e: React.MouseEvent, sectionId: string) => {
-    e.preventDefault()
-    setMobileMenuOpen(false)
+  const isVendorOrAdmin =
+    user?.role === 'vendor' ||
+    user?.role === 'admin' ||
+    user?.role === 'super_admin' ||
+    user?.role === 'support'
 
-    if (router.pathname !== '/') {
-      router.push(`/#${sectionId}`)
-      return
-    }
+  const userInitial = (user?.name || user?.email || 'U').charAt(0).toUpperCase()
 
-    const targetElement = document.getElementById(sectionId)
-    if (targetElement) {
-      const navHeight = 72
-      const elementPosition = targetElement.getBoundingClientRect().top + window.pageYOffset
-      const offsetPosition = Math.max(0, elementPosition - navHeight)
-
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: 'smooth',
-      })
-
-      setActiveSection(sectionId)
-      window.history.pushState(null, '', `#${sectionId}`)
-    }
-  }
-
-  const getDashboardLink = () => {
-    if (!user) return '/login'
-    if (user.role === 'admin' || user.role === 'super_admin' || user.role === 'support') {
-      return '/admin/dashboard'
-    }
-    if (user.role === 'vendor') {
-      return '/vendor/dashboard'
-    }
-    return '/tourist'
-  }
-
-  const getDashboardLabel = () => {
-    if (user?.role === 'admin' || user?.role === 'super_admin') return language === 'am' ? 'አድሚን ፖርታል' : 'Admin Portal'
-    if (user?.role === 'vendor') return language === 'am' ? 'የአቅራቢ ፖርታል' : 'Vendor Portal'
-    return language === 'am' ? 'የእኔ ቦታ ማስያዣዎች' : 'My Bookings'
-  }
+  const accountItems = [
+    ...(isVendorOrAdmin
+      ? [
+          {
+            href: getRoleDashboardPath(user?.role),
+            label: t('account.dashboard', 'Dashboard'),
+          },
+        ]
+      : []),
+    { href: '/tourist/bookings', label: t('account.myBookings', 'My Bookings') },
+    { href: '/tourist/payments', label: t('account.paymentHistory', 'Payment History') },
+    { href: '/tourist/bookings', label: t('account.refundRequests', 'Refund Requests') },
+    { href: '/tourist/notifications', label: t('account.notifications', 'Notifications') },
+    { href: '/eco-tourism', label: t('account.carbonFootprint', 'Carbon Footprint') },
+  ]
 
   return (
     <header
       className={cn(
-        'sticky top-0 z-50 w-full transition-all duration-300 select-none bg-white',
+        'sticky top-0 z-50 w-full transition-all duration-300 select-none bg-white dark:bg-surface',
         scrolled
-          ? 'bg-white/95 backdrop-blur-md shadow-sm border-b border-neutral-200/80 py-2.5'
-          : 'bg-white border-b border-neutral-200/60 py-3.5'
+          ? 'bg-white/95 dark:bg-surface/95 backdrop-blur-md shadow-card border-b border-surface-border py-2.5'
+          : 'border-b border-surface-border/70 py-3.5'
       )}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-        {/* Left: Professional LTTMS Logo */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        {/* Left: LTTMS Logo */}
         <Link
-          href="/#home"
-          onClick={(e) => handleNavClick(e, 'home')}
-          className="inline-flex items-center gap-3 group focus:outline-none"
+          href="/"
+          className="inline-flex items-center gap-3 group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
         >
-          {/* Logo Badge Icon */}
           <div className="w-10 h-10 sm:w-11 sm:h-11 flex-shrink-0 transition-transform duration-200 group-hover:scale-105">
             <svg
               className="w-full h-full"
@@ -162,160 +162,143 @@ export const PublicNavbar: React.FC = () => {
               xmlns="http://www.w3.org/2000/svg"
               aria-hidden="true"
             >
-              {/* Golden circular sun in background */}
-              <circle cx="27" cy="19" r="11" fill="#F59E0B" opacity="0.95" />
-
-              {/* Evergreen pine forest on the left */}
-              <path d="M12 15L15 21H9L12 15Z" fill="#1B4332" />
-              <path d="M12 19L16 26H8L12 19Z" fill="#1B4332" />
-
+              <circle cx="27" cy="19" r="11" fill="#E9A23B" opacity="0.95" />
+              <path d="M12 15L15 21H9L12 15Z" fill="#2E7D4F" />
+              <path d="M12 19L16 26H8L12 19Z" fill="#2E7D4F" />
               <path d="M19 11L23 18H15L19 11Z" fill="#244B3A" />
               <path d="M19 16L24 24H14L19 16Z" fill="#244B3A" />
               <path d="M19 22L25 31H13L19 22Z" fill="#244B3A" />
-
-              <path d="M7 20L10 25H4L7 20Z" fill="#2D5A43" />
-              <path d="M7 23L11 30H3L7 23Z" fill="#2D5A43" />
-
-              {/* Traditional Lake Tana Boat & Mast */}
               <line x1="33" y1="11" x2="33" y2="28" stroke="#78350F" strokeWidth="1.75" strokeLinecap="round" />
-              {/* Main triangular sail */}
-              <path d="M33 13L42 26H33V13Z" fill="#D97706" />
-              {/* Jib front sail */}
-              <path d="M31 16L25 26H31V16Z" fill="#B45309" opacity="0.85" />
-              {/* Boat hull */}
-              <path
-                d="M22 28C25 31 38 31 43 28L40 31.5C35 33 27 33 24 31.5L22 28Z"
-                fill="#78350F"
-              />
-
-              {/* Cyan / Blue Lake Waves */}
-              <path
-                d="M2 33C7 31 12 34 17 33C22 32 27 34 32 33C37 32 42 34 46 33"
-                stroke="#0284C7"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M5 37.5C10 36 15 38.5 20 37.5C25 36.5 30 38.5 35 37.5C40 36.5 44 38 46 37.5"
-                stroke="#38BDF8"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-              <path
-                d="M8 42C13 40.5 18 43 23 42C28 41 33 43 38 42C42 41 45 42 46 42"
-                stroke="#0284C7"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
+              <path d="M33 13L42 26H33V13Z" fill="#E9A23B" />
+              <path d="M31 16L25 26H31V16Z" fill="#B7791F" opacity="0.85" />
+              <path d="M22 28C25 31 38 31 43 28L40 31.5C35 33 27 33 24 31.5L22 28Z" fill="#78350F" />
+              <path d="M2 33C7 31 12 34 17 33C22 32 27 34 32 33C37 32 42 34 46 33" stroke="#0B5D8A" strokeWidth="2.2" strokeLinecap="round" />
+              <path d="M5 37.5C10 36 15 38.5 20 37.5C25 36.5 30 38.5 35 37.5C40 36.5 44 38 46 37.5" stroke="#0B5D8A" strokeWidth="1.8" strokeLinecap="round" opacity="0.7" />
             </svg>
           </div>
-
-          {/* Logo Typography */}
           <div className="flex flex-col">
-            <span className="text-xl sm:text-2xl font-black tracking-tight text-neutral-900 leading-none font-heading">
+            <span className="text-xl sm:text-2xl font-black tracking-tight text-text-primary leading-none font-heading">
               LTTMS
             </span>
-            <span className="text-[11px] sm:text-xs font-medium text-neutral-600 tracking-normal mt-0.5">
-              Lake Tana Tourism
+            <span className="text-[11px] sm:text-xs font-medium text-text-secondary tracking-normal mt-0.5">
+              {t('common.lakeTana', 'Lake Tana')}
             </span>
           </div>
         </Link>
 
         {/* Center: Desktop Navigation Links */}
-        <nav className="hidden lg:flex items-center gap-7 xl:gap-8">
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeSection === item.id
-            const label = language === 'am' ? item.labelAm : item.labelEn
+        <nav aria-label={t('nav.mobileMenu', 'Navigation menu')} className="hidden lg:flex items-center gap-6 xl:gap-7">
+          {MAIN_NAV_ITEMS.map((item) => {
+            const isActive =
+              item.href === '/'
+                ? router.pathname === '/'
+                : router.pathname.startsWith(item.href)
             return (
-              <button
+              <Link
                 key={item.id}
-                type="button"
-                onClick={(e) => handleNavClick(e, item.id)}
+                href={item.href}
                 className={cn(
-                  'relative py-1 text-sm font-medium transition-colors duration-200 focus:outline-none',
+                  'relative py-2 text-sm font-medium transition-colors duration-200 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake whitespace-nowrap',
                   isActive
-                    ? 'text-[#244B3A] font-semibold'
-                    : 'text-neutral-700 hover:text-[#244B3A]'
+                    ? 'text-lake font-semibold'
+                    : 'text-text-secondary hover:text-lake'
                 )}
               >
-                <span>{label}</span>
-                {/* Active Underline Indicator Bar */}
+                <span>{t(item.labelKey, item.fallback)}</span>
                 {isActive && (
-                  <span className="absolute -bottom-2 left-0 right-0 h-[2.5px] bg-[#244B3A] rounded-full transition-all duration-200" />
+                  <span className="absolute -bottom-1 left-0 right-0 h-[2.5px] bg-lake rounded-full" />
                 )}
-              </button>
+              </Link>
             )
           })}
         </nav>
 
-        {/* Right: Actions Area */}
-        <div className="flex items-center gap-3 sm:gap-4">
-          {/* Sign In */}
+        {/* Right: Language Switcher + Login / My Account */}
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="hidden lg:block">
+            <LanguageSwitcher />
+          </div>
+
           {isAuthenticated ? (
-            <Link
-              href={getDashboardLink()}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-800 hover:text-[#244B3A] transition-colors"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="hidden sm:inline">{getDashboardLabel()}</span>
-            </Link>
+            <div ref={accountDropdownRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex items-center gap-2 min-h-[44px] px-3 py-1.5 rounded-full border border-surface-border bg-surface hover:bg-lake-light/50 text-sm font-semibold text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+              >
+                <span className="w-7 h-7 rounded-full bg-lake text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {userInitial}
+                </span>
+                <span className="hidden sm:inline">{t('account.myAccount', 'My Account')}</span>
+                <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+
+              {accountMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label={t('account.myAccount', 'My Account')}
+                  className="absolute right-0 mt-2 w-56 rounded-xl bg-surface border border-surface-border shadow-card-hover py-1.5 z-50"
+                >
+                  <div className="px-4 py-2 border-b border-surface-border">
+                    <p className="text-xs font-bold text-text-primary truncate">{user?.name || user?.email}</p>
+                    <p className="text-[11px] text-text-muted uppercase tracking-wider">{user?.role}</p>
+                  </div>
+                  {accountItems.map((item, idx) => (
+                    <Link
+                      key={`${item.href}-${idx}`}
+                      href={item.href}
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex items-center px-4 py-2.5 text-xs font-medium text-text-primary hover:bg-lake-light/60 hover:text-lake-dark focus-visible:outline-none focus-visible:bg-lake-light/60"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                  <div className="border-t border-surface-border mt-1 pt-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false)
+                        logout()
+                      }}
+                      className="w-full text-left px-4 py-2.5 text-xs font-semibold text-danger hover:bg-danger/10 focus-visible:outline-none focus-visible:bg-danger/10"
+                    >
+                      {t('account.logout', 'Logout')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           ) : (
             <Link
               href="/login"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-800 hover:text-[#244B3A] transition-colors"
+              className="inline-flex items-center justify-center min-h-[44px] px-4 sm:px-5 py-2 rounded-full bg-lake hover:bg-lake-dark text-white text-sm font-semibold transition-all shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-lake"
             >
-              {/* User Silhouette Icon */}
-              <svg
-                className="w-4 h-4 text-neutral-700"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z"
-                  clipRule="evenodd"
-                />
-              </svg>
-              <span>{language === 'am' ? 'ግባ' : 'Sign In'}</span>
+              {t('nav.login', 'Login')}
             </Link>
           )}
 
-          {/* Divider */}
-          <div className="h-4 w-[1px] bg-neutral-300" aria-hidden="true" />
-
-          {/* Get Started Button */}
-          {isAuthenticated ? (
-            <button
-              type="button"
-              onClick={logout}
-              className="px-3.5 py-1.5 text-xs font-semibold text-neutral-700 hover:text-red-600 rounded-full hover:bg-neutral-100 transition-colors"
-            >
-              {language === 'am' ? 'ውጣ' : 'Sign Out'}
-            </button>
-          ) : (
-            <Link
-              href="/register"
-              className="inline-flex items-center justify-center px-4 sm:px-5 py-2 rounded-full bg-[#244B3A] hover:bg-[#1b392c] text-white text-sm font-semibold transition-all duration-200 shadow-sm active:scale-95"
-            >
-              {language === 'am' ? 'ጀምር' : 'Get Started'}
-            </Link>
-          )}
-
-          {/* Mobile Hamburger Menu Toggle (Only on mobile devices < lg) */}
+          {/* Mobile Hamburger Menu Toggle (< lg) */}
           <button
+            ref={mobileToggleRef}
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-1.5 rounded-lg text-neutral-800 hover:text-[#244B3A] hover:bg-neutral-100 transition-colors focus:outline-none"
-            aria-label="Toggle navigation menu"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="lg:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-text-primary hover:text-lake hover:bg-lake-light/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+            aria-label={t('nav.mobileMenu', 'Navigation menu')}
             aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav-drawer"
           >
             {mobileMenuOpen ? (
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             ) : (
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
             )}
@@ -325,84 +308,88 @@ export const PublicNavbar: React.FC = () => {
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white border-b border-neutral-200/80 shadow-2xl px-5 py-6 animate-in slide-in-from-top-3 duration-200">
-          {/* Navigation Links */}
-          <nav className="flex flex-col gap-1 mb-5">
-            {NAV_ITEMS.map((item) => {
-              const isActive = activeSection === item.id
-              const label = language === 'am' ? item.labelAm : item.labelEn
+        <div
+          id="mobile-nav-drawer"
+          ref={mobileDrawerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('nav.mobileMenu', 'Navigation menu')}
+          className="lg:hidden bg-surface border-b border-surface-border shadow-card-hover px-5 py-6 space-y-5"
+        >
+          <nav className="flex flex-col gap-1">
+            {MAIN_NAV_ITEMS.map((item) => {
+              const isActive =
+                item.href === '/'
+                  ? router.pathname === '/'
+                  : router.pathname.startsWith(item.href)
               return (
-                <button
+                <Link
                   key={item.id}
-                  type="button"
-                  onClick={(e) => handleNavClick(e, item.id)}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    'flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors text-left',
+                    'flex items-center justify-between min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake',
                     isActive
-                      ? 'bg-neutral-100 text-[#244B3A] font-bold'
-                      : 'text-neutral-700 hover:text-neutral-900 hover:bg-neutral-50'
+                      ? 'bg-lake-light text-lake-dark font-bold'
+                      : 'text-text-primary hover:bg-sand/70'
                   )}
                 >
-                  <span>{label}</span>
-                  {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#244B3A]" />}
-                </button>
+                  <span>{t(item.labelKey, item.fallback)}</span>
+                  {isActive && <span className="w-2 h-2 rounded-full bg-lake" />}
+                </Link>
               )
             })}
           </nav>
 
-          {/* Action Buttons in Mobile Drawer */}
-          <div className="pt-4 border-t border-neutral-100 flex flex-col gap-3">
-            <div className="flex items-center justify-between px-1 mb-1">
-              <span className="text-xs font-medium text-neutral-500">Language:</span>
-              <LanguageSwitcher />
+          <div className="pt-4 border-t border-surface-border space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-text-secondary">
+                {t('nav.language', 'Language')}
+              </span>
+              <LanguageSwitcher variant="buttons" />
             </div>
 
             {isAuthenticated ? (
-              <>
-                <Link
-                  href={getDashboardLink()}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center py-2.5 text-sm font-bold rounded-xl bg-[#244B3A] text-white shadow-sm"
-                >
-                  {getDashboardLabel()}
-                </Link>
+              <div className="space-y-1.5">
+                {accountItems.map((item, idx) => (
+                  <Link
+                    key={`${item.href}-m-${idx}`}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium text-text-primary hover:bg-lake-light/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+                  >
+                    {item.label}
+                  </Link>
+                ))}
                 <button
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false)
                     logout()
                   }}
-                  className="w-full text-center py-2 text-sm font-semibold text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+                  className="w-full min-h-[44px] text-center py-2.5 text-sm font-semibold text-danger hover:bg-danger/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger"
                 >
-                  {language === 'am' ? 'ውጣ' : 'Sign Out'}
+                  {t('account.logout', 'Logout')}
                 </button>
-              </>
+              </div>
             ) : (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center py-2.5 text-xs font-bold rounded-xl border border-neutral-200 text-neutral-800 hover:bg-neutral-50 transition-colors"
+                  className="flex items-center justify-center min-h-[44px] text-xs font-bold rounded-xl border border-lake text-lake hover:bg-lake-light transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
                 >
-                  {language === 'am' ? 'ግባ' : 'Sign In'}
+                  {t('nav.login', 'Login')}
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center py-2.5 text-xs font-bold rounded-xl bg-[#244B3A] text-white shadow-sm hover:bg-[#1b392c] transition-colors"
+                  className="flex items-center justify-center min-h-[44px] text-xs font-bold rounded-xl bg-lake text-white hover:bg-lake-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
                 >
-                  {language === 'am' ? 'ጀምር' : 'Get Started'}
+                  {t('nav.getStarted', 'Get Started')}
                 </Link>
               </div>
             )}
-
-            <Link
-              href="/vendor/register"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center py-2 text-xs font-semibold text-neutral-600 hover:text-[#244B3A] transition-colors"
-            >
-              {language === 'am' ? 'የቱሪዝም አቅራቢ ይሁኑ →' : 'Become a Tourism Partner →'}
-            </Link>
           </div>
         </div>
       )}
