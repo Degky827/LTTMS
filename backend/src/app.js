@@ -5,9 +5,9 @@ const cookieParser = require('cookie-parser');
 const path = require('path');
 
 const { config } = require('./config/env');
-const { httpLogger, requestContext } = require('./middleware/requestContext');
-const { errorHandler, notFound } = require('./middleware/errorHandlers');
-const { publicLimiter } = require('./middleware/rateLimiters');
+const { httpLogger, requestContext } = require('./middlewares/requestContext');
+const { errorHandler, notFound } = require('./middlewares/errorHandlers');
+const { publicLimiter } = require('./middlewares/rateLimiters');
 const { checkDBHealth } = require('./config/database');
 const { swaggerSpec, swaggerUi } = require('./config/swagger');
 
@@ -21,7 +21,7 @@ const bookingsRoutes = require('./routes/bookings');
 const vendorBookingsRoutes = require('./routes/vendorBookings');
 const refundRequestsRoutes = require('./routes/refundRequests');
 const { getVendorRefundRequests } = require('./controllers/vendorBookingController');
-const { protect, authorize } = require('./middleware/auth');
+const { protect, authorize } = require('./middlewares/auth');
 const vendorsRoutes = require('./routes/vendors');
 const reviewsRoutes = require('./routes/reviews');
 const messagesRoutes = require('./routes/messages');
@@ -85,7 +85,7 @@ app.use(express.json({
 app.use(publicLimiter);
 
 // Static uploads serving
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 // Swagger UI & OpenAPI 3.0 Documentation Endpoints
 const swaggerUiOptions = {
@@ -132,7 +132,8 @@ const healthHandler = (req, res) => {
     success: true,
     status: 'ok',
     dependencies: {
-      mongodb: dbHealth.status,
+      postgresql: dbHealth.status,
+      provider: 'neon',
       socketio: io ? 'up' : 'down'
     },
     uptime: process.uptime(),
