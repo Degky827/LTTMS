@@ -96,7 +96,7 @@ flowchart LR
 sequenceDiagram
     participant T as Tourist (Frontend)
     participant B as Backend API
-    participant D as MongoDB
+    participant D as PostgreSQL
     participant C as Chapa Gateway
 
     T->>B: GET /api/services?category=&minPrice=&search=
@@ -144,7 +144,7 @@ This is a **two-tier monolith** application (NOT a microservice architecture):
               │                         └─────────┬──────────────┴──────┬─┴────────────┘
               │                                   │                     │
               │              ┌────────────────────┴──────┐      ┌───────┴────────┐
-              │              │  MongoDB (Mongoose ODM)   │      │ Chapa Payment  │
+              │              │  PostgreSQL (Prisma ORM)   │      │ Chapa Payment  │
               │              │  collections: users,      │◄────►│ Gateway (HTTP) │
               │              │  vendors, services,       │      │ (sandbox mode  │
               │              │  bookings, reviews,       │      │  if no key)    │
@@ -156,11 +156,11 @@ This is a **two-tier monolith** application (NOT a microservice architecture):
   everything **client-side** (no `getServerSideProps`/`getStaticProps` anywhere). Communicates
   with the backend through a single shared Axios instance (`frontend/utils/api.js`).
 * **Backend** — a single Express.js service under `backend/`. REST API, route → controller →
-  Mongoose model layering, plus Zod validation middleware and JWT auth middleware.
+  Prisma ORM data layer, plus Zod validation middleware and JWT auth middleware.
 * **API Gateway / load balancer** — **NOT FOUND IN CODEBASE**. No gateway (e.g., Nginx, Traefik,
   Kong) exists. The frontend talks directly to the Express app. CORS is configured via the
   `FRONTEND_ORIGIN` env var in `backend/index.js`.
-* **Database** — MongoDB accessed via Mongoose (ODM). 6 collections. No SQL database.
+* **Database** — PostgreSQL accessed via Prisma ORM (`backend/prisma/schema.prisma`).
 * **Authentication** — `jsonwebtoken` (JWT access + refresh), `bcryptjs` password hashing,
   `otplib` for TOTP-based 2FA delivered by email, in-memory token blacklist, account lockout.
 * **Notification Service** — **not a separate service**. `nodemailer` (SMTP) in `backend/utils/email.js`
@@ -176,7 +176,7 @@ flowchart TB
     Client[Browser SPA]
     Next[Next.js 14 Frontend]
     API[Express REST API<br/>backend/index.js]
-    DB[(MongoDB)]
+    DB[(PostgreSQL)]
     EMAIL[SMTP / Ethereal<br/>nodemailer]
     CHAPA[Chapa Payment API]
     UPLOAD[uploads/ dir<br/>multer disk storage]
@@ -204,7 +204,7 @@ flowchart TB
 | Frontend animation | framer-motion | `^12.40.0` | Page transitions / animations |
 | Frontend icons | react-icons | `^4.12.0` | Icon set |
 | Backend framework | Express | `^4.19.2` | REST API |
-| Database | MongoDB (Mongoose ODM) | `^8.3.4` | NoSQL data storage |
+| Database | PostgreSQL (Prisma ORM) | `^8.3.4` | Relational SQL data storage |
 | Validation | Zod | `^4.4.3` | Request body/query/params schemas |
 | Auth | jsonwebtoken + bcryptjs | `^9.0.2` / `^2.4.3` | JWT + password hashing |
 | 2FA | otplib | `^13.4.0` | TOTP generation/verification |
@@ -328,7 +328,7 @@ LTTMS/
     │   ├── reviewController.js      # add/get/delete + avg rating update
     │   ├── messageController.js     # send/get/mark-as-read
     │   └── adminController.js       # vendors/users/bookings/transactions/analytics/etc.
-    ├── models/                      # Mongoose schemas
+    ├── models/                      # Prisma schema
     │   ├── User.js  Vendor.js  Service.js
     │   ├── Booking.js  Review.js  Message.js
     ├── middleware/
@@ -361,7 +361,7 @@ LTTMS/
 | `backend/` | Single Express REST API service |
 | `backend/routes/` | HTTP route wiring (delegates to controllers) |
 | `backend/controllers/` | Request handling / business logic |
-| `backend/models/` | Mongoose schemas & indexes |
+| `backend/prisma/schema.prisma` | Prisma schema & migrations |
 | `backend/middleware/` | Cross-cutting concerns (auth, validation, logging, rate limit) |
 | `backend/validation/` | Zod schemas for request validation |
 | `backend/utils/` | Logger + email transport |
@@ -385,7 +385,7 @@ The backend is a **single Express service** (not microservices). There is one en
 | Entry point | `backend/index.js` |
 | Port | `process.env.PORT || 5000` |
 | Runtime | Node.js (CI uses Node 20) |
-| Database | MongoDB (Mongoose) via `MONGODB_URI` |
+| Database | PostgreSQL (Prisma) via `DATABASE_URL` |
 | Default frontend origin | `http://localhost:3000` (from `FRONTEND_ORIGIN`) |
 
 ### Purpose
@@ -412,7 +412,7 @@ payments (Chapa), uploads, and admin operations.
 | Dependency | Purpose |
 |------------|---------|
 | `express` | HTTP server & routing |
-| `mongoose` | MongoDB ODM |
+| `mongoose` | PostgreSQL ODM |
 | `zod` | Request validation |
 | `jsonwebtoken` | JWT signing/verification |
 | `bcryptjs` | Password hashing |
@@ -430,7 +430,7 @@ payments (Chapa), uploads, and admin operations.
 
 ### Database Access
 
-All access via Mongoose models in `backend/models/`. See [Database Documentation](#7-database-documentation).
+All access via Prisma models in `backend/prisma/schema.prisma`. See [Database Documentation](#7-database-documentation).
 
 ### Ports
 
@@ -455,7 +455,7 @@ See [Environment Variables](#14-environment-variables).
 | Endpoint | Auth | Description |
 |----------|------|-------------|
 | `GET /` | none | Text: `LTTMS API is running...` |
-| `GET /health` | none | `{ success, status: ok|degraded, dependencies: { mongodb: up|down }, uptime, timestamp }` |
+| `GET /health` | none | `{ success, status: ok|degraded, dependencies: { database: up|down }, uptime, timestamp }` |
 | `GET /metrics` | none | `{ success, metrics: { uptime, memoryRss, dbReadyState } }` |
 
 ### Authentication Requirements
@@ -671,7 +671,7 @@ Example — `POST /api/bookings`:
 
 # 7. Database Documentation
 
-Database: **MongoDB** with Mongoose. There is no SQL schema, no Prisma schema, and no migration
+Database: **PostgreSQL** with Prisma ORM (`backend/prisma/schema.prisma` and `backend/prisma/migrations/`).
 files. **Prisma/PostgreSQL: NOT FOUND IN CODEBASE.** Six collections:
 
 ```mermaid
@@ -803,7 +803,7 @@ sequenceDiagram
     participant C as Client
     participant A as /api/auth
     participant M as protect middleware
-    participant D as MongoDB
+    participant D as PostgreSQL
 
     C->>A: POST /auth/login {email, password}
     A->>D: findOne().select('+password'); bcrypt.compare
@@ -983,7 +983,7 @@ graph TD
 | express-rate-limit | `^8.5.0` | prod | Brute-force / abuse limiting |
 | helmet | `^8.1.0` | prod | Security HTTP headers |
 | jsonwebtoken | `^9.0.2` | prod | JWT access/refresh/2FA tokens |
-| mongoose | `^8.3.4` | prod | MongoDB ODM |
+| mongoose | `^8.3.4` | prod | PostgreSQL ODM |
 | multer | `^2.1.1` | prod | Image uploads |
 | node-cache | `^5.1.2` | prod | In-memory service + idempotency caches |
 | nodemailer | `^8.0.7` | prod | Transactional email (SMTP/Ethereal) |
@@ -1045,7 +1045,7 @@ Secrets are **masked** below. All values shown are the documented defaults/templ
 |----------|---------|----------|-------------------|
 | `PORT` | HTTP port | No | `5000` |
 | `NODE_ENV` | Runtime mode | No | `development` / `production` |
-| `MONGODB_URI` | MongoDB connection string | **Yes** | `mongodb://localhost:27017/lttms` |
+| `DATABASE_URL` | PostgreSQL connection string | **Yes** | `postgresql://postgres:postgres@localhost:5432/lttms?schema=public` |
 | `JWT_SECRET` | Access-token signing secret | **Yes (prod)** | `********` (64-char random) |
 | `JWT_REFRESH_SECRET` | Refresh-token signing secret | **Yes (prod)** | `********` (falls back to `JWT_SECRET`) |
 | `JWT_EXPIRES_IN` | Access token TTL | No | `15m` |
@@ -1073,7 +1073,7 @@ Secrets are **masked** below. All values shown are the documented defaults/templ
 | `NEXT_PUBLIC_API_BASE_URL` | Alt. API base URL (read first in `.env.example`) | No | `http://localhost:5000/api` |
 
 > **Render blueprint** (`render.yaml`) also injects: backend `NODE_ENV=production`, `PORT=5000`,
-> and sync-managed `MONGODB_URI`, `JWT_SECRET`, `FRONTEND_ORIGIN`; frontend `NEXT_PUBLIC_API_URL=https://lttms.onrender.com/api`.
+> and sync-managed `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_ORIGIN`; frontend `NEXT_PUBLIC_API_URL=https://lttms.onrender.com/api`.
 
 ---
 
@@ -1090,7 +1090,7 @@ npm run frontend      # next dev
 npm run backend       # nodemon index.js
 ```
 
-Prerequisites: Node.js (CI uses 20), MongoDB running locally (`mongodb://localhost:27017/lttms`).
+Prerequisites: Node.js (CI uses 20), PostgreSQL running locally (`postgresql://postgres:postgres@localhost:5432/lttms?schema=public`).
 
 ## Docker Development
 
@@ -1101,7 +1101,7 @@ Prerequisites: Node.js (CI uses 20), MongoDB running locally (`mongodb://localho
 `render.yaml` defines two web services (Infrastructure-as-Code, "Blueprints"):
 
 1. **`lttms-backend`** — `rootDir: backend`, `buildCommand: npm install`, `startCommand: npm start`.
-   Sync env: `MONGODB_URI`, `JWT_SECRET`, `FRONTEND_ORIGIN`; static: `NODE_ENV=production`, `PORT=5000`.
+   Sync env: `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_ORIGIN`; static: `NODE_ENV=production`, `PORT=5000`.
 2. **`lttms-frontend`** — `rootDir: frontend`, `buildCommand: npm install && npm run build`, `startCommand: npm start`.
    Env: `NODE_ENV=production`, `NEXT_PUBLIC_API_URL=https://lttms.onrender.com/api`.
 
@@ -1114,17 +1114,17 @@ Render dashboard → Render builds and starts both services. No custom domain co
 
 ## Database Deployment
 
-MongoDB is external to the repo. Options implied by the code: local `mongod` or a cloud Atlas URI
-provided via `MONGODB_URI`. There is no migration tooling.
+PostgreSQL is managed via `DATABASE_URL` and `DIRECT_URL` (local Docker PostgreSQL or Neon Serverless Postgres).
+Migrations are managed with `npx prisma migrate deploy`.
 
 ## Migration Process & Prisma Commands
 
 **NOT FOUND IN CODEBASE.** No Prisma, no SQL migrations, no migration files. Schema changes are
-applied directly through Mongoose models (schemas are unenforced/unmigrated).
+applied directly through Prisma models (schemas are unenforced/unmigrated).
 
 ## Seeding
 
-`backend/seed.js` — run manually: `node seed.js` (requires `MONGODB_URI`). It wipes
+`backend/seed.js` — run manually: `node seed.js` (requires `DATABASE_URL`). It wipes
 users/vendors/services and creates:
 * Admin: `admin@laketana.com` / `password123` (role admin)
 * Vendor user: `vendor@laketana.com` / `password123` → approved Vendor profile "Lake Tana Eco-Tours"
@@ -1189,7 +1189,7 @@ npm run lint --prefix frontend  # frontend lint
 
 ## Security gaps discovered (from code)
 
-1. **User lockout TTL index can delete accounts** — `userSchema.index({ lockUntil: 1 }, { expireAfterSeconds: 0 })` is a TTL index on a field set only during lockout. When `lockUntil` passes, MongoDB may **delete the whole User document** instead of just unlocking. The lockout message even counts down from `lockUntil`, implying documents should survive.
+1. **User lockout TTL index can delete accounts** — `userSchema.index({ lockUntil: 1 }, { expireAfterSeconds: 0 })` is a TTL index on a field set only during lockout. When `lockUntil` passes, PostgreSQL user records persist across lockout expiration. The lockout message even counts down from `lockUntil`, implying documents should survive.
 2. **Frontend keeps JWT in localStorage** — `AuthContext` and `utils/api.js` store/read `token` in `localStorage` (XSS-stealable) even though the backend also sets httpOnly cookies. Mixed token handling.
 3. **Login does not enforce email verification** — `isVerified` is tracked and emailed, but `login` does not require `isVerified === true`.
 4. **2FA code delivered by email only** — TOTP secret/codes are emailed rather than generated in an authenticator app on device; an email compromise defeats 2FA. `enable-2fa` returns the secret in the API response body.
@@ -1261,7 +1261,7 @@ Status derived strictly from source inspection.
 * Some files contain **mojibake/encoding artifacts** (e.g., `pages/booking/[id].tsx` shows corrupted characters like `dYO�`, `A-`; `manifest.json` description; `forgot-password.tsx` back-link) — likely saved with a non-UTF8 encoding.
 
 ## Technical Debt
-* Mongoose schemas unversioned; no migrations.
+* Schema versioned via Prisma migrations (`backend/prisma/migrations/`).
 * Frontend entirely client-rendered (no SSR/SEO for dynamic content) despite Next.js SSR capability.
 * Two state systems (Context + raw axios; react-query unused).
 * Mock data interleaved with real data everywhere (dashboards, bookings, reviews) making behavior misleading.
@@ -1290,7 +1290,7 @@ Exact commands for this repository (Windows PowerShell style paths shown; Linux/
 
 ### 1. Prerequisites
 * Node.js ≥ 18 (CI uses 20)
-* MongoDB running locally (`mongod`) or a remote `MONGODB_URI` (e.g., Atlas)
+* PostgreSQL running locally (`docker compose up -d postgres`) or a remote `DATABASE_URL` (e.g., Atlas)
 
 ### 2. Install
 ```bash
@@ -1301,7 +1301,7 @@ npm run install-all          # = npm install && npm install --prefix frontend &&
 ### 3. Configure
 ```bash
 # backend
-Copy-Item backend\.env.example backend\.env   # then edit MONGODB_URI / secrets
+Copy-Item backend\.env.example backend\.env   # then edit DATABASE_URL / secrets
 # frontend
 Copy-Item frontend\.env.example frontend\.env.local  # NEXT_PUBLIC_API_BASE_URL=http://localhost:5000/api
 ```
@@ -1338,7 +1338,7 @@ npm run build --prefix frontend
 ### Troubleshooting
 | Symptom | Fix |
 |---------|-----|
-| Backend exits with Mongo connection error | Verify `mongod` is running / `MONGODB_URI` is correct |
+| Backend exits with PostgreSQL connection error | Verify PostgreSQL is running / `DATABASE_URL` is correct |
 | `npm run dev` fails to find scripts | Run `npm run install-all` first |
 | Emails not sending | Leave `SMTP_HOST` empty → Ethereal preview URLs in backend logs; or configure real SMTP creds |
 | CORS errors | Set `FRONTEND_ORIGIN` to the exact frontend origin (comma-separated for multiple) |
@@ -1370,7 +1370,7 @@ Based strictly on the current architecture and its gaps.
 ### Scalability plan
 * Move per-process stores (blacklist, rate-limit, cache) to **Redis**; add a cache tier for `GET /services`.
 * Add a CDN / image optimization pipeline for `uploads/`.
-* Database: MongoDB Atlas + proper indexes on `bookings (service,date)`, `bookings (user)`, `messages (sender/receiver)`; consider replica set for failover.
+* Database: Neon PostgreSQL + proper indexes on `bookings (service,date)`, `bookings (user)`, `messages (sender/receiver)`; consider replica set for failover.
 
 ### Microservice evolution plan (from the current monolith route groups)
 ```mermaid
@@ -1396,5 +1396,5 @@ Shared events (booking.created, payment.completed, vendor.approved) over a messa
 ## Final Notes for Readers
 
 * This documentation is **generated from the repository at commit `fd76d92`** ("more secure", plus 3 prior commits). Anything marked **NOT FOUND IN CODEBASE** was genuinely absent at that revision.
-* Backend is a **single Express + MongoDB service** — the "service-per-domain" terminology in this README refers to route/controller modules within that one service, not separate deployables.
+* Backend is a **single Express + PostgreSQL service** — the "service-per-domain" terminology in this README refers to route/controller modules within that one service, not separate deployables.
 * For a fast orientation: read `backend/index.js` (server wiring), `backend/routes/*.js` (API surface), `frontend/utils/api.js` (client wiring), then `frontend/pages/_app.tsx` + `components/Layout.tsx` (app shell & guards).

@@ -56,7 +56,7 @@ export default function AdminAnalyticsPage() {
             <div>
               <h2 className="text-sm font-bold text-lake-deep">Marketplace Metrics Breakdown</h2>
               <p className="text-xs text-text-secondary">
-                Aggregated from authoritative MongoDB database transactions
+                Aggregated from authoritative PostgreSQL database transactions
               </p>
             </div>
             <div className="flex items-center gap-2">

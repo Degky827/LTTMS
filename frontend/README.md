@@ -312,7 +312,7 @@ export function MyComponent() {
 The application is fully integrated into the root `docker-compose.yml`:
 
 ```bash
-# Start all services (MongoDB + Backend + Frontend)
+# Start all services (PostgreSQL + Backend + Frontend)
 docker compose up -d --build
 ```
 
@@ -326,4 +326,4 @@ Access points:
 - **Frontend:** `http://localhost:3000`
 - **Backend API:** `http://localhost:5000/api/v1`
 - **Interactive Swagger Documentation:** `http://localhost:5000/api-docs`
-- **Database:** `mongodb://localhost:27017`
+- **Database:** `postgresql://localhost:5432`
