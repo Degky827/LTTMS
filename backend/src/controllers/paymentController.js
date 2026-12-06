@@ -1,11 +1,9 @@
-const Payment = require('../models/Payment');
-const PaymentEvent = require('../models/PaymentEvent');
-const Booking = require('../models/Booking');
+const crypto = require('crypto');
+const { prisma } = require('../config/database');
 const chapaService = require('../services/chapaService');
 const { processPaymentVerification } = require('../services/paymentVerificationService');
 const { getPaymentReceipt } = require('../services/receiptService');
 const logger = require('../utils/logger');
-const crypto = require('crypto');
 
 /**
  * Initialize payment checkout
@@ -17,17 +15,20 @@ async function initializeCheckout(req, res, next) {
       return res.status(400).json({ success: false, message: 'bookingId is required' });
     }
 
-    const booking = await Booking.findById(bookingId)
-      .populate('user', 'name email phone')
-      .populate('service', 'title vendor category');
+    const booking = await prisma.booking.findUnique({
+      where: { id: String(bookingId) },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true } },
+        service: { select: { id: true, title: true, vendorId: true, category: true } }
+      }
+    });
 
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    // Authorization: only the tourist owner or admin can initiate checkout
-    const touristId = booking.user?._id ? booking.user._id.toString() : booking.user.toString();
-    if (touristId !== req.user.id && !['admin', 'super_admin'].includes(req.user.role)) {
+    const userId = String(req.user.id || req.user._id);
+    if (booking.userId.toString() !== userId && !['admin', 'super_admin'].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: 'Not authorized to pay for this booking' });
     }
 
@@ -35,32 +36,33 @@ async function initializeCheckout(req, res, next) {
       return res.status(400).json({ success: false, message: 'Booking is already paid' });
     }
 
-    // Check if there is an existing pending payment for this booking
-    let payment = await Payment.findOne({
-      booking: booking._id,
-      status: 'pending'
+    let payment = await prisma.payment.findFirst({
+      where: {
+        bookingId: booking.id,
+        status: 'pending'
+      }
     });
 
     const year = new Date().getFullYear();
     const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
     const txRef = payment ? payment.txRef : `LTTMS-PAY-${year}-${randomHex}`;
-
-    const vendorId = booking.vendor || (booking.service && booking.service.vendor);
+    const vendorId = booking.vendorId || booking.service?.vendorId || null;
 
     if (!payment) {
-      payment = await Payment.create({
-        booking: booking._id,
-        user: touristId,
-        vendor: vendorId,
-        service: booking.service?._id || null,
-        txRef,
-        amount: booking.totalAmount,
-        currency: booking.currency || 'ETB',
-        status: 'pending'
+      payment = await prisma.payment.create({
+        data: {
+          bookingId: booking.id,
+          userId: booking.userId,
+          vendorId,
+          serviceId: booking.service?.id || booking.serviceId || null,
+          txRef,
+          amount: booking.totalAmount,
+          currency: booking.currency || 'ETB',
+          status: 'pending'
+        }
       });
     }
 
-    // Call Chapa Hosted Checkout initialize API
     const touristName = booking.user?.name || 'Tourist Guest';
     const nameParts = touristName.trim().split(' ');
     const firstName = nameParts[0] || 'Tourist';
@@ -77,24 +79,30 @@ async function initializeCheckout(req, res, next) {
       callbackUrl,
       returnUrl,
       title: `Lake Tana - ${booking.service?.title || 'Tour Reservation'}`,
-      description: `Reservation ${booking.bookingReference || booking._id} for ${booking.guests} guest(s)`
+      description: `Reservation ${booking.bookingReference || booking.id} for ${booking.guests} guest(s)`
     });
 
-    payment.checkoutUrl = chapaResult.checkoutUrl;
-    payment.providerResponseMetadata = chapaResult.rawResponse;
-    await payment.save();
+    payment = await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        checkoutUrl: chapaResult.checkoutUrl,
+        providerResponseMetadata: chapaResult.rawResponse || undefined
+      }
+    });
 
-    booking.transactionId = txRef;
-    await booking.save({ validateBeforeSave: false });
+    await prisma.booking.update({
+      where: { id: booking.id },
+      data: { transactionId: txRef }
+    });
 
-    logger.info({ bookingId: booking._id, txRef, paymentId: payment._id }, 'Payment checkout initialized successfully');
+    logger.info({ bookingId: booking.id, txRef, paymentId: payment.id }, 'Payment checkout initialized successfully');
 
     res.status(200).json({
       success: true,
       data: {
         checkoutUrl: chapaResult.checkoutUrl,
         txRef,
-        paymentId: payment._id,
+        paymentId: payment.id,
         amount: booking.totalAmount,
         currency: booking.currency || 'ETB'
       }
@@ -125,7 +133,7 @@ async function verifyPayment(req, res, next) {
         paymentStatus: result.payment.status,
         receiptNumber: result.payment.receiptNumber,
         booking: {
-          id: result.booking?._id,
+          id: result.booking?.id,
           reference: result.booking?.bookingReference,
           status: result.booking?.status,
           paymentStatus: result.booking?.paymentStatus
@@ -140,27 +148,33 @@ async function verifyPayment(req, res, next) {
 /**
  * Process Chapa Webhook notification
  */
-async function handleWebhook(req, res, next) {
+async function handleWebhook(req, res) {
   const signature = req.headers['x-chapa-signature'];
   const rawBody = req.rawBody || JSON.stringify(req.body);
 
-  // 1. Signature verification
   const isSignatureValid = chapaService.verifyWebhookSignature(rawBody, signature);
 
   const eventPayload = req.body || {};
   const eventType = eventPayload.event || eventPayload.type || 'charge.completed';
   const txRef = eventPayload.data?.tx_ref || eventPayload.tx_ref || eventPayload.reference;
 
-  // 2. Log webhook event for audit trail
-  const paymentEvent = await PaymentEvent.create({
-    eventType,
-    provider: 'chapa',
-    rawPayload: eventPayload,
-    headers: req.headers,
-    signatureHeader: signature || null,
-    isSignatureValid,
-    processingStatus: isSignatureValid ? 'processing' : 'failed'
-  }).catch(e => logger.error({ err: e.message }, 'Failed to record PaymentEvent'));
+  let paymentEvent = null;
+  try {
+    paymentEvent = await prisma.paymentEvent.create({
+      data: {
+        eventType,
+        provider: 'chapa',
+        txRef: txRef || 'unknown',
+        headers: req.headers || {},
+        payload: eventPayload,
+        signature: signature || null,
+        signatureValid: isSignatureValid,
+        status: isSignatureValid ? 'processing' : 'failed'
+      }
+    });
+  } catch (e) {
+    logger.error({ err: e.message }, 'Failed to record PaymentEvent');
+  }
 
   if (!isSignatureValid) {
     logger.warn({ signature }, 'Rejected webhook due to invalid Chapa signature');
@@ -169,32 +183,40 @@ async function handleWebhook(req, res, next) {
 
   if (!txRef) {
     if (paymentEvent) {
-      paymentEvent.processingStatus = 'ignored';
-      await paymentEvent.save();
+      await prisma.paymentEvent.update({
+        where: { id: paymentEvent.id },
+        data: { status: 'ignored' }
+      }).catch(() => {});
     }
     return res.status(400).json({ success: false, message: 'Missing transaction reference in webhook payload' });
   }
 
   try {
     const io = req.app.get('io');
-    const result = await processPaymentVerification(txRef, { io });
+    await processPaymentVerification(txRef, { io });
 
     if (paymentEvent) {
-      paymentEvent.processingStatus = 'processed';
-      paymentEvent.relatedPayment = result.payment?._id;
-      paymentEvent.relatedBooking = result.booking?._id;
-      await paymentEvent.save();
+      await prisma.paymentEvent.update({
+        where: { id: paymentEvent.id },
+        data: {
+          status: 'processed',
+          processedAt: new Date()
+        }
+      }).catch(() => {});
     }
 
     res.status(200).json({ success: true, message: 'Webhook processed successfully' });
   } catch (error) {
     if (paymentEvent) {
-      paymentEvent.processingStatus = 'failed';
-      paymentEvent.errorMessage = error.message;
-      await paymentEvent.save();
+      await prisma.paymentEvent.update({
+        where: { id: paymentEvent.id },
+        data: {
+          status: 'failed',
+          error: error.message
+        }
+      }).catch(() => {});
     }
     logger.error({ error: error.message, txRef }, 'Error handling webhook verification');
-    // Return 200 with error flag so provider doesn't endlessly spam unprocessable callbacks
     res.status(200).json({ success: false, message: error.message });
   }
 }
@@ -205,16 +227,21 @@ async function handleWebhook(req, res, next) {
 async function getPaymentByReference(req, res, next) {
   try {
     const { txRef } = req.params;
-    const payment = await Payment.findOne({ txRef })
-      .populate('booking')
-      .populate('user', 'name email');
+    const payment = await prisma.payment.findUnique({
+      where: { txRef },
+      include: {
+        booking: true,
+        user: { select: { id: true, name: true, email: true } }
+      }
+    });
 
     if (!payment) {
       return res.status(404).json({ success: false, message: 'Payment not found' });
     }
 
-    const isOwner = payment.user && payment.user._id.toString() === req.user.id;
-    const isVendor = payment.vendor && req.user.vendorId && payment.vendor.toString() === req.user.vendorId.toString();
+    const userId = String(req.user.id || req.user._id);
+    const isOwner = payment.userId && payment.userId.toString() === userId;
+    const isVendor = payment.vendorId && req.user.vendorId && payment.vendorId.toString() === req.user.vendorId.toString();
     const isStaff = ['admin', 'super_admin', 'support'].includes(req.user.role);
 
     if (!isOwner && !isVendor && !isStaff) {
@@ -232,30 +259,42 @@ async function getPaymentByReference(req, res, next) {
  */
 async function getPaymentByBooking(req, res, next) {
   try {
-    const { bookingId } = req.params;
-    const booking = await Booking.findById(bookingId).select('paymentStatus transactionId totalAmount user');
+    const bookingId = String(req.params.bookingId);
+    const booking = await prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { id: true, paymentStatus: true, transactionId: true, totalAmount: true, userId: true }
+    });
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    const isOwner = booking.user.toString() === req.user.id;
+    const userId = String(req.user.id || req.user._id);
+    const isOwner = booking.userId.toString() === userId;
     const isStaff = ['admin', 'super_admin', 'support'].includes(req.user.role);
 
     if (!isOwner && !isStaff) {
       return res.status(403).json({ success: false, message: 'Not authorized to view this booking payment status' });
     }
 
-    const payment = await Payment.findOne({
-      $or: [
-        { booking: bookingId },
-        { txRef: booking.transactionId }
-      ]
-    }).select('-rawWebhookPayload');
+    const paymentRaw = await prisma.payment.findFirst({
+      where: {
+        OR: [
+          { bookingId },
+          ...(booking.transactionId ? [{ txRef: booking.transactionId }] : [])
+        ]
+      }
+    });
+
+    let payment = null;
+    if (paymentRaw) {
+      const { rawWebhookPayload, ...safePayment } = paymentRaw;
+      payment = safePayment;
+    }
 
     res.status(200).json({
       success: true,
       data: {
-        bookingId: booking._id,
+        bookingId: booking.id,
         paymentStatus: booking.paymentStatus,
         transactionId: booking.transactionId,
         totalAmount: booking.totalAmount,
@@ -272,18 +311,23 @@ async function getPaymentByBooking(req, res, next) {
  */
 async function getMyPayments(req, res, next) {
   try {
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
+    const userId = String(req.user.id || req.user._id);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const skip = (page - 1) * limit;
 
     const [payments, total] = await Promise.all([
-      Payment.find({ user: req.user.id })
-        .populate('booking', 'bookingReference date guests totalAmount')
-        .populate('service', 'title category')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      Payment.countDocuments({ user: req.user.id })
+      prisma.payment.findMany({
+        where: { userId },
+        include: {
+          booking: { select: { id: true, bookingReference: true, date: true, guests: true, totalAmount: true } },
+          service: { select: { id: true, title: true, category: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit
+      }),
+      prisma.payment.count({ where: { userId } })
     ]);
 
     res.status(200).json({
