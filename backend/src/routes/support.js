@@ -6,9 +6,9 @@ const {
   addMessage,
   reopenTicket
 } = require('../controllers/supportController');
-const { protect } = require('../middleware/auth');
-const validate = require('../middleware/validate');
-const { createTicketSchema, addTicketMessageSchema } = require('../validation/supportSchemas');
+const { protect } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
+const { createTicketSchema, addTicketMessageSchema } = require('../validators/supportSchemas');
 
 const router = express.Router();
 
