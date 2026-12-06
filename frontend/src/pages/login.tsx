@@ -8,6 +8,7 @@ import { Alert, Button, Input } from '@/components/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { apiClient } from '@/lib/api/client'
+import { API_ENDPOINTS } from '@/lib/api/endpoints'
 import { validateEmail, validatePassword } from '@/lib/validation/authValidation'
 
 export default function LoginPage() {
@@ -96,7 +97,7 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const { apiClient } = await import('@/lib/api/client')
-      const res = await apiClient.post<{ token: string; user: any }>('/auth/verify-2fa', {
+      const res = await apiClient.post<{ token: string; user: any }>(API_ENDPOINTS.AUTH.TWO_FACTOR_VERIFY, {
         twoFactorToken: twoFactor!.token,
         code: twoFactorCode,
       })

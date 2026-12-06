@@ -2,23 +2,21 @@
 
 Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management System (LTTMS), designed **mobile-first (360px)** alongside **desktop (1280px)** in each self-contained HTML file.
 
-> **Note on file paths:** In this repository, Next.js Pages Router files live under `frontend/pages/` (there is no `frontend/src/pages/` directory). Reusable UI primitives live under `frontend/src/components/ui/`.
-
 ---
 
 ## Wireframe Index
 
 | Screen | File | Existing Page File |
 | --- | --- | --- |
-| Home | [home.html](./home.html) | `frontend/pages/index.tsx` |
-| Explore | [explore.html](./explore.html) | `frontend/pages/explore.tsx` (also `services.tsx`, `experiences.tsx`) |
-| Service Detail | [service-detail.html](./service-detail.html) | `frontend/pages/services/[slug].tsx` |
-| Checkout | [checkout.html](./checkout.html) | `frontend/pages/checkout/[id].tsx` (also `booking/[id].tsx`, `booking/payment-status.tsx`) |
-| Login | [login.html](./login.html) | `frontend/pages/login.tsx` (also `vendor/login.tsx`) |
-| Register (Tourist) | [register-tourist.html](./register-tourist.html) | `frontend/pages/register.tsx` |
-| Register (Vendor) | [register-vendor.html](./register-vendor.html) | `frontend/pages/vendor/register.tsx` (also `vendor/onboarding.tsx`, `vendor/verification.tsx`) |
-| Vendor Dashboard | [vendor-dashboard.html](./vendor-dashboard.html) | `frontend/pages/vendor/dashboard.tsx` |
-| Admin Dashboard | [admin-dashboard.html](./admin-dashboard.html) | `frontend/pages/admin/dashboard.tsx` (also `admin/index.tsx`) |
+| Home | [home.html](./home.html) | `frontend/src/pages/index.tsx` |
+| Explore | [explore.html](./explore.html) | `frontend/src/pages/explore.tsx` (also `services.tsx`, `experiences.tsx`) |
+| Service Detail | [service-detail.html](./service-detail.html) | `frontend/src/pages/services/[slug].tsx` |
+| Checkout | [checkout.html](./checkout.html) | `frontend/src/pages/checkout/[id].tsx` (also `booking/[id].tsx`, `booking/payment-status.tsx`) |
+| Login | [login.html](./login.html) | `frontend/src/pages/login.tsx` (also `vendor/login.tsx`) |
+| Register (Tourist) | [register-tourist.html](./register-tourist.html) | `frontend/src/pages/register.tsx` |
+| Register (Vendor) | [register-vendor.html](./register-vendor.html) | `frontend/src/pages/vendor/register.tsx` (also `vendor/onboarding.tsx`, `vendor/verification.tsx`) |
+| Vendor Dashboard | [vendor-dashboard.html](./vendor-dashboard.html) | `frontend/src/pages/vendor/dashboard.tsx` |
+| Admin Dashboard | [admin-dashboard.html](./admin-dashboard.html) | `frontend/src/pages/admin/dashboard.tsx` (also `admin/index.tsx`) |
 
 ---
 
@@ -35,7 +33,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
   5. "Why Book With Us" value pillars
   6. Eco-Tourism Highlight (UNESCO Biosphere Reserve & conservation impact)
   7. Footer (Explore, Portals, Support, Payment methods)
-- **Existing Page File:** `frontend/pages/index.tsx`
+- **Existing Page File:** `frontend/src/pages/index.tsx`
 - **UI Components Used:** `Button`, `Input`, `Select`, `DatePicker`, `Card`, `Badge`, `RatingStars`
 - **States to Design:**
   - **Loading:** `Skeleton` (`variant="card"`) for Featured Services cards while listings load.
@@ -48,7 +46,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
 - **Section Order:**
   - **Mobile (360px):** Navbar -> Search bar + `Filters` trigger + Sort select -> 1-column service card grid -> `Filters` bottom sheet overlay (category, price, date, eco-badge, rating).
   - **Desktop (1280px):** Navbar -> 2-column layout: Left Filters sidebar (category, price, date, eco-badge, rating) + Right results column (count, Sort dropdown, 3-column card grid, Pagination).
-- **Existing Page File:** `frontend/pages/explore.tsx` (related: `frontend/pages/services.tsx`, `frontend/pages/experiences.tsx`)
+- **Existing Page File:** `frontend/src/pages/explore.tsx` (related: `frontend/src/pages/services.tsx`, `frontend/src/pages/experiences.tsx`)
 - **UI Components Used:** `SearchInput`, `Input`, `Select`, `Checkbox`, `DatePicker`, `Button`, `Card`, `Badge`, `Chip`, `RatingStars`, `Pagination`, `Modal` (bottom sheet on mobile)
 - **States to Design:**
   - **Loading:** Grid of `Skeleton` cards (`variant="card"` + `variant="text"`) + `Spinner` on filter change.
@@ -61,7 +59,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
 - **Section Order:**
   - **Mobile (360px):** Back/Save bar -> Gallery carousel -> Title, Rating & Eco-Badge -> Description -> Availability Calendar -> Reviews -> Vendor Card -> Sticky bottom bar (Price + `Book now`).
   - **Desktop (1280px):** Navbar/Breadcrumb -> Photo gallery grid -> 2-column body: Left (Title/Rating/Eco-Badge, Description, Availability Calendar, Reviews, Vendor Card) + Right sticky Price & Booking box.
-- **Existing Page File:** `frontend/pages/services/[slug].tsx`
+- **Existing Page File:** `frontend/src/pages/services/[slug].tsx`
 - **UI Components Used:** `Breadcrumb`, `Badge`, `RatingStars`, `Card`, `Button`, `DatePicker`, `Avatar`, `Tabs`, `Alert`
 - **States to Design:**
   - **Loading:** Full-page `Skeleton` layout for gallery, title, and booking box.
@@ -75,7 +73,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
   1. Checkout Header + 4-step progress indicator (`1. Date and guests` -> `2. Review price` -> `3. Pay` -> `4. Confirmation`)
   2. Always-visible Order Summary (compact/top summary on mobile; sticky right-hand summary on desktop showing base price, platform commission, and total due)
   3. Active Step Panel (Date & guests -> Traveler details & price review -> Payment gateway selection -> Receipt confirmation)
-- **Existing Page File:** `frontend/pages/checkout/[id].tsx` (related: `frontend/pages/booking/[id].tsx`, `frontend/pages/booking/payment-status.tsx`)
+- **Existing Page File:** `frontend/src/pages/checkout/[id].tsx` (related: `frontend/src/pages/booking/[id].tsx`, `frontend/src/pages/booking/payment-status.tsx`)
 - **UI Components Used:** `Card`, `Input`, `Textarea`, `Select`, `Button`, `Badge`, `Alert`, `Spinner`
 - **States to Design:**
   - **Loading:** `Spinner` inside payment submit `Button` (`isLoading`) and `Skeleton` while loading booking quote.
@@ -88,7 +86,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
 - **Section Order:**
   - **Mobile (360px):** Compact header (Logo + Language switcher) -> Heading -> Email & Password form -> Remember me / Forgot password -> Sign In CTA -> Tourist / Vendor sign-up links.
   - **Desktop (1280px):** Split 2-column layout: Left brand/context panel + Right centered login form.
-- **Existing Page File:** `frontend/pages/login.tsx` (also `frontend/pages/vendor/login.tsx`)
+- **Existing Page File:** `frontend/src/pages/login.tsx` (also `frontend/src/pages/vendor/login.tsx`)
 - **UI Components Used:** `Input` (including password show/hide toggle), `Checkbox`, `Button`, `Alert`, `Card`
 - **States to Design:**
   - **Loading:** `Button` `isLoading` state during authentication request.
@@ -101,7 +99,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
 - **Section Order:**
   - **Mobile (360px):** Header -> Title -> Full Name, Email, Phone, Password, Confirm Password -> Terms checkbox -> Create Account CTA -> Sign In link.
   - **Desktop (1280px):** Split 2-column layout: Left traveler benefits panel + Right registration form.
-- **Existing Page File:** `frontend/pages/register.tsx`
+- **Existing Page File:** `frontend/src/pages/register.tsx`
 - **UI Components Used:** `Input` (with password show/hide toggle), `Checkbox`, `Button`, `Alert`
 - **States to Design:**
   - **Loading:** `Button` `isLoading` state while submitting registration.
@@ -116,7 +114,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
   2. Active Step Form (left/main column on desktop; full-width on mobile)
   3. Step Summary Overview sidebar (desktop only)
   4. Back / Next navigation buttons
-- **Existing Page File:** `frontend/pages/vendor/register.tsx` (related: `frontend/pages/vendor/onboarding.tsx`, `frontend/pages/vendor/verification.tsx`)
+- **Existing Page File:** `frontend/src/pages/vendor/register.tsx` (related: `frontend/src/pages/vendor/onboarding.tsx`, `frontend/src/pages/vendor/verification.tsx`)
 - **UI Components Used:** `Input`, `Select`, `Textarea`, `Button`, `Card`, `Badge`, `Alert`
 - **States to Design:**
   - **Loading:** `Button` `isLoading` during step submission / document upload.
@@ -129,7 +127,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
 - **Section Order:**
   - **Mobile (360px):** Top bar (Drawer menu + Notifications) -> KYC Progress Banner -> Summary Cards (Bookings, Revenue, Rating) -> Recent Bookings cards.
   - **Desktop (1280px):** Left Vendor Sidebar + Main Workspace (Header with `+ Add Service` CTA -> KYC Progress Banner -> 3 Summary Cards -> Recent Bookings Table).
-- **Existing Page File:** `frontend/pages/vendor/dashboard.tsx`
+- **Existing Page File:** `frontend/src/pages/vendor/dashboard.tsx`
 - **UI Components Used:** `Card`, `Badge`, `Button`, `DataTable`, `RatingStars`, `Alert`, `Skeleton`, `EmptyState`, `ErrorState`
 - **States to Design:**
   - **Loading:** `Skeleton` for summary KPI cards and recent bookings table rows.
@@ -142,7 +140,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
 - **Section Order:**
   - **Mobile (360px):** Top bar (Menu + Role badge) -> Horizontal scrollable group pills (`Users`, `Vendors`, `Finance`, `Moderation`, `System`) -> 2x2 KPI grid -> Pending Action Queues list.
   - **Desktop (1280px):** Left Admin Sidebar grouped into `Users`, `Vendors`, `Finance`, `Moderation`, `System` -> Main Workspace (Header -> 4 KPI Cards -> Revenue/Bookings Chart + Action Queues).
-- **Existing Page File:** `frontend/pages/admin/dashboard.tsx` (also `frontend/pages/admin/index.tsx`)
+- **Existing Page File:** `frontend/src/pages/admin/dashboard.tsx` (also `frontend/src/pages/admin/index.tsx`)
 - **UI Components Used:** `Card`, `Badge`, `Button`, `DataTable`, `Tabs`, `Alert`, `Skeleton`, `EmptyState`, `ErrorState`
 - **States to Design:**
   - **Loading:** `Skeleton` for KPI cards, chart area, and action queue items.
@@ -153,7 +151,7 @@ Low-fidelity, grayscale-only wireframes for the Lake Tana Tourism Management Sys
 
 ## Admin Sidebar Menu Mapping (All 29 Existing Admin Pages)
 
-Every existing file in `frontend/pages/admin/` is mapped into the 5 sidebar groups:
+Every existing file in `frontend/src/pages/admin/` is mapped into the 5 sidebar groups:
 
 | Sidebar Group | Admin Page File | Purpose |
 | --- | --- | --- |
@@ -192,7 +190,7 @@ Every existing file in `frontend/pages/admin/` is mapped into the 5 sidebar grou
 
 ## Other Existing Pages (Outside Core 9 Wireframes)
 
-The following existing pages in `frontend/pages/` are secondary or portal subpages not covered by the 9 core wireframes:
+The following existing pages in `frontend/src/pages/` are secondary or portal subpages not covered by the 9 core wireframes:
 - **Public informational & secondary routes:** `about.tsx`, `contact.tsx`, `history.tsx`, `eco-tourism.tsx`, `destinations/index.tsx`, `destinations/[slug].tsx`, `vendors.tsx`, `vendors/[slug].tsx`, `reviews.tsx`, `booking.tsx`.
 - **Auth utility & error routes:** `forgot-password.tsx`, `reset-password/[token].tsx`, `verify-email/[token].tsx`, `404.tsx`, `forbidden.tsx`, `unauthorized.tsx`.
 - **Tourist portal subpages:** `tourist/index.tsx`, `tourist/dashboard.tsx`, `tourist/bookings/index.tsx`, `tourist/bookings/[id].tsx`, `tourist/destinations/index.tsx`, `tourist/marketplace.tsx`, `tourist/notifications.tsx`, `tourist/payments.tsx`, `tourist/profile.tsx`, `tourist/receipts.tsx`, `tourist/reviews.tsx`, `tourist/saved.tsx`, `tourist/support/index.tsx`, `tourist/support/[id].tsx`.

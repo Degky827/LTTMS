@@ -20,7 +20,7 @@ export const API_ENDPOINTS = {
     SESSIONS: '/auth/sessions',
     REVOKE_SESSION: (sessionId: string) => `/auth/sessions/${sessionId}`,
     TWO_FACTOR_ENABLE: '/auth/2fa/enable',
-    TWO_FACTOR_VERIFY: '/auth/2fa/verify',
+    TWO_FACTOR_VERIFY: '/auth/verify-2fa',
     TWO_FACTOR_DISABLE: '/auth/2fa/disable',
   },
 
