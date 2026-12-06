@@ -412,7 +412,7 @@ payments (Chapa), uploads, and admin operations.
 | Dependency | Purpose |
 |------------|---------|
 | `express` | HTTP server & routing |
-| `mongoose` | PostgreSQL ODM |
+| `@prisma/client` | PostgreSQL ORM |
 | `zod` | Request validation |
 | `jsonwebtoken` | JWT signing/verification |
 | `bcryptjs` | Password hashing |
@@ -983,7 +983,7 @@ graph TD
 | express-rate-limit | `^8.5.0` | prod | Brute-force / abuse limiting |
 | helmet | `^8.1.0` | prod | Security HTTP headers |
 | jsonwebtoken | `^9.0.2` | prod | JWT access/refresh/2FA tokens |
-| mongoose | `^8.3.4` | prod | PostgreSQL ODM |
+| @prisma/client | `^6.0.1` | prod | PostgreSQL ORM |
 | multer | `^2.1.1` | prod | Image uploads |
 | node-cache | `^5.1.2` | prod | In-memory service + idempotency caches |
 | nodemailer | `^8.0.7` | prod | Transactional email (SMTP/Ethereal) |
