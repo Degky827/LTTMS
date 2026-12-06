@@ -9,13 +9,13 @@ const {
 } = require('../controllers/categoryController');
 
 const router = express.Router();
-const { protect, authorize, optionalAuth } = require('../middleware/auth');
-const validate = require('../middleware/validate');
+const { protect, authorize, optionalAuth } = require('../middlewares/auth');
+const validate = require('../middlewares/validate');
 const {
   categoryQuerySchema,
   createCategorySchema,
   updateCategorySchema
-} = require('../validation/categorySchemas');
+} = require('../validators/categorySchemas');
 
 /**
  * @openapi
