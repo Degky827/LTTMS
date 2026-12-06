@@ -1,4 +1,6 @@
 /** @type {import('tailwindcss').Config} */
+const colors = require('tailwindcss/colors')
+
 module.exports = {
   darkMode: 'class',
   content: [
@@ -9,7 +11,25 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Core Lake Tana Brand Palette
+        // Lake Tana Design System Tokens
+        lake: {
+          DEFAULT: '#0B5D8A',
+          dark: '#083D5C',
+          light: '#E3F0F7',
+        },
+        eco: {
+          DEFAULT: '#2E7D4F',
+          light: '#E6F2EA',
+        },
+        amber: {
+          ...colors.amber,
+          DEFAULT: '#E9A23B',
+        },
+        sand: '#F6F1E7',
+        danger: '#C0392B',
+        warning: '#B7791F',
+
+        // Core Lake Tana Brand Palette (preserved)
         brand: {
           primary: '#145B46',   // Deep Lake Green
           secondary: '#1B8A83', // Lake Teal
@@ -83,24 +103,41 @@ module.exports = {
       fontFamily: {
         sans: [
           'Inter',
+          '"Noto Sans Ethiopic"',
           '-apple-system',
           'BlinkMacSystemFont',
           'Segoe UI',
           'Roboto',
-          'Noto Sans Ethiopic',
           'Abyssinica SIL',
           'sans-serif',
         ],
-        ethiopic: ['Noto Sans Ethiopic', 'Abyssinica SIL', 'sans-serif'],
+        ethiopic: ['"Noto Sans Ethiopic"', 'Abyssinica SIL', 'sans-serif'],
         heading: [
           'Inter',
+          '"Noto Sans Ethiopic"',
           '-apple-system',
           'BlinkMacSystemFont',
-          'Noto Sans Ethiopic',
           'sans-serif',
         ],
       },
+      container: {
+        center: true,
+        padding: {
+          DEFAULT: '1rem',
+          sm: '1.5rem',
+          lg: '2rem',
+        },
+        screens: {
+          sm: '640px',
+          md: '768px',
+          lg: '1024px',
+          xl: '1280px',
+          '2xl': '80rem', // 7xl (1280px)
+        },
+      },
       boxShadow: {
+        'card': '0 2px 12px -2px rgba(11, 93, 138, 0.08), 0 1px 4px -1px rgba(15, 23, 42, 0.04)',
+        'card-hover': '0 10px 24px -4px rgba(11, 93, 138, 0.12), 0 4px 8px -2px rgba(15, 23, 42, 0.06)',
         'lake-sm': '0 1px 3px rgba(20, 91, 70, 0.08)',
         'lake-md': '0 4px 12px rgba(20, 91, 70, 0.1)',
         'lake-lg': '0 10px 25px -3px rgba(20, 91, 70, 0.12), 0 4px 6px -2px rgba(20, 91, 70, 0.05)',
@@ -143,6 +180,7 @@ module.exports = {
         },
       },
       borderRadius: {
+        'card': '0.75rem',
         '4xl': '2rem',
         '5xl': '2.5rem',
       },
