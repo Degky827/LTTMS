@@ -1,0 +1,301 @@
+erDiagram
+  %% ============================================================================
+  %% LTTMS Full Entity-Relationship Diagram (27 Prisma Models)
+  %% ============================================================================
+
+  %% 1. Identity & Vendors & Eco
+  User {
+    string id PK
+    string email UK
+    string role
+    boolean isVerified
+    boolean isActive
+  }
+  RefreshToken {
+    string id PK
+    string userId FK
+    string tokenHash UK
+    string family
+    boolean isRevoked
+  }
+  Vendor {
+    string id PK
+    string userId FK,UK
+    string businessName UK
+    string status
+    string verificationStatus
+    boolean ecoCertification
+  }
+  VendorDocument {
+    string id PK
+    string vendorId FK
+    string documentType
+    string status
+    string reviewerId FK
+  }
+  VendorVerificationHistory {
+    string id PK
+    string vendorId FK
+    string actorId FK
+    string action
+  }
+  EcoBadge {
+    string id PK
+    string name UK
+    string slug UK
+    string tier
+  }
+  EcoBadgeApplication {
+    string id PK
+    string vendorId FK
+    string badgeId FK
+    string status
+    string reviewerId FK
+  }
+  EcoBadgeHistory {
+    string id PK
+    string vendorId FK
+    string badgeId FK
+    string actorId FK
+    string action
+  }
+
+  %% 2. Catalog, Bookings & Capacity
+  Category {
+    string id PK
+    string name UK
+    string slug UK
+    string parentCategoryId FK
+  }
+  Destination {
+    string id PK
+    string name UK
+    string slug UK
+    string status
+    string createdById FK
+    string updatedById FK
+  }
+  Service {
+    string id PK
+    string vendorId FK
+    string categoryRefId FK
+    string subcategoryId FK
+    string destinationId FK
+    string ecoBadgeId FK
+    float price
+    string status
+  }
+  ReservationCapacity {
+    string id PK
+    string serviceId FK
+    datetime date
+    string timeSlot
+    int remainingCapacity
+  }
+  ReservationHold {
+    string id PK
+    string holdReference UK
+    string bookingId FK
+    string serviceId FK
+    string status
+    datetime expiresAt
+  }
+  Booking {
+    string id PK
+    string bookingReference UK
+    string userId FK
+    string vendorId FK
+    string serviceId FK
+    string destinationId FK
+    string status
+    string paymentStatus
+    string idempotencyKey UK
+  }
+  BookingStatusHistory {
+    string id PK
+    string bookingId FK
+    string actorId FK
+    string previousStatus
+    string newStatus
+  }
+
+  %% 3. Payments, Finance, Reviews, Support & Audit
+  Payment {
+    string id PK
+    string bookingId FK
+    string userId FK
+    string vendorId FK
+    string serviceId FK
+    string txRef UK
+    string receiptNumber UK
+    float amount
+    string status
+  }
+  PaymentEvent {
+    string id PK
+    string eventId UK
+    string txRef
+    string eventType
+    boolean signatureValid
+    string status
+  }
+  RefundRequest {
+    string id PK
+    string refundReference UK
+    string bookingId FK
+    string paymentId FK
+    string vendorId FK
+    string userId FK
+    string reviewedById FK
+    float amount
+    string status
+  }
+  CommissionRule {
+    string id PK
+    string serviceCategoryId FK
+    string vendorId FK
+    string createdById FK
+    float rate
+    boolean isActive
+  }
+  CommissionTransaction {
+    string id PK
+    string bookingId FK
+    string paymentId FK
+    string vendorId FK
+    float commissionAmount
+    float vendorEarning
+    string status
+  }
+  VendorLedger {
+    string id PK
+    string vendorId FK
+    string entryType
+    float amount
+    float balanceAfter
+    string paymentId FK
+    string bookingId FK
+    string settlementId FK
+    string refundRequestId FK
+  }
+  Settlement {
+    string id PK
+    string vendorId FK
+    string settlementReference UK
+    float amount
+    string status
+    string requestedById FK
+    string ledgerEntryId FK
+  }
+  Review {
+    string id PK
+    string userId FK
+    string vendorId FK
+    string serviceId FK
+    string bookingId FK
+    float rating
+    string status
+  }
+  Message {
+    string id PK
+    string senderId FK
+    string receiverId FK
+    string bookingId FK
+  }
+  Notification {
+    string id PK
+    string recipientId FK
+    string senderId FK
+    string type
+    boolean isRead
+  }
+  SupportTicket {
+    string id PK
+    string ticketNumber UK
+    string userId FK
+    string assignedToId FK
+    string resolvedById FK
+    string relatedBookingId FK
+    string relatedPaymentId FK
+    string relatedVendorId FK
+    string status
+  }
+  AuditLog {
+    string id PK
+    string actorId FK
+    string action
+    string targetType
+    string targetId
+  }
+
+  %% Relationships
+  User ||--o{ RefreshToken : "owns"
+  User ||--o| Vendor : "owns"
+  User ||--o{ Vendor : "reviews"
+  User ||--o{ VendorDocument : "reviews"
+  User ||--o{ VendorVerificationHistory : "acts"
+  User ||--o{ EcoBadgeApplication : "reviews"
+  User ||--o{ EcoBadgeHistory : "acts"
+  User ||--o{ Destination : "creates/updates"
+  User ||--o{ Booking : "books"
+  User ||--o{ Booking : "cancels/rejects"
+  User ||--o{ BookingStatusHistory : "actors"
+  User ||--o{ Payment : "pays"
+  User ||--o{ RefundRequest : "requests/reviews"
+  User ||--o{ CommissionRule : "creates"
+  User ||--o{ VendorLedger : "creates"
+  User ||--o{ Settlement : "requests/approves/processes"
+  User ||--o{ Review : "authors/flags/moderates"
+  User ||--o{ Message : "sends/receives"
+  User ||--o{ Notification : "receives/sends"
+  User ||--o{ SupportTicket : "creates/assigned/resolves"
+  User ||--o{ AuditLog : "acts"
+
+  Vendor ||--o{ VendorDocument : "submits"
+  Vendor ||--o{ VendorVerificationHistory : "tracks"
+  Vendor ||--o{ EcoBadgeApplication : "applies"
+  Vendor ||--o{ EcoBadgeHistory : "tracks"
+  Vendor ||--o{ Service : "offers"
+  Vendor ||--o{ Booking : "fulfills"
+  Vendor ||--o{ Payment : "receives"
+  Vendor ||--o{ RefundRequest : "associated"
+  Vendor ||--o{ CommissionRule : "scoped_to"
+  Vendor ||--o{ CommissionTransaction : "earns"
+  Vendor ||--o{ VendorLedger : "records"
+  Vendor ||--o{ Settlement : "withdraws"
+  Vendor ||--o{ Review : "receives"
+  Vendor ||--o{ SupportTicket : "related"
+
+  EcoBadge ||--o{ EcoBadgeApplication : "applied_for"
+  EcoBadge ||--o{ EcoBadgeHistory : "logged"
+  EcoBadge ||--o{ Service : "badges"
+
+  Category ||--o{ Category : "parent_of"
+  Category ||--o{ Service : "categorizes"
+  Category ||--o{ CommissionRule : "scoped_to"
+  Destination ||--o{ Service : "hosts"
+  Destination ||--o{ Booking : "for"
+
+  Service ||--o{ ReservationCapacity : "tracks_slots"
+  Service ||--o{ ReservationHold : "holds"
+  Service ||--o{ Booking : "booked_in"
+  Service ||--o{ Payment : "paid_for"
+  Service ||--o{ Review : "reviewed_in"
+
+  Booking ||--o{ BookingStatusHistory : "logs"
+  Booking ||--o{ ReservationHold : "reserves"
+  Booking ||--o{ Payment : "paid_by"
+  Booking ||--o{ RefundRequest : "refunds"
+  Booking ||--o{ CommissionTransaction : "generates"
+  Booking ||--o{ VendorLedger : "ledger_entries"
+  Booking ||--o{ Review : "verified_by"
+  Booking ||--o{ Message : "discussed_in"
+  Booking ||--o{ SupportTicket : "related"
+
+  Payment ||--o{ RefundRequest : "refunded_via"
+  Payment ||--o{ CommissionTransaction : "settles"
+  Payment ||--o{ VendorLedger : "credits"
+  Payment ||--o{ SupportTicket : "related"
+
+  RefundRequest ||--o{ VendorLedger : "debits"
+  Settlement ||--o{ VendorLedger : "links"
