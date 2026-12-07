@@ -23,6 +23,19 @@ import {
   Spinner,
   Textarea,
 } from '@/components/ui'
+import {
+  CategoryTile,
+  EcoBadgeChip,
+  FilterPanel,
+  INITIAL_FILTER_STATE,
+  ImageGallery,
+  SearchBar,
+  SectionHeader,
+  ServiceCard,
+  ServiceCardSkeleton,
+  ServiceFilterState,
+  StickyBookBar,
+} from '@/components/services'
 
 export const getStaticProps: GetStaticProps = async () => {
   if (process.env.NODE_ENV === 'production') {
@@ -49,6 +62,7 @@ export default function DesignSystemPage() {
   const [selectedCategory, setSelectedCategory] = useState('')
   const [showChip, setShowChip] = useState(true)
   const [showDismissibleAlert, setShowDismissibleAlert] = useState(true)
+  const [filterState, setFilterState] = useState<ServiceFilterState>(INITIAL_FILTER_STATE)
 
   if (process.env.NODE_ENV === 'production') {
     return null
@@ -350,6 +364,77 @@ export default function DesignSystemPage() {
                 </div>
               </CardContent>
             </Card>
+          </section>
+
+          {/* Public Service Components */}
+          <section className="space-y-6 pb-16">
+            <SectionHeader
+              title={t('servicesComponents.designSystemSectionTitle', 'Public Service Components')}
+              subtitle={t(
+                'servicesComponents.designSystemSectionDesc',
+                'Reusable mobile-first components for Home, Explore, and Service Detail.'
+              )}
+              actionLabel={t('common.viewAll', 'View All')}
+              actionHref="/explore"
+            />
+
+            <div className="flex flex-wrap gap-3">
+              <EcoBadgeChip name={t('servicesComponents.ecoCertified', 'Eco Certified')} tier="gold" />
+              <EcoBadgeChip tier="silver" />
+              <EcoBadgeChip tier="platinum" size="md" />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <CategoryTile name="Boat Tours" slug="boat-tours" count={12} isActive />
+              <CategoryTile name="Island Monasteries" slug="monasteries" count={8} />
+            </div>
+
+            <div className="space-y-4">
+              <SearchBar variant="hero" categories={[{ name: 'Boat Tours', slug: 'boat-tours' }]} />
+              <SearchBar variant="compact" />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6 items-start">
+              <FilterPanel
+                value={filterState}
+                onChange={setFilterState}
+                categories={[{ name: 'Boat Tours', slug: 'boat-tours' }, { name: 'Eco-Lodges', slug: 'eco-lodges' }]}
+              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <ServiceCard
+                  service={{
+                    _id: 'demo-svc-1',
+                    slug: 'zege-monastery-eco-boat',
+                    title: 'Zege Peninsula & Ura Kidane Mihret Boat Tour',
+                    category: 'Boat Tours',
+                    location: 'Bahir Dar Pier',
+                    rating: 4.8,
+                    reviewCount: 24,
+                    price: 1500,
+                    currency: 'ETB',
+                    ecoFriendly: true,
+                    images: [{ url: '/images/LakeTana.jpg', caption: 'Lake Tana Boat' }],
+                  }}
+                />
+                <ServiceCardSkeleton />
+              </div>
+            </div>
+
+            <div className="max-w-2xl">
+              <ImageGallery
+                title="Lake Tana Gallery"
+                images={[
+                  { url: '/images/LakeTana.jpg', caption: 'Lake Tana' },
+                  { url: '/images/fixedbgforhomepage.jpg', caption: 'Zege Peninsula' },
+                ]}
+              />
+            </div>
+
+            <StickyBookBar
+              price={1500}
+              currency="ETB"
+              onBookNow={() => undefined}
+            />
           </section>
         </div>
       </div>
