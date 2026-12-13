@@ -72,6 +72,8 @@ model User {
   resolvedTickets           SupportTicket[]           @relation("TicketResolver")
   refreshTokens             RefreshToken[]
   consents                  Consent[]
+  deletionRequests          DeletionRequest[]         @relation("DeletionRequester")
+  reviewedDeletionRequests  DeletionRequest[]         @relation("DeletionReviewer")
   auditLogs                 AuditLog[]
   createdDestinations       Destination[]             @relation("DestinationCreator")
   updatedDestinations       Destination[]             @relation("DestinationUpdater")
@@ -115,6 +117,25 @@ model Consent {
 
   @@index([userId, purpose, timestamp(sort: Desc)])
   @@map("consents")
+}
+
+model DeletionRequest {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  reason      String?
+  status      String    @default("pending")
+  reviewerId  String?   @map("reviewer_id")
+  reviewNotes String?   @map("review_notes")
+  reviewedAt  DateTime? @map("reviewed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user     User  @relation("DeletionRequester", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer User? @relation("DeletionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([userId])
+  @@map("deletion_requests")
 }
 
 // ============================================================================

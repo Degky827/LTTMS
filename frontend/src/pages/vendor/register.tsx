@@ -380,16 +380,21 @@ export default function VendorRegisterPage() {
                     error={errors.email}
                     placeholder="vendor@laketana.et"
                   />
-                  <Input
-                    label={t('auth.phone', 'Phone Number')}
-                    type="tel"
-                    name="phone"
-                    required
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    error={errors.phone}
-                    placeholder="+251 9XX XXX XXX"
-                  />
+                  <div>
+                    <Input
+                      label={t('auth.phone', 'Phone Number')}
+                      type="tel"
+                      name="phone"
+                      required
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      error={errors.phone}
+                      placeholder="+251 9XX XXX XXX"
+                    />
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Why we ask: Used to contact you about bookings and urgent Lake Tana weather or safety alerts.
+                    </p>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input
                       label={t('auth.password', 'Password')}
@@ -489,17 +494,22 @@ export default function VendorRegisterPage() {
 
               {step === 3 && (
                 <div className="space-y-4">
-                  <Input
-                    label="Trade Licence Number"
-                    name="tradeLicenseNumber"
-                    required
-                    value={formData.tradeLicenseNumber}
-                    onChange={(e) =>
-                      setFormData({ ...formData, tradeLicenseNumber: e.target.value })
-                    }
-                    error={errors.tradeLicenseNumber}
-                    placeholder="e.g. TL-AMH-2026-1042"
-                  />
+                  <div>
+                    <Input
+                      label="Trade Licence Number"
+                      name="tradeLicenseNumber"
+                      required
+                      value={formData.tradeLicenseNumber}
+                      onChange={(e) =>
+                        setFormData({ ...formData, tradeLicenseNumber: e.target.value })
+                      }
+                      error={errors.tradeLicenseNumber}
+                      placeholder="e.g. TL-AMH-2026-1042"
+                    />
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Why we ask: Required by Ethiopian tourism regulations to verify licensed operators before publishing services.
+                    </p>
+                  </div>
                   <Input
                     label={
                       TOURISM_LICENSE_REQUIRED.has(formData.businessType)

@@ -305,6 +305,7 @@ export default function VendorVerificationPage() {
                     <li>Must be clear, legible, and uncropped.</li>
                     <li>Boat permits must show active maritime safety inspection.</li>
                     <li>Guide credentials must be recognized by the Amhara Tourism Bureau.</li>
+                    <li>Why we ask: Owner ID and licence scans are stored privately and viewed only by authorized admins/DPO for KYC verification.</li>
                   </ul>
                 </div>
               </Card>

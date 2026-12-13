@@ -231,20 +231,25 @@ export default function RegisterPage() {
               placeholder="traveler@laketana.et"
             />
 
-            <Input
-              label={t('auth.phoneOptional', 'Phone Number (optional)')}
-              type="tel"
-              name="phone"
-              autoComplete="tel"
-              value={form.phone}
-              onChange={(e) => {
-                setForm({ ...form, phone: e.target.value })
-                if (errors.phone) validateField('phone', e.target.value)
-              }}
-              onBlur={(e) => validateField('phone', e.target.value)}
-              error={errors.phone}
-              placeholder="+251 9XX XXX XXX"
-            />
+            <div>
+              <Input
+                label={t('auth.phoneOptional', 'Phone Number (optional)')}
+                type="tel"
+                name="phone"
+                autoComplete="tel"
+                value={form.phone}
+                onChange={(e) => {
+                  setForm({ ...form, phone: e.target.value })
+                  if (errors.phone) validateField('phone', e.target.value)
+                }}
+                onBlur={(e) => validateField('phone', e.target.value)}
+                error={errors.phone}
+                placeholder="+251 9XX XXX XXX"
+              />
+              <p className="text-[11px] text-text-muted mt-1">
+                {t('auth.whyAskPhone', 'Why we ask: Used only for booking updates if you choose to share it.')}
+              </p>
+            </div>
 
             <Select
               label={t('auth.preferredLanguage', 'Preferred Language')}

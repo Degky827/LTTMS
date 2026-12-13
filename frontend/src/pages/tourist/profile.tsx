@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge'
 import { useAuth } from '@/contexts/AuthContext'
 import { apiClient } from '@/lib/api/client'
 import { useToast } from '@/components/feedback/ToastProvider'
+import { PrivacyDataCard } from '@/components/privacy/PrivacyDataCard'
 
 export default function TouristProfileSettingsPage() {
   const { user, updateUser } = useAuth()
@@ -221,6 +222,9 @@ export default function TouristProfileSettingsPage() {
                       placeholder="+251 91 234 5678"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-surface-border bg-surface-muted text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
                     />
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Why we ask: Used only to send booking confirmations and urgent trip updates.
+                    </p>
                   </div>
 
                   <div className="pt-2">
@@ -297,6 +301,8 @@ export default function TouristProfileSettingsPage() {
                 </form>
               </CardContent>
             </Card>
+
+            <PrivacyDataCard />
           </div>
         </div>
       </TouristLayout>

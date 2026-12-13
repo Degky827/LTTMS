@@ -8,6 +8,11 @@ const {
   enableTwoFactor, disableTwoFactor, verifyTwoFactor,
   getPendingGuestBookings, linkGuestBookings
 } = require('../controllers/authController');
+const {
+  exportMyData,
+  requestAccountDeletion,
+  getMyDeletionRequests
+} = require('../controllers/privacyController');
 const { protect } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
 const {
@@ -526,5 +531,9 @@ router.post('/disable-2fa', protect, disableTwoFactor);
 
 router.get('/guest-bookings/pending', protect, getPendingGuestBookings);
 router.post('/guest-bookings/link', protect, linkGuestBookings);
+
+router.get('/me/export', protect, exportMyData);
+router.get('/me/deletion-request', protect, getMyDeletionRequests);
+router.post('/me/deletion-request', protect, requestAccountDeletion);
 
 module.exports = router;

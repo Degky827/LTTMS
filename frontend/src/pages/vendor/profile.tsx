@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { vendorService } from '@/features/vendors/services/vendorService'
 import { mediaUploadService } from '@/features/vendors/services/mediaUploadService'
 import { useToast } from '@/contexts/ToastContext'
+import { PrivacyDataCard } from '@/components/privacy/PrivacyDataCard'
 
 export default function VendorProfilePage() {
   const { toast } = useToast()
@@ -423,6 +424,10 @@ export default function VendorProfilePage() {
             </Button>
           </div>
         </form>
+
+        <div className="mt-6">
+          <PrivacyDataCard />
+        </div>
       </VendorLayout>
     </ProtectedRoute>
   )
