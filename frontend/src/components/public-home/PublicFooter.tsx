@@ -106,6 +106,26 @@ export const PublicFooter: React.FC = () => {
                   {t('footer.biosphereHistory', 'Biosphere Reserve History')}
                 </Link>
               </li>
+              <li>
+                <Link href="/faq" className="text-lake-light/85 hover:text-white hover:underline transition-colors">
+                  {t('footer.faq', 'FAQ')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" className="text-lake-light/85 hover:text-white hover:underline transition-colors">
+                  {t('footer.privacyNotice', 'Privacy Notice')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="text-lake-light/85 hover:text-white hover:underline transition-colors">
+                  {t('footer.terms', 'Terms')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/booking/lookup" className="text-lake-light/85 hover:text-white hover:underline transition-colors">
+                  {t('footer.manageBooking', 'Manage Guest Booking')}
+                </Link>
+              </li>
               <li className="pt-2 border-t border-white/10">
                 <span className="block text-lake-light/70 text-[11px]">
                   {t('footer.address', 'Bahir Dar, Amhara Region, Ethiopia')}
@@ -131,8 +151,13 @@ export const PublicFooter: React.FC = () => {
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-8 border-t border-white/15 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-lake-light/80">
-          <div>
-            © {new Date().getFullYear()} {t('footer.copyright', 'Lake Tana Tourism Management System (LTTMS). All rights reserved.')}
+          <div className="space-y-1 text-center md:text-left">
+            <div>
+              © {new Date().getFullYear()} {t('footer.copyright', 'Lake Tana Tourism Management System (LTTMS). All rights reserved.')}
+            </div>
+            <p className="text-[11px] text-amber/90 font-semibold">
+              {t('footer.paymentProviderNotice', 'Payments are processed by a licensed Ethiopian payment provider.')}
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
