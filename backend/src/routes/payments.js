@@ -71,8 +71,10 @@ const router = express.Router();
  *       200:
  *         description: Checkout session initialized successfully
  */
+const { guestBookingLimiter } = require('../middlewares/rateLimiters');
 router.post('/checkout', protect, paymentController.initializeCheckout);
 router.post('/initialize', protect, paymentController.initializeCheckout);
+router.post('/guest/initialize', guestBookingLimiter, paymentController.initializeGuestCheckout);
 
 /**
  * @openapi

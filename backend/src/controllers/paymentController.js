@@ -28,7 +28,7 @@ async function initializeCheckout(req, res, next) {
     }
 
     const userId = String(req.user.id || req.user._id);
-    if (booking.userId.toString() !== userId && !['admin', 'super_admin'].includes(req.user.role)) {
+    if (booking.userId && booking.userId.toString() !== userId && !['admin', 'super_admin'].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: 'Not authorized to pay for this booking' });
     }
 
@@ -358,8 +358,113 @@ async function getReceipt(req, res, next) {
   }
 }
 
+/**
+ * Initialize guest payment checkout (no login required, verified by guestToken)
+ */
+async function initializeGuestCheckout(req, res, next) {
+  try {
+    const { bookingId, guestToken, callbackUrl, returnUrl } = req.body;
+    if (!bookingId || !guestToken) {
+      return res.status(400).json({ success: false, message: 'bookingId and guestToken are required' });
+    }
+
+    const booking = await prisma.booking.findUnique({
+      where: { id: String(bookingId) },
+      include: {
+        service: { select: { id: true, title: true, vendorId: true, category: true } }
+      }
+    });
+
+    if (!booking || !booking.isGuest || booking.guestAccessToken !== String(guestToken)) {
+      return res.status(403).json({ success: false, message: 'Invalid or unauthorized guest booking token' });
+    }
+
+    if (booking.status === 'cancelled' || booking.status === 'expired') {
+      return res.status(400).json({ success: false, message: 'This booking is no longer active' });
+    }
+
+    if (booking.holdExpiresAt && new Date(booking.holdExpiresAt).getTime() < Date.now() && booking.paymentStatus !== 'paid') {
+      return res.status(409).json({
+        success: false,
+        message: 'Your 15-minute reservation hold has expired. Please start a new reservation.'
+      });
+    }
+
+    if (booking.paymentStatus === 'paid') {
+      return res.status(400).json({ success: false, message: 'Booking is already paid' });
+    }
+
+    let payment = await prisma.payment.findFirst({
+      where: { bookingId: booking.id, status: 'pending' }
+    });
+
+    const year = new Date().getFullYear();
+    const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const txRef = payment ? payment.txRef : `LTTMS-PAY-${year}-${randomHex}`;
+    const vendorId = booking.vendorId || booking.service?.vendorId || null;
+
+    if (!payment) {
+      payment = await prisma.payment.create({
+        data: {
+          bookingId: booking.id,
+          userId: null,
+          vendorId,
+          serviceId: booking.service?.id || booking.serviceId || null,
+          txRef,
+          amount: booking.totalAmount,
+          currency: booking.currency || 'ETB',
+          status: 'pending'
+        }
+      });
+    }
+
+    const guestName = booking.guestName || booking.contactInformation?.fullName || 'Lake Tana Guest';
+    const nameParts = guestName.trim().split(' ');
+    const firstName = nameParts[0] || 'Guest';
+    const lastName = nameParts.slice(1).join(' ') || 'Traveler';
+
+    const chapaResult = await chapaService.initializePayment({
+      amount: booking.totalAmount,
+      currency: booking.currency || 'ETB',
+      email: booking.guestEmail || booking.contactInformation?.email || 'guest@laketana.com',
+      firstName,
+      lastName,
+      phone: booking.guestPhone || booking.contactInformation?.phone || '',
+      txRef,
+      callbackUrl,
+      returnUrl,
+      title: `Lake Tana - ${booking.service?.title || 'Tour Reservation'}`,
+      description: `Guest Reservation ${booking.bookingReference || booking.id} for ${booking.guests} guest(s)`
+    });
+
+    payment = await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        checkoutUrl: chapaResult.checkoutUrl,
+        providerResponseMetadata: chapaResult.rawResponse || undefined
+      }
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Guest checkout initialized successfully',
+      data: {
+        paymentId: payment.id,
+        txRef: payment.txRef,
+        checkoutUrl: payment.checkoutUrl,
+        amount: payment.amount,
+        currency: payment.currency
+      }
+    });
+  } catch (err) {
+    logger.error({ err: err.message }, 'Guest checkout initialization failed');
+    return next(err);
+  }
+}
+
 module.exports = {
   initializeCheckout,
+  initializeGuestCheckout,
   verifyPayment,
   handleWebhook,
   getPaymentByReference,
