@@ -69,26 +69,52 @@ export interface AdminAssignRolePayload {
   role: 'tourist' | 'vendor' | 'support' | 'admin' | 'super_admin'
 }
 
+export interface AdminVendorDocument {
+  id?: string
+  documentType?: string
+  originalFilename?: string
+  mimeType?: string
+  fileSize?: number
+  status?: string
+  createdAt?: string
+  type?: string
+  name?: string
+  url?: string
+  verified?: boolean
+  uploadedAt?: string
+}
+
+export interface AdminVendorVerificationHistoryItem {
+  id: string
+  action: string
+  previousStatus?: string | null
+  newStatus?: string | null
+  reason?: string | null
+  notes?: string | null
+  createdAt: string
+  actor?: {
+    id?: string
+    name?: string
+    role?: string
+  } | null
+}
+
 export interface AdminVendor {
   _id: string
+  id?: string
   businessName: string
   businessType?: string
   description?: string
   location?: any
   contactEmail?: string
   contactPhone?: string
-  status: 'pending' | 'approved' | 'rejected' | 'suspended' | 'blacklisted'
+  status: 'pending' | 'under_review' | 'approved' | 'rejected' | 'suspended' | 'blacklisted'
   verificationStatus?: 'pending' | 'under_review' | 'approved' | 'rejected'
   rejectionReason?: string
   approvedAt?: string
   ecoCertification?: boolean
-  documents?: Array<{
-    type: string
-    name: string
-    url: string
-    verified?: boolean
-    uploadedAt: string
-  }>
+  documents?: AdminVendorDocument[]
+  verificationHistory?: AdminVendorVerificationHistoryItem[]
   user: {
     _id: string
     name: string

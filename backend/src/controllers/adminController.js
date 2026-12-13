@@ -2,6 +2,7 @@ const { prisma } = require('../config/database');
 const logger = require('../utils/logger');
 const sendEmail = require('../utils/email');
 const authService = require('../services/authService');
+const { recordAuditLog } = require('../utils/auditLogger');
 
 const audit = (action, adminId, details = {}) => {
   logger.info({ action, adminId, ...details, timestamp: new Date().toISOString() }, 'ADMIN_AUDIT');
@@ -20,7 +21,12 @@ exports.getVendors = async (req, res) => {
       prisma.vendor.findMany({
         where,
         include: {
-          user: { select: { id: true, name: true, email: true, phone: true, createdAt: true } }
+          user: { select: { id: true, name: true, email: true, phone: true, createdAt: true } },
+          documents: { orderBy: { createdAt: 'desc' } },
+          verificationHistory: {
+            include: { actor: { select: { id: true, name: true, role: true } } },
+            orderBy: { createdAt: 'desc' }
+          }
         },
         orderBy: { createdAt: 'desc' },
         skip,
@@ -68,26 +74,71 @@ exports.updateVendorStatus = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid status' });
     }
 
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+    if (['approved', 'rejected', 'suspended'].includes(status) && !trimmedReason) {
+      return res.status(400).json({
+        success: false,
+        message: `A reason is required when marking a vendor as ${status}`
+      });
+    }
+
     const existing = await prisma.vendor.findUnique({ where: { id: String(req.params.id) } });
     if (!existing) return res.status(404).json({ success: false, message: 'Vendor not found' });
 
-    const updateData = { status };
-    if (status === 'rejected') updateData.rejectionReason = reason || '';
+    const adminId = String(req.user.id || req.user._id);
+    const updateData = {
+      status,
+      reviewedById: adminId,
+      reviewedAt: new Date()
+    };
+    if (trimmedReason) {
+      updateData.adminNotes = trimmedReason;
+    }
+    if (status === 'rejected') {
+      updateData.rejectionReason = trimmedReason;
+      updateData.verificationStatus = 'rejected';
+    }
+    if (status === 'suspended') {
+      updateData.suspendedReason = trimmedReason;
+      updateData.suspendedAt = new Date();
+    }
     if (status === 'approved') {
       updateData.approvedAt = new Date();
       updateData.verificationStatus = 'approved';
+      updateData.rejectionReason = null;
     }
 
     const vendor = await prisma.vendor.update({
       where: { id: existing.id },
       data: updateData,
-      include: { user: { select: { id: true, name: true, email: true } } }
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        documents: { orderBy: { createdAt: 'desc' } },
+        verificationHistory: {
+          include: { actor: { select: { id: true, name: true, role: true } } },
+          orderBy: { createdAt: 'desc' }
+        }
+      }
     });
 
     if (status === 'approved') {
       await prisma.user.update({ where: { id: vendor.userId }, data: { role: 'vendor' } });
     } else if (['rejected', 'suspended', 'blacklisted'].includes(status)) {
       await prisma.user.update({ where: { id: vendor.userId }, data: { role: 'tourist' } });
+    }
+
+    if (typeof prisma.vendorVerificationHistory?.create === 'function') {
+      await prisma.vendorVerificationHistory.create({
+        data: {
+          vendorId: vendor.id,
+          action: status,
+          previousStatus: existing.status,
+          newStatus: status,
+          actorId: adminId,
+          reason: trimmedReason || null,
+          notes: trimmedReason || `Vendor status updated to ${status}`
+        }
+      });
     }
 
     if (vendor.user?.email) {
@@ -99,13 +150,24 @@ exports.updateVendorStatus = async (req, res) => {
         context: {
           name: vendor.user.name,
           businessName: vendor.businessName,
-          reason,
+          reason: trimmedReason,
           url: `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/vendor/dashboard`
         }
       }).catch(() => {});
     }
 
-    audit('vendor.status.update', req.user.id || req.user._id, { vendorId: vendor.id, status });
+    audit('vendor.status.update', adminId, { vendorId: vendor.id, status, reason: trimmedReason });
+    await recordAuditLog({
+      actorId: adminId,
+      action: `vendor.kyc.${status}`,
+      targetType: 'Vendor',
+      targetId: vendor.id,
+      previousState: { status: existing.status, verificationStatus: existing.verificationStatus },
+      newState: { status: vendor.status, verificationStatus: vendor.verificationStatus },
+      metadata: { reason: trimmedReason },
+      req
+    });
+
     res.json({ success: true, data: vendor });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -349,7 +411,17 @@ exports.assignRole = async (req, res) => {
 
     await authService.revokeAllUserTokens(updatedUser.id, 'role_assigned');
 
-    audit('user.role.assign', req.user.id || req.user._id, { targetUserId: updatedUser.id, role });
+    const adminId = String(req.user.id || req.user._id);
+    audit('user.role.assign', adminId, { targetUserId: updatedUser.id, role });
+    await recordAuditLog({
+      actorId: adminId,
+      action: 'user.role.assign',
+      targetType: 'User',
+      targetId: updatedUser.id,
+      previousState: { role: user.role },
+      newState: { role },
+      req
+    });
 
     res.json({
       success: true,

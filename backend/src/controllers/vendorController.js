@@ -1,6 +1,9 @@
 const { prisma } = require('../config/database');
+const path = require('path');
+const { getKycStorage, extractKycKey } = require('../services/storage');
 const logger = require('../utils/logger');
 const sendEmail = require('../utils/email');
+const { recordAuditLog } = require('../utils/auditLogger');
 
 const slugify = (text) => {
   return text
@@ -355,6 +358,115 @@ exports.uploadVerificationDocument = async (req, res) => {
   }
 };
 
+// @desc    Download private KYC verification document (Owner vendor or Admin/DPO only)
+// @route   GET /api/v1/vendors/verification/documents/:documentId/download
+// @access  Private (Owner vendor or Admin/SuperAdmin/DPO)
+exports.downloadVerificationDocument = async (req, res) => {
+  try {
+    const documentId = String(req.params.documentId);
+    const doc = await prisma.vendorDocument.findUnique({
+      where: { id: documentId },
+      include: { vendor: { select: { id: true, userId: true } } }
+    });
+
+    if (!doc || !doc.vendor) {
+      return res.status(404).json({ success: false, message: 'Verification document not found' });
+    }
+
+    const requesterId = String(req.user.id || req.user._id);
+    const isAdminOrDpo = ['admin', 'super_admin', 'dpo'].includes(req.user.role);
+    const isOwner = doc.vendor.userId && doc.vendor.userId.toString() === requesterId;
+
+    if (!isAdminOrDpo && !isOwner) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: You are not authorized to download this KYC document'
+      });
+    }
+
+    const key = extractKycKey(doc.fileUrl);
+    const storage = getKycStorage();
+    const safeFilename = path.basename(doc.originalFilename || key).replace(/"/g, '');
+
+    if (req.query.mode === 'url' && storage.driver === 's3') {
+      const ttl = Number(process.env.S3_PRESIGN_TTL_SECONDS || 90);
+      const signedUrl = await storage.getSignedUrl(key, ttl, {
+        contentType: doc.mimeType,
+        originalFilename: safeFilename
+      });
+      return res.status(200).json({
+        success: true,
+        url: signedUrl,
+        expiresInSeconds: ttl
+      });
+    }
+
+    const existsInfo = await storage.exists(key);
+    if (!existsInfo.exists) {
+      return res.status(404).json({
+        success: false,
+        message: 'Document file not found in private storage'
+      });
+    }
+
+    const stream = await storage.getStream(key);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
+    if (typeof stream.pipe === 'function') {
+      return stream.pipe(res);
+    }
+    const chunks = [];
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+    }
+    return res.send(Buffer.concat(chunks));
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, message: err.message });
+  }
+};
+
+// @desc    Delete a KYC verification document and its stored object
+// @route   DELETE /api/v1/vendors/verification/documents/:documentId
+// @access  Private (Owner vendor or Admin/SuperAdmin/DPO)
+exports.deleteVerificationDocument = async (req, res) => {
+  try {
+    const documentId = String(req.params.documentId);
+    const doc = await prisma.vendorDocument.findUnique({
+      where: { id: documentId },
+      include: { vendor: { select: { id: true, userId: true } } }
+    });
+
+    if (!doc || !doc.vendor) {
+      return res.status(404).json({ success: false, message: 'Verification document not found' });
+    }
+
+    const requesterId = String(req.user.id || req.user._id);
+    const isAdminOrDpo = ['admin', 'super_admin', 'dpo'].includes(req.user.role);
+    const isOwner = doc.vendor.userId && doc.vendor.userId.toString() === requesterId;
+
+    if (!isAdminOrDpo && !isOwner) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied: You are not authorized to delete this KYC document'
+      });
+    }
+
+    const key = extractKycKey(doc.fileUrl);
+    const storage = getKycStorage();
+    await storage.delete(key);
+
+    await prisma.vendorDocument.delete({ where: { id: documentId } });
+
+    return res.status(200).json({
+      success: true,
+      message: 'KYC document deleted from database and object storage'
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+};
+
 // @desc    Vendor view KYC verification status and document list
 // @route   GET /api/v1/vendors/verification/status
 // @access  Private (Vendor)
@@ -459,6 +571,14 @@ exports.submitVerification = async (req, res) => {
 exports.approveVendor = async (req, res) => {
   try {
     const id = String(req.params.id);
+    const trimmedReason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+    if (!trimmedReason) {
+      return res.status(400).json({
+        success: false,
+        message: 'An approval reason is required'
+      });
+    }
+
     const existing = await prisma.vendor.findUnique({
       where: { id },
       include: { user: true }
@@ -480,7 +600,7 @@ exports.approveVendor = async (req, res) => {
         rejectionReason: null,
         reviewedById: adminId,
         reviewedAt: new Date(),
-        ...(req.body.notes ? { adminNotes: req.body.notes } : {})
+        adminNotes: req.body.notes || trimmedReason
       },
       include: { user: true }
     });
@@ -504,13 +624,26 @@ exports.approveVendor = async (req, res) => {
         previousStatus,
         newStatus: 'approved',
         actorId: adminId,
-        notes: req.body.notes || 'Vendor application approved by administrator'
+        reason: trimmedReason,
+        notes: req.body.notes || trimmedReason
       }
+    });
+
+    await recordAuditLog({
+      actorId: adminId,
+      action: 'vendor.kyc.approved',
+      targetType: 'Vendor',
+      targetId: vendor.id,
+      previousState: { status: previousStatus, verificationStatus: existing.verificationStatus },
+      newState: { status: 'approved', verificationStatus: 'approved' },
+      metadata: { reason: trimmedReason },
+      req
     });
 
     logger.info({
       action: 'vendor.approved',
       vendorId: vendor.id,
+      reason: trimmedReason,
       adminId
     }, 'Vendor approved');
 
@@ -522,6 +655,7 @@ exports.approveVendor = async (req, res) => {
         context: {
           name: vendor.user.name,
           businessName: vendor.businessName,
+          reason: trimmedReason,
           url: `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/vendor/dashboard`
         }
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send approval email'));
@@ -545,7 +679,8 @@ exports.rejectVendor = async (req, res) => {
     const id = String(req.params.id);
     const { reason, notes } = req.body;
 
-    if (!reason) {
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!trimmedReason) {
       return res.status(400).json({
         success: false,
         message: 'A rejection reason is required'
@@ -568,7 +703,7 @@ exports.rejectVendor = async (req, res) => {
       data: {
         status: 'rejected',
         verificationStatus: 'rejected',
-        rejectionReason: reason,
+        rejectionReason: trimmedReason,
         reviewedById: adminId,
         reviewedAt: new Date(),
         ...(notes ? { adminNotes: notes } : {})
@@ -590,15 +725,26 @@ exports.rejectVendor = async (req, res) => {
         previousStatus,
         newStatus: 'rejected',
         actorId: adminId,
-        reason,
-        notes: notes || reason
+        reason: trimmedReason,
+        notes: notes || trimmedReason
       }
+    });
+
+    await recordAuditLog({
+      actorId: adminId,
+      action: 'vendor.kyc.rejected',
+      targetType: 'Vendor',
+      targetId: vendor.id,
+      previousState: { status: previousStatus, verificationStatus: existing.verificationStatus },
+      newState: { status: 'rejected', verificationStatus: 'rejected' },
+      metadata: { reason: trimmedReason },
+      req
     });
 
     logger.info({
       action: 'vendor.rejected',
       vendorId: vendor.id,
-      reason,
+      reason: trimmedReason,
       adminId
     }, 'Vendor rejected');
 
@@ -610,7 +756,7 @@ exports.rejectVendor = async (req, res) => {
         context: {
           name: vendor.user.name,
           businessName: vendor.businessName,
-          reason
+          reason: trimmedReason
         }
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send rejection email'));
     }
@@ -633,7 +779,8 @@ exports.suspendVendor = async (req, res) => {
     const id = String(req.params.id);
     const { reason, notes } = req.body;
 
-    if (!reason) {
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!trimmedReason) {
       return res.status(400).json({
         success: false,
         message: 'A suspension reason is required'
@@ -655,7 +802,7 @@ exports.suspendVendor = async (req, res) => {
       where: { id },
       data: {
         status: 'suspended',
-        suspendedReason: reason,
+        suspendedReason: trimmedReason,
         suspendedAt: new Date(),
         ...(notes ? { adminNotes: notes } : {})
       },
@@ -674,17 +821,41 @@ exports.suspendVendor = async (req, res) => {
         previousStatus,
         newStatus: 'suspended',
         actorId: adminId,
-        reason,
-        notes: notes || reason
+        reason: trimmedReason,
+        notes: notes || trimmedReason
       }
+    });
+
+    await recordAuditLog({
+      actorId: adminId,
+      action: 'vendor.kyc.suspended',
+      targetType: 'Vendor',
+      targetId: vendor.id,
+      previousState: { status: previousStatus, verificationStatus: existing.verificationStatus },
+      newState: { status: 'suspended', verificationStatus: existing.verificationStatus },
+      metadata: { reason: trimmedReason },
+      req
     });
 
     logger.warn({
       action: 'vendor.suspended',
       vendorId: vendor.id,
-      reason,
+      reason: trimmedReason,
       adminId
     }, 'Vendor suspended and active services made unavailable');
+
+    if (vendor.user?.email) {
+      await sendEmail({
+        to: vendor.user.email,
+        subject: 'Vendor Account Suspended - Lake Tana Tourism',
+        template: 'vendor-rejected',
+        context: {
+          name: vendor.user.name,
+          businessName: vendor.businessName,
+          reason: trimmedReason
+        }
+      }).catch(err => logger.warn({ err: err.message }, 'Failed to send suspension email'));
+    }
 
     res.status(200).json({
       success: true,

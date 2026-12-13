@@ -7,6 +7,7 @@ const logger = require('../utils/logger');
 const sendEmail = require('../utils/email');
 const { blacklistToken } = require('../middlewares/auth');
 const authService = require('../services/authService');
+const { recordAuditLog } = require('../utils/auditLogger');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION = 30 * 60 * 1000; // 30 minutes
@@ -36,10 +37,10 @@ const sendTokenResponse = async (user, statusCode, res, rememberMe = false, reqC
   const tokenData = await authService.issueTokenPair(user, rememberMe, reqContext);
   const { accessToken, refreshToken } = tokenData;
 
-  const accessMaxAge = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 15 * 60 * 1000;
+  const accessMaxAge = 15 * 60 * 1000; // Always 15 minutes
   const refreshMaxAge = rememberMe ? 90 * 24 * 60 * 60 * 1000 : 30 * 24 * 60 * 60 * 1000;
 
-  const secure = process.env.NODE_ENV === 'production';
+  const secure = process.env.NODE_ENV === 'production' || Boolean(reqContext.isHttps);
   const cookieOptions = {
     httpOnly: true,
     secure,
@@ -53,8 +54,19 @@ const sendTokenResponse = async (user, statusCode, res, rememberMe = false, reqC
   logger.info({ userId: user.id || user._id, role: user.role }, 'Auth token issued');
 
   const safeUser = authService.sanitizeUser(user);
+  const isBrowserCookieClient = Boolean(reqContext.isBrowserClient);
 
-  res.status(statusCode).json({
+  if (isBrowserCookieClient) {
+    return res.status(statusCode).json({
+      success: true,
+      user: safeUser,
+      data: {
+        user: safeUser
+      }
+    });
+  }
+
+  return res.status(statusCode).json({
     success: true,
     token: accessToken,
     refreshToken,
@@ -66,6 +78,42 @@ const sendTokenResponse = async (user, statusCode, res, rememberMe = false, reqC
     }
   });
 };
+
+function resolveFrontendOrigin(req) {
+  const configuredOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  const reqOrigin = typeof req?.get === 'function' ? req.get('origin')?.trim().replace(/\/+$/, '') : '';
+  if (reqOrigin && (configuredOrigins.includes(reqOrigin) || reqOrigin.includes('localhost') || reqOrigin.includes('127.0.0.1'))) {
+    return reqOrigin;
+  }
+  return configuredOrigins[0] || 'http://localhost:3000';
+}
+
+function handleAuthError(res, err, fallbackMessage = 'Request could not be completed') {
+  const message = String(err?.message || '');
+  const isDatabaseConnectivityError =
+    err?.name === 'PrismaClientInitializationError' ||
+    ['P1001', 'P1002', 'P1008', 'P1017'].includes(err?.code) ||
+    message.includes("Can't reach database server") ||
+    message.includes('prisma.');
+
+  logger.error({ err: message, code: err?.code }, 'Auth controller error');
+
+  if (isDatabaseConnectivityError) {
+    return res.status(503).json({
+      success: false,
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'Database connection is temporarily unavailable. Please try again in a moment.'
+    });
+  }
+
+  return res.status(400).json({
+    success: false,
+    message: message || fallbackMessage
+  });
+}
 
 const auditLog = (action, userId, details = {}) => {
   logger.info({ action, userId, ...details, timestamp: new Date().toISOString() }, 'AUDIT');
@@ -142,7 +190,8 @@ exports.register = async (req, res) => {
       }
     }
 
-    const verifyUrl = `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/verify-email/${verificationToken}`;
+    const frontendOrigin = resolveFrontendOrigin(req);
+    const verifyUrl = `${frontendOrigin}/verify-email/${verificationToken}`;
 
     await sendEmail({
       to: user.email,
@@ -153,10 +202,17 @@ exports.register = async (req, res) => {
 
     auditLog('user.register', user.id, { role: user.role });
 
-    const reqContext = { ip: req.ip, userAgent: req.headers['user-agent'] };
-    await sendTokenResponse(user, 201, res, false, reqContext);
+    // FIX: Don't auto-login unverified users - require email verification first
+    const safeUser = authService.sanitizeUser(user);
+    
+    res.status(201).json({
+      success: true,
+      message: 'Registration successful. Please check your email to verify your account.',
+      requiresVerification: true,
+      user: safeUser
+    });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -190,14 +246,24 @@ exports.login = async (req, res) => {
     if (!isMatch) {
       const nextAttempts = (user.loginAttempts || 0) + 1;
       if (nextAttempts >= MAX_LOGIN_ATTEMPTS) {
+        const lockUntil = new Date(Date.now() + LOCK_DURATION);
         await prisma.user.update({
           where: { id: user.id },
           data: {
             loginAttempts: nextAttempts,
-            lockUntil: new Date(Date.now() + LOCK_DURATION)
+            lockUntil
           }
         });
         auditLog('user.locked', user.id, { reason: 'Max login attempts' });
+        await recordAuditLog({
+          actorId: user.id,
+          action: 'user.locked',
+          targetType: 'User',
+          targetId: user.id,
+          newState: { loginAttempts: nextAttempts, lockUntil: lockUntil.toISOString() },
+          metadata: { reason: 'Max login attempts' },
+          req
+        });
         return res.status(423).json({
           success: false,
           message: `Account locked due to ${MAX_LOGIN_ATTEMPTS} failed attempts. Try again in 30 minutes.`
@@ -207,6 +273,16 @@ exports.login = async (req, res) => {
         where: { id: user.id },
         data: { loginAttempts: nextAttempts }
       });
+      if (nextAttempts >= 3) {
+        await recordAuditLog({
+          actorId: user.id,
+          action: 'user.login.failed_repeated',
+          targetType: 'User',
+          targetId: user.id,
+          metadata: { attempts: nextAttempts },
+          req
+        });
+      }
       return res.status(401).json({
         success: false,
         message: `Invalid email or password. ${MAX_LOGIN_ATTEMPTS - nextAttempts} attempt(s) remaining.`
@@ -224,6 +300,17 @@ exports.login = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: `Account is suspended: ${user.suspendedReason || 'Please contact support.'}`
+      });
+    }
+
+    // FIX: Require email verification before login
+    if (!user.isVerified) {
+      return res.status(403).json({
+        success: false,
+        message: 'Please verify your email address before logging in. Check your inbox for the verification link.',
+        code: 'EMAIL_NOT_VERIFIED',
+        requiresVerification: true,
+        email: user.email
       });
     }
 
@@ -260,10 +347,15 @@ exports.login = async (req, res) => {
       });
     }
 
-    const reqContext = { ip: req.ip, userAgent: req.headers['user-agent'] };
+    const reqContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      isHttps: Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https'),
+      isBrowserClient: Boolean(req.headers?.origin || req.headers?.['x-cookie-auth'] === 'true')
+    };
     await sendTokenResponse(updatedUser, 200, res, rememberMe, reqContext);
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -295,10 +387,15 @@ exports.verifyTwoFactor = async (req, res) => {
 
     auditLog('user.2fa.verify', user.id);
 
-    const reqContext = { ip: req.ip, userAgent: req.headers['user-agent'] };
+    const reqContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      isHttps: Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https'),
+      isBrowserClient: Boolean(req.headers?.origin || req.headers?.['x-cookie-auth'] === 'true')
+    };
     await sendTokenResponse(user, 200, res, false, reqContext);
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -324,7 +421,7 @@ exports.enableTwoFactor = async (req, res) => {
       message: '2FA enabled. Scan the QR code or use the secret key in your authenticator app.'
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -344,7 +441,7 @@ exports.disableTwoFactor = async (req, res) => {
     auditLog('user.2fa.disable', userId);
     res.status(200).json({ success: true, message: '2FA disabled.' });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -377,7 +474,7 @@ exports.verifyEmail = async (req, res) => {
     auditLog('user.verify', user.id);
     res.status(200).json({ success: true, message: 'Email verified successfully. You can now log in.' });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -417,7 +514,8 @@ exports.resendVerification = async (req, res) => {
       }
     });
 
-    const verifyUrl = `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/verify-email/${verificationToken}`;
+    const frontendOrigin = resolveFrontendOrigin(req);
+    const verifyUrl = `${frontendOrigin}/verify-email/${verificationToken}`;
 
     await sendEmail({
       to: user.email,
@@ -433,7 +531,7 @@ exports.resendVerification = async (req, res) => {
       message: 'If an account with that email exists, a verification link has been sent.'
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -464,7 +562,8 @@ exports.forgotPassword = async (req, res) => {
       }
     });
 
-    const resetUrl = `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/reset-password/${resetToken}`;
+    const frontendOrigin = resolveFrontendOrigin(req);
+    const resetUrl = `${frontendOrigin}/reset-password/${resetToken}`;
 
     await sendEmail({
       to: user.email,
@@ -480,7 +579,7 @@ exports.forgotPassword = async (req, res) => {
       message: 'If an account with that email exists, a reset link has been sent.'
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -529,9 +628,16 @@ exports.resetPassword = async (req, res) => {
     }).catch(() => {});
 
     auditLog('user.resetPassword', user.id);
+    await recordAuditLog({
+      actorId: user.id,
+      action: 'user.resetPassword',
+      targetType: 'User',
+      targetId: user.id,
+      req
+    });
     res.status(200).json({ success: true, message: 'Password reset successful. You can now log in.' });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -587,13 +693,20 @@ exports.changePassword = async (req, res) => {
     }).catch(() => {});
 
     auditLog('user.changePassword', user.id);
+    await recordAuditLog({
+      actorId: user.id,
+      action: 'user.changePassword',
+      targetType: 'User',
+      targetId: user.id,
+      req
+    });
 
     res.status(200).json({
       success: true,
       message: 'Password changed successfully. Please log in again.'
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -643,7 +756,7 @@ exports.refresh = async (req, res) => {
     const { tokens, user } = rotationResult;
     const safeUser = authService.sanitizeUser(user);
 
-    const secure = process.env.NODE_ENV === 'production';
+    const secure = process.env.NODE_ENV === 'production' || Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https');
     const cookieOptions = {
       httpOnly: true,
       secure,
@@ -655,6 +768,15 @@ exports.refresh = async (req, res) => {
     res.cookie('refreshToken', tokens.refreshToken, { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 });
 
     logger.info({ userId: user.id || user._id, family: tokens.family }, 'Refresh token rotated successfully');
+
+    const isBrowserCookieClient = Boolean(req.headers?.origin || req.headers?.['x-cookie-auth'] === 'true');
+    if (isBrowserCookieClient) {
+      return res.status(200).json({
+        success: true,
+        user: safeUser,
+        data: { user: safeUser }
+      });
+    }
 
     res.status(200).json({
       success: true,
@@ -763,7 +885,7 @@ exports.updateProfile = async (req, res) => {
       user: safeUser
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -805,7 +927,7 @@ exports.getActiveSessions = async (req, res) => {
       data: sessions
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
 
@@ -831,6 +953,6 @@ exports.revokeSession = async (req, res) => {
       message: 'Session revoked successfully'
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    handleAuthError(res, err, 'Registration failed');
   }
 };
