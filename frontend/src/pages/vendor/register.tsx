@@ -235,6 +235,8 @@ export default function VendorRegisterPage() {
         tourismLicenseNumber: formData.tourismLicenseNumber.trim() || undefined,
         smsNumber: formData.smsNumber.trim() || formData.phone.trim(),
         telegramChatId: formData.telegramChatId.trim() || undefined,
+        consentAccepted: true,
+        consentNoticeVersion: '2026-12-v1',
       })
 
       clearDraft()

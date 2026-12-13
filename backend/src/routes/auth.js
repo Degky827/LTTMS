@@ -5,7 +5,8 @@ const {
   getActiveSessions, revokeSession,
   verifyEmail, resendVerification,
   forgotPassword, resetPassword, changePassword,
-  enableTwoFactor, disableTwoFactor, verifyTwoFactor
+  enableTwoFactor, disableTwoFactor, verifyTwoFactor,
+  getPendingGuestBookings, linkGuestBookings
 } = require('../controllers/authController');
 const { protect } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
@@ -522,5 +523,8 @@ router.post('/enable-2fa', protect, enableTwoFactor);
  *         description: 2FA disabled successfully
  */
 router.post('/disable-2fa', protect, disableTwoFactor);
+
+router.get('/guest-bookings/pending', protect, getPendingGuestBookings);
+router.post('/guest-bookings/link', protect, linkGuestBookings);
 
 module.exports = router;

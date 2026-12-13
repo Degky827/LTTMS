@@ -20,7 +20,8 @@ describe('LTTMS Auth Form Validation Tests', () => {
     assert.strictEqual(validatePassword('12345', 6), 'passwordMin6')
     assert.strictEqual(validatePassword('123456', 6), null)
     assert.strictEqual(validatePassword('1234567', 8), 'passwordMin8')
-    assert.strictEqual(validatePassword('12345678', 8), null)
+    assert.strictEqual(validatePassword('12345678', 8), 'passwordCommon')
+    assert.strictEqual(validatePassword('TanaLake!9', 8), null)
   })
 
   it('Validates optional phone numbers', () => {

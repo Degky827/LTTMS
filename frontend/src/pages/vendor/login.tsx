@@ -9,6 +9,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { useToast } from '@/contexts/ToastContext'
 import { validateEmail, validatePassword } from '@/lib/validation/authValidation'
+import { getPostLoginRedirect } from '@/lib/auth/route-access'
+import { UserRole } from '@/types/user'
 
 export default function VendorLoginPage() {
   const router = useRouter()
@@ -51,7 +53,8 @@ export default function VendorLoginPage() {
       }
 
       toast.success(t('auth.signIn', 'Sign In'))
-      router.push('/vendor/dashboard')
+      const target = res.user?.role ? getPostLoginRedirect(res.user.role as UserRole) : '/vendor/dashboard'
+      router.push(target)
     } catch (err: any) {
       const msg =
         err.response?.data?.message ||

@@ -107,6 +107,7 @@ test('AUTH: 4. Successful login returns access token, refresh token, and resets 
     password: hashedPassword,
     isActive: true,
     isSuspended: false,
+    isVerified: true,
     loginAttempts: 2,
     lockUntil: null
   };
@@ -169,7 +170,7 @@ test('AUTH: 5. Incorrect password increments loginAttempts and returns 401', asy
     assert.equal(res.statusCode, 401);
     assert.equal(res.body.success, false);
     assert.equal(mockUser.loginAttempts, 2);
-    assert.match(res.body.message, /remaining/i);
+    assert.equal(res.body.message, 'Incorrect details');
   } finally {
     prisma.user.findUnique = origFindUnique;
     prisma.user.update = origUpdate;
@@ -374,7 +375,7 @@ test('AUTH: 13. Locked account login is rejected with 423 Locked and remaining d
   try {
     await authController.login(req, res);
     assert.equal(res.statusCode, 423);
-    assert.match(res.body.message, /Account locked.*25 minute/i);
+    assert.match(res.body.message, /Too many attempts, try again later/i);
   } finally {
     prisma.user.findUnique = origFindUnique;
   }

@@ -71,6 +71,7 @@ model User {
   assignedTickets           SupportTicket[]           @relation("TicketAssignee")
   resolvedTickets           SupportTicket[]           @relation("TicketResolver")
   refreshTokens             RefreshToken[]
+  consents                  Consent[]
   auditLogs                 AuditLog[]
   createdDestinations       Destination[]             @relation("DestinationCreator")
   updatedDestinations       Destination[]             @relation("DestinationUpdater")
@@ -100,6 +101,20 @@ model RefreshToken {
   @@index([userId, isRevoked])
   @@index([family, isRevoked])
   @@map("refresh_tokens")
+}
+
+model Consent {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  purpose       String
+  granted       Boolean  @default(true)
+  timestamp     DateTime @default(now())
+  noticeVersion String   @default("2026-12-v1") @map("notice_version")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, timestamp(sort: Desc)])
+  @@map("consents")
 }
 
 // ============================================================================

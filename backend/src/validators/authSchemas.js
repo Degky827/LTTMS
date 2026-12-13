@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { isCommonPassword } = require('../utils/passwordPolicy');
 
 const PILOT_VENDOR_CATEGORIES = [
   'eco_lodge',
@@ -17,8 +18,16 @@ const registerSchema = z.object({
   body: z.object({
     name: z.string().min(2, 'Name must be at least 2 characters'),
     email: z.string().email('Invalid email format'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .refine((val) => !isCommonPassword(val), 'Please choose a less common password'),
     phone: z.string().optional(),
+    preferredLanguage: z.enum(['en', 'am']).optional(),
+    consentAccepted: z.literal(true, {
+      errorMap: () => ({ message: 'Consent to the Terms and Privacy Notice is required' })
+    }),
+    consentNoticeVersion: z.string().max(40).optional(),
     role: z.enum(['tourist', 'vendor']).optional(),
     businessName: z.string().min(2, 'Business name must be at least 2 characters').optional(),
     businessType: z.enum(PILOT_VENDOR_CATEGORIES).optional(),
@@ -110,7 +119,10 @@ const forgotPasswordSchema = z.object({
 
 const resetPasswordSchema = z.object({
   body: z.object({
-    password: z.string().min(6, 'Password must be at least 6 characters')
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .refine((val) => !isCommonPassword(val), 'Please choose a less common password')
   }).strict(),
   params: z.object({}).optional(),
   query: z.object({}).optional()
@@ -119,7 +131,10 @@ const resetPasswordSchema = z.object({
 const changePasswordSchema = z.object({
   body: z.object({
     currentPassword: z.string().min(1, 'Current password is required'),
-    newPassword: z.string().min(6, 'New password must be at least 6 characters')
+    newPassword: z
+      .string()
+      .min(8, 'New password must be at least 8 characters')
+      .refine((val) => !isCommonPassword(val), 'Please choose a less common password')
   }).strict(),
   params: z.object({}).optional(),
   query: z.object({}).optional()
@@ -149,7 +164,7 @@ const adminUserStatusSchema = z.object({
 
 const adminAssignRoleSchema = z.object({
   body: z.object({
-    role: z.enum(['tourist', 'vendor', 'support', 'admin', 'super_admin'], {
+    role: z.enum(['tourist', 'vendor', 'support', 'admin', 'super_admin', 'dpo'], {
       errorMap: () => ({ message: 'Invalid user role specified' })
     })
   }).strict(),

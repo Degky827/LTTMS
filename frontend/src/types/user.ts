@@ -2,7 +2,7 @@
  * User and Identity Types for LTTMS v2
  */
 
-export type UserRole = 'tourist' | 'vendor' | 'admin' | 'super_admin' | 'support'
+export type UserRole = 'tourist' | 'vendor' | 'admin' | 'super_admin' | 'support' | 'dpo'
 
 export interface User {
   id: string

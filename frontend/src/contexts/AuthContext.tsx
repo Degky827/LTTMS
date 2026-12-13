@@ -39,6 +39,9 @@ export interface RegisterCredentials {
   tourismLicenseNumber?: string
   smsNumber?: string
   telegramChatId?: string
+  preferredLanguage?: 'en' | 'am'
+  consentAccepted?: boolean
+  consentNoticeVersion?: string
 }
 
 export interface AuthContextType {
@@ -46,6 +49,8 @@ export interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   loading: boolean
+  sessionExpired: boolean
+  clearSessionExpired: () => void
   role: UserRole | null
   login: (
     emailOrCredentials: string | LoginCredentials,
@@ -64,6 +69,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [sessionExpired, setSessionExpired] = useState(false)
 
   const setupRealtime = useCallback((currentUser: User) => {
     try {
@@ -98,6 +104,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (userData && userData.isVerified !== false) {
         userData.id = userData.id || userData._id || ''
         setUser(userData)
+      setSessionExpired(false)
         setupRealtime(userData)
       } else {
         disconnectSocket()
@@ -117,6 +124,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const handleSessionExpired = () => {
       disconnectSocket()
       setUser(null)
+      setSessionExpired(true)
     }
 
     if (typeof window !== 'undefined') {
@@ -161,6 +169,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       setUser(userData)
+      setSessionExpired(false)
 
       if (userData) {
         setupRealtime(userData)
@@ -239,6 +248,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isAuthenticated: Boolean(user && user.isVerified !== false),
         isLoading,
         loading: isLoading,
+        sessionExpired,
+        clearSessionExpired: () => setSessionExpired(false),
         role: user?.role || null,
         login,
         register,

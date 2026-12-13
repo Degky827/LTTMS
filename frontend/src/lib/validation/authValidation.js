@@ -13,16 +13,43 @@ function validateEmail(email) {
   return null
 }
 
+const COMMON_PASSWORDS = new Set([
+  '12345678',
+  '123456789',
+  '1234567890',
+  '00000000',
+  '11111111',
+  '12341234',
+  'password',
+  'password1',
+  'password123',
+  'passw0rd',
+  'qwerty123',
+  'qwertyuiop',
+  'admin123',
+  'welcome1',
+  'welcome123',
+  'letmein1',
+  'ethiopia',
+  'ethiopia123',
+  'bahirdar',
+  'laketana',
+  'laketana123',
+])
+
 /**
  * Validate a password and return an error key or null.
  * @param {string} password
- * @param {number} [minLength=6]
- * @returns {'passwordRequired' | 'passwordMin6' | 'passwordMin8' | null}
+ * @param {number} [minLength=8]
+ * @returns {'passwordRequired' | 'passwordMin6' | 'passwordMin8' | 'passwordCommon' | null}
  */
-function validatePassword(password, minLength = 6) {
+function validatePassword(password, minLength = 8) {
   if (!password) return 'passwordRequired'
   if (password.length < minLength) {
     return minLength >= 8 ? 'passwordMin8' : 'passwordMin6'
+  }
+  if (minLength >= 8 && COMMON_PASSWORDS.has(String(password).trim().toLowerCase())) {
+    return 'passwordCommon'
   }
   return null
 }

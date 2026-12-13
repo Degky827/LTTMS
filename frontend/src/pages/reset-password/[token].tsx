@@ -22,8 +22,15 @@ export default function ResetPasswordPage() {
 
   const validateField = (field: 'password' | 'confirm', value: string) => {
     if (field === 'password') {
-      const key = validatePassword(value, 6)
-      setErrors((prev) => ({ ...prev, password: key ? t(`auth.${key}`) : undefined }))
+      const key = validatePassword(value, 8)
+      setErrors((prev) => ({
+        ...prev,
+        password: key
+          ? key === 'passwordCommon'
+            ? t('auth.passwordCommon', 'Please choose a less common password.')
+            : t(`auth.${key}`)
+          : undefined,
+      }))
       return !key
     }
     const mismatch = value !== password ? t('auth.passwordsMismatch') : undefined

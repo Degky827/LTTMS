@@ -8,6 +8,7 @@ const sendEmail = require('../utils/email');
 const { blacklistToken } = require('../middlewares/auth');
 const authService = require('../services/authService');
 const { recordAuditLog } = require('../utils/auditLogger');
+const { validatePasswordPolicy } = require('../utils/passwordPolicy');
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION = 30 * 60 * 1000; // 30 minutes
@@ -134,6 +135,9 @@ exports.register = async (req, res) => {
       location,
       businessDesc,
       contactLanguage,
+      preferredLanguage,
+      consentAccepted,
+      consentNoticeVersion,
       tradeLicenseNumber,
       tourismLicenseNumber,
       smsNumber,
@@ -158,7 +162,21 @@ exports.register = async (req, res) => {
       return res.status(409).json({ success: false, message: 'An account with this email already exists' });
     }
 
+    if (consentAccepted !== true) {
+      return res.status(400).json({
+        success: false,
+        message: 'Consent to the Terms and Privacy Notice is required'
+      });
+    }
+
+    const pwCheck = validatePasswordPolicy(password);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ success: false, message: pwCheck.message });
+    }
+
     const role = requestedRole === 'vendor' ? 'vendor' : 'tourist';
+    const resolvedLanguage =
+      preferredLanguage === 'am' || contactLanguage === 'am' ? 'am' : 'en';
     const hashedPassword = await hashUserPassword(password);
     const { plainToken: verificationToken, hashedToken, expiresAt } = createHashedTokenPair(24 * 60 * 60 * 1000);
 
@@ -168,6 +186,7 @@ exports.register = async (req, res) => {
         email,
         password: hashedPassword,
         phone: phone || null,
+        languagePreference: resolvedLanguage,
         role,
         isActive: true,
         isSuspended: false,
@@ -175,6 +194,19 @@ exports.register = async (req, res) => {
         verificationTokenExpire: expiresAt
       }
     });
+
+    if (typeof prisma?.consent?.create === 'function') {
+      await prisma.consent.create({
+        data: {
+          userId: user.id,
+          purpose: 'terms_and_privacy',
+          granted: true,
+          noticeVersion: consentNoticeVersion || '2026-12-v1'
+        }
+      }).catch((consentErr) => {
+        logger.warn({ err: consentErr.message, userId: user.id }, 'Consent persistence note');
+      });
+    }
 
     if (role === 'vendor') {
       try {
@@ -243,14 +275,13 @@ exports.login = async (req, res) => {
     const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+      return res.status(401).json({ success: false, message: 'Incorrect details' });
     }
 
     if (isAccountLocked(user)) {
-      const remaining = Math.ceil((new Date(user.lockUntil).getTime() - Date.now()) / 60000);
       return res.status(423).json({
         success: false,
-        message: `Account locked. Try again in ${remaining} minute(s).`
+        message: 'Too many attempts, try again later'
       });
     }
 
@@ -279,7 +310,7 @@ exports.login = async (req, res) => {
         });
         return res.status(423).json({
           success: false,
-          message: `Account locked due to ${MAX_LOGIN_ATTEMPTS} failed attempts. Try again in 30 minutes.`
+          message: 'Too many attempts, try again later'
         });
       }
       await prisma.user.update({
@@ -298,7 +329,7 @@ exports.login = async (req, res) => {
       }
       return res.status(401).json({
         success: false,
-        message: `Invalid email or password. ${MAX_LOGIN_ATTEMPTS - nextAttempts} attempt(s) remaining.`
+        message: 'Incorrect details'
       });
     }
 
@@ -484,8 +515,24 @@ exports.verifyEmail = async (req, res) => {
       }
     });
 
+    let unlinkedGuestBookingsCount = 0;
+    if (typeof prisma?.booking?.count === 'function' && user.email) {
+      unlinkedGuestBookingsCount = await prisma.booking
+        .count({
+          where: {
+            userId: null,
+            guestEmail: { equals: user.email, mode: 'insensitive' }
+          }
+        })
+        .catch(() => 0);
+    }
+
     auditLog('user.verify', user.id);
-    res.status(200).json({ success: true, message: 'Email verified successfully. You can now log in.' });
+    res.status(200).json({
+      success: true,
+      message: 'Email verified successfully. You can now log in.',
+      unlinkedGuestBookingsCount
+    });
   } catch (err) {
     handleAuthError(res, err, 'Registration failed');
   }
@@ -614,8 +661,9 @@ exports.resetPassword = async (req, res) => {
     }
 
     const { password } = req.body;
-    if (!password || password.length < 6) {
-      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
+    const pwCheck = validatePasswordPolicy(password);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ success: false, message: pwCheck.message });
     }
 
     const hashedPassword = await hashUserPassword(password);
@@ -662,8 +710,9 @@ exports.changePassword = async (req, res) => {
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ success: false, message: 'Current and new password are required' });
     }
-    if (newPassword.length < 6) {
-      return res.status(400).json({ success: false, message: 'New password must be at least 6 characters' });
+    const pwCheck = validatePasswordPolicy(newPassword);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ success: false, message: pwCheck.message });
     }
     if (currentPassword === newPassword) {
       return res.status(400).json({ success: false, message: 'New password cannot be the same as current password' });
@@ -967,5 +1016,97 @@ exports.revokeSession = async (req, res) => {
     });
   } catch (err) {
     handleAuthError(res, err, 'Registration failed');
+  }
+};
+
+// ========== GUEST BOOKING LINKING (POST-EMAIL-VERIFICATION) ==========
+
+exports.getPendingGuestBookings = async (req, res) => {
+  try {
+    if (!req.user?.isVerified) {
+      return res.status(403).json({
+        success: false,
+        message: 'Email verification is required before linking guest bookings'
+      });
+    }
+
+    const email = typeof req.user.email === 'string' ? req.user.email.trim().toLowerCase() : '';
+    if (!email || typeof prisma?.booking?.findMany !== 'function') {
+      return res.status(200).json({ success: true, count: 0, bookings: [] });
+    }
+
+    const bookings = await prisma.booking.findMany({
+      where: {
+        userId: null,
+        guestEmail: { equals: email, mode: 'insensitive' }
+      },
+      select: {
+        id: true,
+        bookingNumber: true,
+        bookingDate: true,
+        totalAmount: true,
+        status: true,
+        service: { select: { id: true, title: true } }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 25
+    });
+
+    res.status(200).json({
+      success: true,
+      count: bookings.length,
+      bookings
+    });
+  } catch (err) {
+    handleAuthError(res, err, 'Failed to check guest bookings');
+  }
+};
+
+exports.linkGuestBookings = async (req, res) => {
+  try {
+    if (!req.user?.isVerified) {
+      return res.status(403).json({
+        success: false,
+        message: 'Email verification is required before linking guest bookings'
+      });
+    }
+
+    if (req.body?.confirm !== true) {
+      return res.status(400).json({
+        success: false,
+        message: 'Explicit confirmation is required to link earlier guest bookings'
+      });
+    }
+
+    const userId = String(req.user.id || req.user._id);
+    const email = typeof req.user.email === 'string' ? req.user.email.trim().toLowerCase() : '';
+    if (!email || typeof prisma?.booking?.updateMany !== 'function') {
+      return res.status(200).json({ success: true, linkedCount: 0 });
+    }
+
+    const result = await prisma.booking.updateMany({
+      where: {
+        userId: null,
+        guestEmail: { equals: email, mode: 'insensitive' }
+      },
+      data: { userId }
+    });
+
+    await recordAuditLog({
+      actorId: userId,
+      action: 'user.guestBookings.linked',
+      targetType: 'User',
+      targetId: userId,
+      metadata: { linkedCount: result.count || 0, email },
+      req
+    });
+
+    res.status(200).json({
+      success: true,
+      linkedCount: result.count || 0,
+      message: `Linked ${result.count || 0} earlier guest booking(s) to your account.`
+    });
+  } catch (err) {
+    handleAuthError(res, err, 'Failed to link guest bookings');
   }
 };

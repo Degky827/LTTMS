@@ -24,7 +24,8 @@ test('STEP 3 VENDOR: register rejects non-pilot businessType and missing licence
     businessName: 'Hotel Tana',
     businessType: 'hotel',
     tradeLicenseNumber: 'TL-1001',
-    tourismLicenseNumber: 'TB-1001'
+    tourismLicenseNumber: 'TB-1001',
+    consentAccepted: true
   });
   assert.equal(nonPilot.status, 400);
 
@@ -35,7 +36,8 @@ test('STEP 3 VENDOR: register rejects non-pilot businessType and missing licence
     role: 'vendor',
     businessName: 'Tana Boat Tours',
     businessType: 'boat_tour',
-    tradeLicenseNumber: 'TL-1001'
+    tradeLicenseNumber: 'TL-1001',
+    consentAccepted: true
   });
   assert.equal(missingTourism.status, 400);
 
@@ -45,7 +47,8 @@ test('STEP 3 VENDOR: register rejects non-pilot businessType and missing licence
     password: 'StrongPassword123!',
     role: 'vendor',
     businessName: 'Tana Bird Walk',
-    businessType: 'nature_bird_walk'
+    businessType: 'nature_bird_walk',
+    consentAccepted: true
   });
   assert.equal(missingTrade.status, 400);
 });
@@ -82,7 +85,8 @@ test('STEP 3 VENDOR: register accepts pilot category and stores licence, languag
       tradeLicenseNumber: 'TL-AMH-2026-88',
       tourismLicenseNumber: 'TB-BDR-441',
       smsNumber: '+251911223344',
-      telegramChatId: '987654321'
+      telegramChatId: '987654321',
+      consentAccepted: true
     });
 
     assert.equal(res.status, 201);

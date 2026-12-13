@@ -31,9 +31,9 @@ const { protect, authorize } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
 const { adminUserStatusSchema, adminAssignRoleSchema } = require('../validators/authSchemas');
 
-// Require authentication and administrative role (super_admin or admin)
+// Require authentication and administrative role (super_admin, admin, or dpo)
 router.use(protect);
-router.use(authorize('admin', 'super_admin'));
+router.use(authorize('admin', 'super_admin', 'dpo'));
 
 /**
  * @openapi
