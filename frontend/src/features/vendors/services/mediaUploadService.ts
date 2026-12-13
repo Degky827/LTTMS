@@ -6,6 +6,8 @@ export interface UploadResult {
   data: {
     filename: string
     url: string
+    mimeType?: string
+    fileSize?: number
   }
 }
 
@@ -19,6 +21,25 @@ export const mediaUploadService = {
 
     return apiClient.upload<UploadResult>(
       API_ENDPOINTS.UPLOADS.IMAGE,
+      formData,
+      (progressEvent) => {
+        if (onProgress && progressEvent.total) {
+          const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+          onProgress(percent)
+        }
+      }
+    )
+  },
+
+  async uploadKycDocument(
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<UploadResult> {
+    const formData = new FormData()
+    formData.append('document', file)
+
+    return apiClient.upload<UploadResult>(
+      '/uploads/kyc',
       formData,
       (progressEvent) => {
         if (onProgress && progressEvent.total) {

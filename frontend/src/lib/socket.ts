@@ -30,14 +30,13 @@ export function resolveSocketUrl(): string {
 
 let socket: Socket | null = null;
 
-export const connectSocket = (token?: string | null): Socket => {
+export const connectSocket = (_token?: string | null): Socket => {
   if (socket?.connected) return socket;
 
-  const authToken = token || (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
   const targetUrl = resolveSocketUrl();
 
   socket = io(targetUrl, {
-    auth: { token: authToken },
+    withCredentials: true,
     transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionAttempts: 10,

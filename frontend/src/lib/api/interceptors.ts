@@ -19,19 +19,13 @@ const processQueue = (error: any = null, token: string | null = null) => {
 }
 
 export function setupInterceptors(instance: AxiosInstance, _baseURL?: string): void {
-  // Request Interceptor
+  // Request Interceptor (httpOnly cookies are sent automatically via withCredentials: true)
   instance.interceptors.request.use(
     (config: InternalAxiosRequestConfig) => {
       if (typeof window !== 'undefined') {
-        const token = localStorage.getItem('token')
-        if (token && config.headers && !config.headers.Authorization) {
-          config.headers.Authorization = `Bearer ${token}`
-        }
-
         const lang = localStorage.getItem('lttms_lang') || 'en'
         config.headers['Accept-Language'] = lang
 
-        // Optional request correlation ID
         if (!config.headers['x-correlation-id']) {
           config.headers['x-correlation-id'] = `lttms-fe-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`
         }
@@ -73,12 +67,7 @@ export function setupInterceptors(instance: AxiosInstance, _baseURL?: string): v
           return new Promise((resolve, reject) => {
             failedQueue.push({ resolve, reject })
           })
-            .then((token) => {
-              if (originalRequest.headers) {
-                originalRequest.headers.Authorization = `Bearer ${token}`
-              }
-              return instance(originalRequest)
-            })
+            .then(() => instance(originalRequest))
             .catch((err) => Promise.reject(err))
         }
 
@@ -86,33 +75,14 @@ export function setupInterceptors(instance: AxiosInstance, _baseURL?: string): v
         isRefreshing = true
 
         try {
-          const storedRefreshToken =
-            typeof window !== 'undefined' ? localStorage.getItem('refreshToken') : null
-
-          const refreshResponse = await instance.post(
+          await instance.post(
             '/auth/refresh',
-            { refreshToken: storedRefreshToken },
-            { withCredentials: true }
+            {},
+            { withCredentials: true, headers: { 'x-cookie-auth': 'true' } }
           )
 
-          const newAccessToken =
-            refreshResponse.data?.token || refreshResponse.data?.data?.accessToken
-          const newRefreshToken =
-            refreshResponse.data?.refreshToken || refreshResponse.data?.data?.refreshToken
-
-          if (newAccessToken && typeof window !== 'undefined') {
-            localStorage.setItem('token', newAccessToken)
-            if (newRefreshToken) {
-              localStorage.setItem('refreshToken', newRefreshToken)
-            }
-          }
-
-          processQueue(null, newAccessToken)
+          processQueue(null, 'cookie')
           isRefreshing = false
-
-          if (originalRequest.headers && newAccessToken) {
-            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
-          }
 
           return instance(originalRequest)
         } catch (refreshErr) {
@@ -120,11 +90,6 @@ export function setupInterceptors(instance: AxiosInstance, _baseURL?: string): v
           isRefreshing = false
 
           if (typeof window !== 'undefined') {
-            localStorage.removeItem('token')
-            localStorage.removeItem('refreshToken')
-            localStorage.removeItem('user')
-
-            // Dispatch global event for auth listeners
             window.dispatchEvent(new CustomEvent('lttms:auth:session_expired'))
           }
 
