@@ -20,6 +20,20 @@ export const paymentService = {
     })
   },
 
+  async initializeGuest(
+    bookingId: string,
+    guestToken: string,
+    returnUrl?: string,
+    callbackUrl?: string
+  ): Promise<InitializePaymentResponse> {
+    return apiClient.post<InitializePaymentResponse>('/payments/guest/initialize', {
+      bookingId,
+      guestToken,
+      returnUrl,
+      callbackUrl,
+    })
+  },
+
   async verify(txRef: string): Promise<VerifyPaymentResponse> {
     return apiClient.get<VerifyPaymentResponse>(API_ENDPOINTS.PAYMENTS.VERIFY(txRef))
   },

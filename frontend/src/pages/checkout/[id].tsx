@@ -13,22 +13,53 @@ import { useToast } from '@/components/feedback/ToastProvider'
 
 export default function CheckoutPage() {
   const router = useRouter()
-  const { id } = router.query
+  const { id, guestToken: queryGuestToken } = router.query
   const { addToast } = useToast()
 
   const [booking, setBooking] = useState<Booking | null>(null)
+  const [guestToken, setGuestToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [isOffline, setIsOffline] = useState(false)
 
   useEffect(() => {
-    if (!id || Array.isArray(id)) return
+    if (typeof window === 'undefined') return
+    const update = () => setIsOffline(!navigator.onLine)
+    update()
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!router.isReady || !id || Array.isArray(id)) return
+
+    let resolvedGuestToken: string | null =
+      typeof queryGuestToken === 'string' && queryGuestToken ? queryGuestToken : null
+
+    if (!resolvedGuestToken && typeof window !== 'undefined') {
+      try {
+        const saved = sessionStorage.getItem(`lttms_guest_booking_${id}`)
+        if (saved) {
+          resolvedGuestToken = JSON.parse(saved)?.guestAccessToken || null
+        }
+      } catch {
+        // ignore storage parse errors
+      }
+    }
+    setGuestToken(resolvedGuestToken)
 
     const loadBooking = async () => {
       try {
         setLoading(true)
         setError(null)
-        const res = await bookingService.getById(id)
+        const res = resolvedGuestToken
+          ? await bookingService.lookupGuest({ token: resolvedGuestToken })
+          : await bookingService.getById(id)
         if (res.data) {
           setBooking(res.data)
         } else {
@@ -36,14 +67,14 @@ export default function CheckoutPage() {
         }
       } catch (err: any) {
         console.error('Failed to load booking:', err)
-        setError(err?.response?.data?.message || 'Failed to load booking details.')
+        setError(err?.data?.message || err?.response?.data?.message || 'Failed to load booking details.')
       } finally {
         setLoading(false)
       }
     }
 
     loadBooking()
-  }, [id])
+  }, [router.isReady, id, queryGuestToken])
 
   const handlePayWithChapa = async () => {
     if (!booking) return
@@ -51,7 +82,10 @@ export default function CheckoutPage() {
     try {
       setPaying(true)
       const returnUrl = `${window.location.origin}/booking/payment-status`
-      const res = await paymentService.initialize(booking._id, returnUrl)
+      const bookingId = booking._id || (booking as any).id
+      const res = guestToken
+        ? await paymentService.initializeGuest(bookingId, guestToken, returnUrl)
+        : await paymentService.initialize(bookingId, returnUrl)
 
       if (res.data?.checkoutUrl) {
         // Redirect to Chapa hosted payment gateway
@@ -269,25 +303,45 @@ export default function CheckoutPage() {
                         <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold text-center border border-emerald-200">
                           ✓ This reservation is already paid and confirmed!
                         </div>
-                        <Link href="/tourist" className="block">
-                          <Button variant="outline" className="w-full justify-center">
-                            Go to Tourist Dashboard
+                        <Link
+                          href={
+                            guestToken
+                              ? `/booking/lookup?ref=${encodeURIComponent(booking.bookingReference || '')}&token=${encodeURIComponent(guestToken)}`
+                              : '/tourist'
+                          }
+                          className="block"
+                        >
+                          <Button variant="outline" className="w-full justify-center min-h-[44px]">
+                            {guestToken ? 'View / Manage Guest Booking' : 'Go to Tourist Dashboard'}
                           </Button>
                         </Link>
                       </div>
                     ) : (
                       <div className="space-y-3">
+                        {isOffline && (
+                          <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-center">
+                            You are offline. Connect to the internet to complete payment.
+                          </p>
+                        )}
                         <Button
                           variant="accent"
                           size="lg"
-                          disabled={paying}
+                          disabled={paying || isOffline}
                           onClick={handlePayWithChapa}
-                          className="w-full justify-center font-bold shadow-md text-white bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800"
+                          className="w-full min-h-[44px] justify-center font-bold shadow-md text-white bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800"
                         >
                           {paying ? 'Connecting to Chapa...' : 'Pay with Chapa →'}
                         </Button>
+                        {guestToken && (
+                          <Link
+                            href={`/booking/lookup?ref=${encodeURIComponent(booking.bookingReference || '')}&token=${encodeURIComponent(guestToken)}`}
+                            className="block text-center text-xs font-semibold text-lake hover:underline py-1"
+                          >
+                            View or cancel this booking ({booking.bookingReference})
+                          </Link>
+                        )}
                         <p className="text-[11px] text-center text-text-muted">
-                          You will be securely redirected to Chapa to complete your payment via Telebirr or Card.
+                          Payments are processed by a licensed Ethiopian payment provider (Chapa — Telebirr, CBE Birr, Cards).
                         </p>
                       </div>
                     )}
