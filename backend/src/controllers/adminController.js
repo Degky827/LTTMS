@@ -3,6 +3,7 @@ const logger = require('../utils/logger');
 const sendEmail = require('../utils/email');
 const authService = require('../services/authService');
 const { recordAuditLog } = require('../utils/auditLogger');
+const { notifyVendorDecision } = require('../services/notifications/vendorNotifier');
 
 const audit = (action, adminId, details = {}) => {
   logger.info({ action, adminId, ...details, timestamp: new Date().toISOString() }, 'ADMIN_AUDIT');
@@ -154,6 +155,10 @@ exports.updateVendorStatus = async (req, res) => {
           url: `${process.env.FRONTEND_ORIGIN || 'http://localhost:3000'}/vendor/dashboard`
         }
       }).catch(() => {});
+    }
+
+    if (['approved', 'rejected', 'suspended'].includes(status)) {
+      await notifyVendorDecision({ vendor, decision: status, reason: trimmedReason }).catch(() => {});
     }
 
     audit('vendor.status.update', adminId, { vendorId: vendor.id, status, reason: trimmedReason });

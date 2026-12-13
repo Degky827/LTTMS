@@ -33,6 +33,12 @@ export interface RegisterCredentials {
   businessName?: string
   businessType?: string
   location?: string
+  businessDesc?: string
+  contactLanguage?: 'en' | 'am'
+  tradeLicenseNumber?: string
+  tourismLicenseNumber?: string
+  smsNumber?: string
+  telegramChatId?: string
 }
 
 export interface AuthContextType {
@@ -59,9 +65,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  const setupRealtime = useCallback((token: string, currentUser: User) => {
+  const setupRealtime = useCallback((currentUser: User) => {
     try {
-      connectSocket(token)
+      connectSocket()
       const uId = currentUser.id || currentUser._id
       if (uId) {
         joinUserRoom(uId)
@@ -81,38 +87,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       if (typeof window === 'undefined') return
 
-      const token = localStorage.getItem('token')
-      const storedUser = localStorage.getItem('user')
+      // Clean up any legacy token keys from localStorage (cookie-only auth)
+      localStorage.removeItem('token')
+      localStorage.removeItem('refreshToken')
 
-      if (storedUser) {
-        try {
-          setUser(JSON.parse(storedUser))
-        } catch {
-          localStorage.removeItem('user')
-        }
-      }
-
-      if (!token) {
-        setIsLoading(false)
-        return
-      }
-
-      // Fetch fresh profile from API
+      // Fetch fresh profile from API using httpOnly cookies
       const res = await apiClient.get<any>(API_ENDPOINTS.AUTH.ME)
       const userData: User = res.data?.user || res.data || res.user
 
-      if (userData) {
-        // Normalize id
+      if (userData && userData.isVerified !== false) {
         userData.id = userData.id || userData._id || ''
         setUser(userData)
-        localStorage.setItem('user', JSON.stringify(userData))
-        setupRealtime(token, userData)
+        setupRealtime(userData)
+      } else {
+        disconnectSocket()
+        setUser(null)
       }
     } catch {
-      console.warn('[Auth] Session check failed, clearing state')
-      localStorage.removeItem('token')
-      localStorage.removeItem('refreshToken')
-      localStorage.removeItem('user')
       disconnectSocket()
       setUser(null)
     } finally {
@@ -151,7 +142,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           ? { email: emailOrCredentials, password: passwordParam || '', rememberMe: rememberMeParam }
           : emailOrCredentials
 
-      const res = await apiClient.post<any>(API_ENDPOINTS.AUTH.LOGIN, payload)
+      const res = await apiClient.post<any>(API_ENDPOINTS.AUTH.LOGIN, payload, {
+        headers: { 'x-cookie-auth': 'true' },
+      })
 
       if (res.requiresTwoFactor) {
         setIsLoading(false)
@@ -161,24 +154,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
       }
 
-      const token = res.token || res.data?.accessToken
-      const refreshToken = res.refreshToken || res.data?.refreshToken
       const userData: User = res.user || res.data?.user
 
       if (userData) {
         userData.id = userData.id || userData._id || ''
       }
 
-      if (typeof window !== 'undefined') {
-        if (token) localStorage.setItem('token', token)
-        if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
-        if (userData) localStorage.setItem('user', JSON.stringify(userData))
-      }
-
       setUser(userData)
 
-      if (token && userData) {
-        setupRealtime(token, userData)
+      if (userData) {
+        setupRealtime(userData)
       }
 
       return { requiresTwoFactor: false, user: userData }
@@ -192,29 +177,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
       const res = await apiClient.post<any>(API_ENDPOINTS.AUTH.REGISTER, credentials)
 
-      const token = res.token || res.data?.accessToken
-      const refreshToken = res.refreshToken || res.data?.refreshToken
-      const userData: User = res.user || res.data?.user
-
-      if (userData) {
-        userData.id = userData.id || userData._id || ''
-      }
-
-      if (typeof window !== 'undefined') {
-        if (token) localStorage.setItem('token', token)
-        if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
-        if (userData) localStorage.setItem('user', JSON.stringify(userData))
-      }
-
-      setUser(userData)
-
-      if (token && userData) {
-        setupRealtime(token, userData)
-      }
+      // After registration, user needs to verify email before logging in
+      // Don't set tokens or user state - show verification message instead
+      const userData: User | undefined = res.user || res.data?.user
 
       return {
         user: userData,
-        requiresVerification: !userData?.isVerified,
+        requiresVerification: res.requiresVerification !== false, // Default to true
       }
     } finally {
       setIsLoading(false)
@@ -239,19 +208,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const refreshSession = async () => {
     try {
-      const storedRefreshToken =
-        typeof window !== 'undefined' ? localStorage.getItem('refreshToken') : null
-      const res = await apiClient.post<any>(API_ENDPOINTS.AUTH.REFRESH, {
-        refreshToken: storedRefreshToken,
-      })
-
-      const token = res.token || res.data?.accessToken
-      const refreshToken = res.refreshToken || res.data?.refreshToken
-
-      if (token && typeof window !== 'undefined') {
-        localStorage.setItem('token', token)
-        if (refreshToken) localStorage.setItem('refreshToken', refreshToken)
-      }
+      await apiClient.post<any>(
+        API_ENDPOINTS.AUTH.REFRESH,
+        {},
+        { headers: { 'x-cookie-auth': 'true' } }
+      )
 
       await loadUser()
     } catch (err) {
@@ -263,11 +224,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const updateUser = (data: Partial<User>) => {
     setUser((prev) => {
       if (!prev) return null
-      const updated = { ...prev, ...data }
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('user', JSON.stringify(updated))
-      }
-      return updated
+      return { ...prev, ...data }
     })
   }
 
@@ -278,8 +235,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   return (
     <AuthContext.Provider
       value={{
-        user,
-        isAuthenticated: !!user,
+        user: user && user.isVerified !== false ? user : null,
+        isAuthenticated: Boolean(user && user.isVerified !== false),
         isLoading,
         loading: isLoading,
         role: user?.role || null,

@@ -29,7 +29,12 @@ export default function VendorProfilePage() {
     operatingHours: '',
     registrationNumber: '',
     licenseNumber: '',
+    tradeLicenseNumber: '',
+    tourismLicenseNumber: '',
     taxId: '',
+    contactLanguage: 'en',
+    smsNumber: '',
+    telegramChatId: '',
     logo: '',
     coverImage: '',
     languages: 'Amharic, English',
@@ -57,7 +62,12 @@ export default function VendorProfilePage() {
             operatingHours: v.operatingHours || 'Daily 06:00 - 18:00',
             registrationNumber: v.registrationNumber || '',
             licenseNumber: v.licenseNumber || '',
+            tradeLicenseNumber: v.tradeLicenseNumber || '',
+            tourismLicenseNumber: v.tourismLicenseNumber || '',
             taxId: v.taxId || '',
+            contactLanguage: v.contactLanguage || 'en',
+            smsNumber: v.smsNumber || '',
+            telegramChatId: v.telegramChatId || '',
             logo: v.logo || '',
             coverImage: v.coverImage || '',
             languages: v.languages && v.languages.length > 0 ? v.languages.join(', ') : 'Amharic, English',
@@ -108,7 +118,12 @@ export default function VendorProfilePage() {
         operatingHours: form.operatingHours,
         registrationNumber: form.registrationNumber,
         licenseNumber: form.licenseNumber,
+        tradeLicenseNumber: form.tradeLicenseNumber,
+        tourismLicenseNumber: form.tourismLicenseNumber,
         taxId: form.taxId,
+        contactLanguage: form.contactLanguage,
+        smsNumber: form.smsNumber,
+        telegramChatId: form.telegramChatId,
         logo: form.logo,
         coverImage: form.coverImage,
         languages: form.languages.split(',').map((l) => l.trim()).filter(Boolean),
@@ -335,8 +350,22 @@ export default function VendorProfilePage() {
 
           {/* Legal & Regulatory Registrations */}
           <Card className="p-6">
-            <h3 className="text-base font-bold text-text-primary mb-4">Registration & Licensing Numbers</h3>
+            <h3 className="text-base font-bold text-text-primary mb-4">Registration, Licensing & Notification Channels</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Input
+                label="Trade Licence Number"
+                value={form.tradeLicenseNumber}
+                onChange={(e) => setForm({ ...form, tradeLicenseNumber: e.target.value })}
+                placeholder="e.g. TL-AMH-2026-1042"
+              />
+
+              <Input
+                label="Tourism Licence Number"
+                value={form.tourismLicenseNumber}
+                onChange={(e) => setForm({ ...form, tourismLicenseNumber: e.target.value })}
+                placeholder="e.g. TB-BDR-8841"
+              />
+
               <Input
                 label="Commercial Registration Number"
                 value={form.registrationNumber}
@@ -345,7 +374,7 @@ export default function VendorProfilePage() {
               />
 
               <Input
-                label="Tourism Trade License Number"
+                label="Legacy Licence Number"
                 value={form.licenseNumber}
                 onChange={(e) => setForm({ ...form, licenseNumber: e.target.value })}
                 placeholder="e.g. TL-AMH-9921"
@@ -356,6 +385,34 @@ export default function VendorProfilePage() {
                 value={form.taxId}
                 onChange={(e) => setForm({ ...form, taxId: e.target.value })}
                 placeholder="e.g. 0081726354"
+              />
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-text-primary mb-1.5">
+                  Contact Language
+                </label>
+                <select
+                  value={form.contactLanguage}
+                  onChange={(e) => setForm({ ...form, contactLanguage: e.target.value })}
+                  className="w-full min-h-[44px] px-3 py-2 border border-border rounded-lg bg-surface text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-secondary-500"
+                >
+                  <option value="en">English</option>
+                  <option value="am">አማርኛ (Amharic)</option>
+                </select>
+              </div>
+
+              <Input
+                label="SMS Alert Number"
+                value={form.smsNumber}
+                onChange={(e) => setForm({ ...form, smsNumber: e.target.value })}
+                placeholder="+251 9XX XXX XXX"
+              />
+
+              <Input
+                label="Telegram Chat ID"
+                value={form.telegramChatId}
+                onChange={(e) => setForm({ ...form, telegramChatId: e.target.value })}
+                placeholder="e.g. 123456789"
               />
             </div>
           </Card>

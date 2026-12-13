@@ -8,6 +8,7 @@ import { vendorService } from '@/features/vendors/services/vendorService'
 import { mediaUploadService } from '@/features/vendors/services/mediaUploadService'
 import { VendorDocument, VerificationStatus } from '@/features/vendors/types'
 import { useToast } from '@/contexts/ToastContext'
+import { apiClient } from '@/lib/api/client'
 
 export default function VendorVerificationPage() {
   const { toast } = useToast()
@@ -67,8 +68,8 @@ export default function VendorVerificationPage() {
     setUploading(true)
     setUploadProgress(10)
     try {
-      // 1. Upload file binary
-      const uploadRes = await mediaUploadService.uploadImage(selectedFile, (progress) => {
+      // 1. Upload file binary to private KYC storage (outside web root)
+      const uploadRes = await mediaUploadService.uploadKycDocument(selectedFile, (progress) => {
         setUploadProgress(progress)
       })
 
@@ -118,6 +119,39 @@ export default function VendorVerificationPage() {
     }
   }
 
+  const handleViewDocument = async (doc: VendorDocument) => {
+    const docId = doc.id || doc._id
+    if (!docId) {
+      toast.error('Document ID is missing for secure download.')
+      return
+    }
+    try {
+      const base = apiClient.getBaseURL().replace(/\/+$/, '')
+      const response = await fetch(`${base}/vendors/verification/documents/${docId}/download`, {
+        method: 'GET',
+        credentials: 'include',
+      })
+      if (!response.ok) {
+        throw new Error(`Download failed (${response.status})`)
+      }
+      const contentType = response.headers.get('content-type') || ''
+      if (contentType.includes('application/json')) {
+        const payload = await response.json()
+        const signedUrl = payload?.data?.url || payload?.url
+        if (signedUrl) {
+          window.open(signedUrl, '_blank', 'noopener,noreferrer')
+          return
+        }
+      }
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    } catch (err: any) {
+      toast.error(err.message || 'Unable to open document.')
+    }
+  }
+
   const getStatusBadge = (status: VerificationStatus) => {
     switch (status) {
       case 'approved':
@@ -162,14 +196,16 @@ export default function VendorVerificationPage() {
                 </p>
               </div>
 
-              {verificationStatus === 'draft' && (
+              {(verificationStatus === 'draft' || verificationStatus === 'rejected') && (
                 <Button
                   variant="primary"
                   onClick={handleSubmitForReview}
                   isLoading={submitting}
                   disabled={documents.length === 0}
                 >
-                  Submit Dossier for Review
+                  {verificationStatus === 'rejected'
+                    ? 'Resubmit Dossier for Review'
+                    : 'Submit Dossier for Review'}
                 </Button>
               )}
             </div>
@@ -208,10 +244,10 @@ export default function VendorVerificationPage() {
                       onChange={(e) => setSelectedDocType(e.target.value)}
                       className="w-full px-3 py-2 border border-border rounded-lg bg-surface text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-secondary-500"
                     >
-                      <option value="business_license">Commercial Trade License</option>
-                      <option value="boat_permit">Lake Tana Maritime / Naval Permit</option>
-                      <option value="tour_guide_cert">Regional Tourism Guide License</option>
-                      <option value="id_card">National ID / Kebele Card / Passport</option>
+                      <option value="business_license">Commercial Trade Licence</option>
+                      <option value="boat_permit">Tourism / Maritime Licence</option>
+                      <option value="tour_guide_cert">Regional Tourism Guide Licence</option>
+                      <option value="id_card">Owner ID Document (National ID / Kebele / Passport)</option>
                       <option value="insurance">Passenger Liability Insurance</option>
                       <option value="tax_id">Tax Identification Certificate (TIN)</option>
                       <option value="other">Other Official Document</option>
@@ -220,11 +256,11 @@ export default function VendorVerificationPage() {
 
                   <div>
                     <label className="block text-sm font-medium text-text-primary mb-1">
-                      Select File (Image/Scan, max 5MB)
+                      Select File (PDF, JPG, PNG — max 5MB)
                     </label>
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                       onChange={handleFileChange}
                       className="w-full text-xs text-text-secondary file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-800 hover:file:bg-primary-100 cursor-pointer"
                     />
@@ -293,7 +329,7 @@ export default function VendorVerificationPage() {
                   <div className="space-y-3">
                     {documents.map((doc) => (
                       <div
-                        key={doc._id}
+                        key={doc.id || doc._id}
                         className="flex items-center justify-between p-4 rounded-xl border border-border bg-surface hover:bg-surface-muted/50 transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0">
@@ -313,21 +349,24 @@ export default function VendorVerificationPage() {
                         </div>
 
                         <div className="flex items-center gap-3 shrink-0">
-                          {doc.status === 'verified' && <Badge variant="success">Verified</Badge>}
-                          {doc.status === 'pending' && <Badge variant="warning">Under Review</Badge>}
+                          {(doc.status === 'verified' || doc.status === 'approved') && (
+                            <Badge variant="success">Verified</Badge>
+                          )}
+                          {(doc.status === 'pending' || doc.status === 'submitted') && (
+                            <Badge variant="warning">Under Review</Badge>
+                          )}
                           {doc.status === 'rejected' && <Badge variant="danger">Rejected</Badge>}
 
-                          <a
-                            href={doc.fileUrl}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => handleViewDocument(doc)}
                             className="p-1.5 text-text-secondary hover:text-text-primary rounded-md hover:bg-surface-muted"
                             title="View Document"
                           >
                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                             </svg>
-                          </a>
+                          </button>
                         </div>
                       </div>
                     ))}

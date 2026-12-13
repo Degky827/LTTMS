@@ -132,7 +132,12 @@ exports.register = async (req, res) => {
       businessName,
       businessType,
       location,
-      businessDesc
+      businessDesc,
+      contactLanguage,
+      tradeLicenseNumber,
+      tourismLicenseNumber,
+      smsNumber,
+      telegramChatId
     } = req.body;
 
     const email = typeof rawEmail === 'string' ? rawEmail.toLowerCase().trim() : '';
@@ -178,9 +183,17 @@ exports.register = async (req, res) => {
           data: {
             userId: user.id,
             businessName: resolvedBusinessName,
-            businessType: businessType || 'tour_operator',
+            businessType: businessType || 'boat_tour',
             location: location || 'Bahir Dar',
+            businessDescription: businessDesc || null,
             description: businessDesc || null,
+            phone: phone || null,
+            contactLanguage: contactLanguage === 'am' ? 'am' : 'en',
+            tradeLicenseNumber: tradeLicenseNumber ? tradeLicenseNumber.trim() : null,
+            tourismLicenseNumber: tourismLicenseNumber ? tourismLicenseNumber.trim() : null,
+            smsNumber: smsNumber ? smsNumber.trim() : (phone || null),
+            telegramChatId: telegramChatId ? telegramChatId.trim() : null,
+            verificationStatus: 'draft',
             status: 'pending'
           }
         });

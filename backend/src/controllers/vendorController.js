@@ -4,6 +4,7 @@ const { getKycStorage, extractKycKey } = require('../services/storage');
 const logger = require('../utils/logger');
 const sendEmail = require('../utils/email');
 const { recordAuditLog } = require('../utils/auditLogger');
+const { notifyVendorDecision } = require('../services/notifications/vendorNotifier');
 
 const slugify = (text) => {
   return text
@@ -16,7 +17,9 @@ const slugify = (text) => {
 
 const ALLOWED_VENDOR_FIELDS = [
   'businessName', 'businessDescription', 'businessType', 'registrationNumber',
-  'licenseNumber', 'taxId', 'logo', 'coverImage', 'gallery', 'establishedDate',
+  'licenseNumber', 'tradeLicenseNumber', 'tourismLicenseNumber', 'taxId',
+  'contactLanguage', 'smsNumber', 'telegramChatId',
+  'logo', 'coverImage', 'gallery', 'establishedDate',
   'businessEmail', 'phone', 'altPhone', 'website', 'socialLinks', 'location',
   'address', 'city', 'region', 'zone', 'woreda', 'coordinates', 'operatingHours',
   'languages', 'servicesOffered', 'destinations', 'ecoTourismInfo', 'description',
@@ -661,6 +664,8 @@ exports.approveVendor = async (req, res) => {
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send approval email'));
     }
 
+    await notifyVendorDecision({ vendor, decision: 'approved', reason: trimmedReason }).catch(() => {});
+
     res.status(200).json({
       success: true,
       message: 'Vendor approved successfully',
@@ -761,6 +766,8 @@ exports.rejectVendor = async (req, res) => {
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send rejection email'));
     }
 
+    await notifyVendorDecision({ vendor, decision: 'rejected', reason: trimmedReason }).catch(() => {});
+
     res.status(200).json({
       success: true,
       message: 'Vendor application rejected',
@@ -856,6 +863,8 @@ exports.suspendVendor = async (req, res) => {
         }
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send suspension email'));
     }
+
+    await notifyVendorDecision({ vendor, decision: 'suspended', reason: trimmedReason }).catch(() => {});
 
     res.status(200).json({
       success: true,

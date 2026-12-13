@@ -1,5 +1,18 @@
 const { z } = require('zod');
 
+const PILOT_VENDOR_CATEGORIES = [
+  'eco_lodge',
+  'boat_tour',
+  'monastery_cultural',
+  'nature_bird_walk'
+];
+
+const TOURISM_LICENSE_REQUIRED_CATEGORIES = new Set([
+  'eco_lodge',
+  'boat_tour',
+  'monastery_cultural'
+]);
+
 const registerSchema = z.object({
   body: z.object({
     name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -8,10 +21,43 @@ const registerSchema = z.object({
     phone: z.string().optional(),
     role: z.enum(['tourist', 'vendor']).optional(),
     businessName: z.string().min(2, 'Business name must be at least 2 characters').optional(),
-    businessType: z.enum(['boat_operator', 'hotel', 'lodge', 'restaurant', 'guide', 'tour_operator', 'other']).optional(),
+    businessType: z.enum(PILOT_VENDOR_CATEGORIES).optional(),
     location: z.string().optional(),
-    businessDesc: z.string().optional()
-  }).strict(),
+    businessDesc: z.string().max(1000).optional(),
+    contactLanguage: z.enum(['en', 'am']).optional(),
+    tradeLicenseNumber: z.string().max(100).optional(),
+    tourismLicenseNumber: z.string().max(100).optional(),
+    smsNumber: z.string().max(30).optional(),
+    telegramChatId: z.string().max(64).optional()
+  }).strict().superRefine((data, ctx) => {
+    if (data.role !== 'vendor') return;
+
+    if (!data.businessType) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['businessType'],
+        message: 'Business category is required for vendor registration'
+      });
+    }
+    if (!data.tradeLicenseNumber || !data.tradeLicenseNumber.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['tradeLicenseNumber'],
+        message: 'Trade licence number is required'
+      });
+    }
+    if (
+      data.businessType &&
+      TOURISM_LICENSE_REQUIRED_CATEGORIES.has(data.businessType) &&
+      (!data.tourismLicenseNumber || !data.tourismLicenseNumber.trim())
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['tourismLicenseNumber'],
+        message: 'Tourism licence number is required for this category'
+      });
+    }
+  }),
   params: z.object({}).optional(),
   query: z.object({}).optional()
 });
