@@ -14,12 +14,10 @@ interface NavLinkItem {
 }
 
 export const MAIN_NAV_ITEMS: NavLinkItem[] = [
-  { id: 'home', href: '/', labelKey: 'nav.home', fallback: 'Home' },
   { id: 'explore', href: '/explore', labelKey: 'nav.explore', fallback: 'Explore' },
-  { id: 'vendors', href: '/vendors', labelKey: 'nav.vendors', fallback: 'Vendors' },
-  { id: 'eco-tourism', href: '/eco-tourism', labelKey: 'nav.ecoTourism', fallback: 'Eco-Tourism' },
-  { id: 'about', href: '/about', labelKey: 'nav.aboutLakeTana', fallback: 'About Lake Tana' },
-  { id: 'contact', href: '/contact', labelKey: 'nav.contactUs', fallback: 'Contact' },
+  { id: 'eco-badges', href: '/eco-tourism', labelKey: 'nav.ecoBadges', fallback: 'Eco-Badges' },
+  { id: 'how-it-works', href: '/#how-it-works', labelKey: 'nav.howItWorks', fallback: 'How it works' },
+  { id: 'for-vendors', href: '/vendor/register', labelKey: 'nav.forVendors', fallback: 'For Vendors' },
 ]
 
 export function getRoleDashboardPath(role?: string): string {
@@ -34,7 +32,7 @@ export function getRoleDashboardPath(role?: string): string {
 
 export const PublicNavbar: React.FC = () => {
   const router = useRouter()
-  const { user, isAuthenticated, logout } = useAuth()
+  const { user, isAuthenticated, isLoading, logout } = useAuth()
   const { t } = useLanguage()
 
   const [scrolled, setScrolled] = useState(false)
@@ -123,38 +121,42 @@ export const PublicNavbar: React.FC = () => {
 
   const userInitial = (user?.name || user?.email || 'U').charAt(0).toUpperCase()
 
-  const accountItems = [
-    ...(isVendorOrAdmin
-      ? [
-          {
-            href: getRoleDashboardPath(user?.role),
-            label: t('account.dashboard', 'Dashboard'),
-          },
-        ]
-      : []),
-    { href: '/tourist/bookings', label: t('account.myBookings', 'My Bookings') },
-    { href: '/tourist/payments', label: t('account.paymentHistory', 'Payment History') },
-    { href: '/tourist/bookings', label: t('account.refundRequests', 'Refund Requests') },
-    { href: '/tourist/notifications', label: t('account.notifications', 'Notifications') },
-    { href: '/eco-tourism', label: t('account.carbonFootprint', 'Carbon Footprint') },
-  ]
+  const accountItems = isVendorOrAdmin
+    ? [
+        {
+          href: getRoleDashboardPath(user?.role),
+          label: t('account.dashboard', 'Dashboard'),
+        },
+        {
+          href: user?.role === 'vendor' ? '/vendor/profile' : '/admin/settings',
+          label: t('account.profile', 'Profile'),
+        },
+      ]
+    : [
+        { href: '/tourist', label: t('account.dashboard', 'Dashboard') },
+        { href: '/tourist/bookings', label: t('account.myBookings', 'My Bookings') },
+        { href: '/tourist/payments', label: t('account.paymentHistory', 'Payment History') },
+        { href: '/tourist/notifications', label: t('account.notifications', 'Notifications') },
+        { href: '/tourist/profile', label: t('account.profile', 'Profile') },
+        { href: '/eco-tourism', label: t('account.carbonFootprint', 'Carbon Footprint') },
+      ]
 
   return (
     <header
       className={cn(
-        'sticky top-0 z-50 w-full transition-all duration-300 select-none bg-white dark:bg-surface',
+        'sticky top-0 z-50 w-full transition-all duration-300 select-none bg-white dark:bg-surface border-b border-surface-border/70',
         scrolled
-          ? 'bg-white/95 dark:bg-surface/95 backdrop-blur-md shadow-card border-b border-surface-border py-2.5'
-          : 'border-b border-surface-border/70 py-3.5'
+          ? 'bg-white/95 dark:bg-surface/95 backdrop-blur-md shadow-card py-1.5 lg:py-2'
+          : 'py-2 lg:py-3'
       )}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 h-12 lg:h-auto">
         {/* Left: LTTMS Logo */}
         <Link
           href="/"
-          className="inline-flex items-center gap-3 group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+          className="inline-flex items-center gap-2.5 group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
         >
-          <div className="w-10 h-10 sm:w-11 sm:h-11 flex-shrink-0 transition-transform duration-200 group-hover:scale-105">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 lg:w-10 lg:h-10 flex-shrink-0 transition-transform duration-200 group-hover:scale-105">
             <svg
               className="w-full h-full"
               viewBox="0 0 48 48"
@@ -177,10 +179,10 @@ export const PublicNavbar: React.FC = () => {
             </svg>
           </div>
           <div className="flex flex-col">
-            <span className="text-xl sm:text-2xl font-black tracking-tight text-text-primary leading-none font-heading">
+            <span className="text-lg sm:text-xl lg:text-2xl font-black tracking-tight text-text-primary leading-none font-heading">
               LTTMS
             </span>
-            <span className="text-[11px] sm:text-xs font-medium text-text-secondary tracking-normal mt-0.5">
+            <span className="hidden sm:block text-[11px] font-medium text-text-secondary tracking-normal mt-0.5">
               {t('common.lakeTana', 'Lake Tana')}
             </span>
           </div>
@@ -219,69 +221,87 @@ export const PublicNavbar: React.FC = () => {
             <LanguageSwitcher />
           </div>
 
-          {isAuthenticated ? (
-            <div ref={accountDropdownRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setAccountMenuOpen((prev) => !prev)}
-                aria-expanded={accountMenuOpen}
-                aria-haspopup="menu"
-                className="inline-flex items-center gap-2 min-h-[44px] px-3 py-1.5 rounded-full border border-surface-border bg-surface hover:bg-lake-light/50 text-sm font-semibold text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
-              >
-                <span className="w-7 h-7 rounded-full bg-lake text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  {userInitial}
-                </span>
-                <span className="hidden sm:inline">{t('account.myAccount', 'My Account')}</span>
-                <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {accountMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label={t('account.myAccount', 'My Account')}
-                  className="absolute right-0 mt-2 w-56 rounded-xl bg-surface border border-surface-border shadow-card-hover py-1.5 z-50"
-                >
-                  <div className="px-4 py-2 border-b border-surface-border">
-                    <p className="text-xs font-bold text-text-primary truncate">{user?.name || user?.email}</p>
-                    <p className="text-[11px] text-text-muted uppercase tracking-wider">{user?.role}</p>
-                  </div>
-                  {accountItems.map((item, idx) => (
-                    <Link
-                      key={`${item.href}-${idx}`}
-                      href={item.href}
-                      role="menuitem"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="flex items-center px-4 py-2.5 text-xs font-medium text-text-primary hover:bg-lake-light/60 hover:text-lake-dark focus-visible:outline-none focus-visible:bg-lake-light/60"
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                  <div className="border-t border-surface-border mt-1 pt-1">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setAccountMenuOpen(false)
-                        logout()
-                      }}
-                      className="w-full text-left px-4 py-2.5 text-xs font-semibold text-danger hover:bg-danger/10 focus-visible:outline-none focus-visible:bg-danger/10"
-                    >
-                      {t('account.logout', 'Logout')}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
+{isLoading ? (
+            // During initial auth check, show login button
+            // This prevents hydration mismatch and showing user profile before verification
             <Link
               href="/login"
               className="inline-flex items-center justify-center min-h-[44px] px-4 sm:px-5 py-2 rounded-full bg-lake hover:bg-lake-dark text-white text-sm font-semibold transition-all shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-lake"
             >
               {t('nav.login', 'Login')}
             </Link>
-          )}
+          ) : isAuthenticated ? (
+    // Show account dropdown for authenticated users
+    <div ref={accountDropdownRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setAccountMenuOpen((prev) => !prev)}
+        aria-expanded={accountMenuOpen}
+        aria-haspopup="menu"
+        className="inline-flex items-center gap-2 min-h-[44px] px-3 py-1.5 rounded-full border border-surface-border bg-surface hover:bg-lake-light/50 text-sm font-semibold text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+      >
+        <span className="w-7 h-7 rounded-full bg-lake text-white text-xs font-bold flex items-center justify-center shrink-0">
+          {userInitial}
+        </span>
+        <span className="hidden sm:inline">{t('account.myAccount', 'My Account')}</span>
+        <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {accountMenuOpen && (
+        <div
+          role="menu"
+          aria-label={t('account.myAccount', 'My Account')}
+          className="absolute right-0 mt-2 w-56 rounded-xl bg-surface border border-surface-border shadow-card-hover py-1.5 z-50"
+        >
+          <div className="px-4 py-2 border-b border-surface-border">
+            <p className="text-xs font-bold text-text-primary truncate">{user?.name || user?.email}</p>
+            <p className="text-[11px] text-text-muted uppercase tracking-wider">{user?.role}</p>
+          </div>
+          {accountItems.map((item, idx) => (
+            <Link
+              key={`${item.href}-${idx}`}
+              href={item.href}
+              role="menuitem"
+              onClick={() => setAccountMenuOpen(false)}
+              className="flex items-center px-4 py-2.5 text-xs font-medium text-text-primary hover:bg-lake-light/60 hover:text-lake-dark focus-visible:outline-none focus-visible:bg-lake-light/60"
+            >
+              {item.label}
+            </Link>
+          ))}
+          <div className="border-t border-surface-border mt-1 pt-1">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setAccountMenuOpen(false)
+                logout()
+              }}
+              className="w-full text-left px-4 py-2.5 text-xs font-semibold text-danger hover:bg-danger/10 focus-visible:outline-none focus-visible:bg-danger/10"
+            >
+              {t('account.logout', 'Logout')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  ) : (
+      <div className="hidden sm:inline-flex items-center gap-2">
+        <Link
+          href="/login"
+          className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-full border border-surface-border hover:bg-lake-light/50 text-text-primary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+        >
+          {t('nav.login', 'Log in')}
+        </Link>
+        <Link
+          href="/register"
+          className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-full bg-lake hover:bg-lake-dark text-white text-xs font-semibold transition-all shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-lake"
+        >
+          {t('nav.signUp', 'Sign up')}
+        </Link>
+      </div>
+    )}
 
           {/* Mobile Hamburger Menu Toggle (< lg) */}
           <button
