@@ -179,13 +179,14 @@ test('S3 KYC ACCESS MATRIX: owner, admin, dpo allowed; other vendor & tourist ge
       .set('Cookie', [`accessToken=${signTestToken({ id: 'other_v', role: 'vendor' })}`]);
     assert.equal(otherRes.statusCode, 403);
 
-    // DPO -> 200 presigned URL
-    const dpoUrlRes = await request(app)
+    // DPO -> 200 streamed directly through backend (no presigned URL returned to browser)
+    const dpoStreamRes = await request(app)
       .get('/api/v1/vendors/verification/documents/doc_s3_1/download?mode=url')
       .set('Cookie', [`accessToken=${signTestToken({ id: 'dpo_u', role: 'dpo' })}`]);
-    assert.equal(dpoUrlRes.statusCode, 200);
-    assert.equal(dpoUrlRes.body.expiresInSeconds, 90);
-    assert.ok(dpoUrlRes.body.url.includes('X-Amz-Expires=90'));
+    assert.equal(dpoStreamRes.statusCode, 200);
+    assert.equal(dpoStreamRes.headers['x-content-type-options'], 'nosniff');
+    assert.equal(dpoStreamRes.headers['content-type'], 'application/pdf');
+    assert.equal(dpoStreamRes.body?.url, undefined);
 
     // Admin -> 200 stream with security headers
     const adminStreamRes = await request(app)
@@ -207,4 +208,32 @@ test('S3 KYC ACCESS MATRIX: owner, admin, dpo allowed; other vendor & tourist ge
     prisma.vendorDocument.findUnique = origDocFindUnique;
     prisma.vendorDocument.delete = origDocDelete;
   }
+});
+
+test('S3/MINIO STORAGE: checkBucketReachable fails fast when bucket is unreachable', async () => {
+  const failingClient = {
+    async send() {
+      const err = new Error('connect ECONNREFUSED 127.0.0.1:9000');
+      err.$metadata = { httpStatusCode: 503 };
+      throw err;
+    }
+  };
+  const driver = createS3StorageDriver({
+    bucket: 'lttms-kyc',
+    endpoint: 'http://127.0.0.1:9000',
+    region: 'us-east-1',
+    accessKeyId: 'app-key',
+    secretAccessKey: 'super-secret-value',
+    forcePathStyle: true,
+    client: failingClient
+  });
+
+  await assert.rejects(
+    () => driver.checkBucketReachable(),
+    (err) => {
+      assert.match(err.message, /lttms-kyc.*not reachable/i);
+      assert.equal(err.message.includes('super-secret-value'), false);
+      return true;
+    }
+  );
 });

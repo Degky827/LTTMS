@@ -4,7 +4,8 @@ const {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
-  HeadObjectCommand
+  HeadObjectCommand,
+  HeadBucketCommand
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl: awsGetSignedUrl } = require('@aws-sdk/s3-request-presigner');
 
@@ -115,6 +116,19 @@ function createS3StorageDriver(options = {}) {
           return { exists: false, size: 0 };
         }
         throw err;
+      }
+    },
+
+    async checkBucketReachable() {
+      try {
+        await client.send(new HeadBucketCommand({ Bucket: bucket }));
+        return { ok: true, driver: 's3', bucket };
+      } catch (err) {
+        const status = err?.$metadata?.httpStatusCode;
+        const msg = `[Storage Error] S3/MinIO bucket "${bucket}" is not reachable${status ? ` (HTTP ${status})` : ''}: ${err?.message || 'Unknown error'}`;
+        const error = new Error(msg);
+        error.cause = err;
+        throw error;
       }
     },
 

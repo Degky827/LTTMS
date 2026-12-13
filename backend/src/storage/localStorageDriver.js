@@ -53,6 +53,10 @@ function createLocalStorageDriver() {
 
     async getSignedUrl() {
       return null; // Local driver streams through authenticated backend endpoint
+    },
+
+    async checkBucketReachable() {
+      return { ok: true, driver: 'local' };
     }
   };
 }

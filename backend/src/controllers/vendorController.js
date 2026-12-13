@@ -391,19 +391,6 @@ exports.downloadVerificationDocument = async (req, res) => {
     const storage = getKycStorage();
     const safeFilename = path.basename(doc.originalFilename || key).replace(/"/g, '');
 
-    if (req.query.mode === 'url' && storage.driver === 's3') {
-      const ttl = Number(process.env.S3_PRESIGN_TTL_SECONDS || 90);
-      const signedUrl = await storage.getSignedUrl(key, ttl, {
-        contentType: doc.mimeType,
-        originalFilename: safeFilename
-      });
-      return res.status(200).json({
-        success: true,
-        url: signedUrl,
-        expiresInSeconds: ttl
-      });
-    }
-
     const existsInfo = await storage.exists(key);
     if (!existsInfo.exists) {
       return res.status(404).json({
