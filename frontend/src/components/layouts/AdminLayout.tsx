@@ -322,12 +322,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, title, subti
         {/* Brand Header */}
         <div className="h-16 flex items-center justify-between px-5 border-b border-lake-teal/30 bg-lake-deep/95">
           <Link href="/admin/dashboard" className="flex items-center gap-3">
-            <Logo variant="compact" theme="dark" />
+            <Logo variant="compact" theme="dark" href="" />
             <div className="flex flex-col">
               <span className="text-[10px] uppercase font-bold tracking-widest text-amber-warm">
                 Platform Admin
               </span>
-              <span className="text-xs text-text-muted">Lake Tana Tourism</span>
+              <span className="text-xs text-gray-300">Lake Tana Tourism</span>
             </div>
           </Link>
           <button

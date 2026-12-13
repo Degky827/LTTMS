@@ -13,6 +13,8 @@ module.exports = {
         lake: {
           DEFAULT: '#0B5D8A',
           dark: '#083D5C',
+          deep: '#0E3B2E',
+          teal: '#1B8A83',
           light: '#E3F0F7',
         },
         eco: {
@@ -22,6 +24,7 @@ module.exports = {
         amber: {
           ...colors.amber,
           DEFAULT: '#E9A23B',
+          warm: '#E9A23B',
         },
         sand: '#F6F1E7',
         danger: '#C0392B',

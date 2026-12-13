@@ -29,7 +29,7 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
               href="/"
               className="inline-flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
-              <Logo variant="full" theme="dark" />
+              <Logo variant="full" theme="dark" href="" />
             </Link>
           </div>
 
@@ -75,7 +75,7 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
               href="/"
               className="lg:hidden inline-flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
             >
-              <Logo variant="compact" />
+              <Logo variant="compact" href="" />
             </Link>
             <LanguageSwitcher />
           </div>
