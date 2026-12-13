@@ -1,6 +1,8 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/router'
 import { Service } from '../types'
+import { useAuth } from '@/contexts/AuthContext'
+import { useLanguage } from '@/contexts/LanguageContext'
 import { AvailabilityCalendar } from './AvailabilityCalendar'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -11,6 +13,23 @@ export interface BookingPanelProps {
 
 export const BookingPanel: React.FC<BookingPanelProps> = ({ service }) => {
   const router = useRouter()
+  const { isAuthenticated } = useAuth()
+  const { language } = useLanguage()
+  const isAm = language === 'am'
+  const [showAuthChoice, setShowAuthChoice] = useState(false)
+  const [isOffline, setIsOffline] = useState(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const update = () => setIsOffline(!navigator.onLine)
+    update()
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
   const [selectedDate, setSelectedDate] = useState(() => {
     // Tomorrow as default
     const d = new Date()
@@ -47,7 +66,7 @@ export const BookingPanel: React.FC<BookingPanelProps> = ({ service }) => {
     }
   }, [service.price, service.childPrice, adults, children])
 
-  const handleProceed = () => {
+  const buildBookingPath = (asGuest = false) => {
     const queryParams = new URLSearchParams({
       date: selectedDate,
       adults: String(adults),
@@ -55,7 +74,16 @@ export const BookingPanel: React.FC<BookingPanelProps> = ({ service }) => {
       guests: String(totalGuests),
       timeSlot: selectedSlot,
     })
-    router.push(`/booking/${service._id}?${queryParams.toString()}`)
+    if (asGuest) queryParams.set('mode', 'guest')
+    return `/booking/${service._id}?${queryParams.toString()}`
+  }
+
+  const handleProceed = () => {
+    if (isAuthenticated) {
+      router.push(buildBookingPath(false))
+      return
+    }
+    setShowAuthChoice(true)
   }
 
   const currency = service.currency || 'ETB'
@@ -216,16 +244,67 @@ export const BookingPanel: React.FC<BookingPanelProps> = ({ service }) => {
       </div>
 
       {/* CTA Button */}
-      <Button
-        variant="primary"
-        size="lg"
-        fullWidth
-        disabled={!service.availability || totalGuests < minCapacity || totalGuests > maxCapacity}
-        onClick={handleProceed}
-        className="font-bold py-3.5 shadow-lg shadow-primary-700/20"
-      >
-        Continue to Reservation
-      </Button>
+      {isOffline && (
+        <p className="mb-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-center">
+          {isAm
+            ? 'ከመስመር ውጭ ነዎት። ቦታ ለማስያዝ እባክዎ ከኢንተርኔት ጋር ይገናኙ።'
+            : 'You are offline. Connect to the internet to reserve seats.'}
+        </p>
+      )}
+      {!showAuthChoice ? (
+        <Button
+          variant="primary"
+          size="lg"
+          fullWidth
+          disabled={isOffline || !service.availability || totalGuests < minCapacity || totalGuests > maxCapacity}
+          onClick={handleProceed}
+          className="font-bold py-3.5 min-h-[44px] shadow-lg shadow-primary-700/20"
+        >
+          {isAm ? 'አሁን ቦታ ይያዙ' : 'Book now'}
+        </Button>
+      ) : (
+        <div className="space-y-2.5 p-4 rounded-xl bg-surface-muted border border-border">
+          <p className="text-xs font-bold text-text-primary text-center">
+            {isAm ? 'እንዴት መቀጠል ይፈልጋሉ?' : 'How would you like to continue?'}
+          </p>
+          <Button
+            type="button"
+            variant="primary"
+            fullWidth
+            onClick={() => router.push(buildBookingPath(true))}
+            className="min-h-[44px] font-bold"
+          >
+            {isAm ? 'እንደ እንግዳ ይቀጥሉ' : 'Continue as guest'}
+          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => router.push(`/login?redirect=${encodeURIComponent(buildBookingPath(false))}`)}
+              className="min-h-[44px] text-xs font-bold"
+            >
+              {isAm ? 'ግባ' : 'Log in'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              fullWidth
+              onClick={() => router.push(`/register?redirect=${encodeURIComponent(buildBookingPath(false))}`)}
+              className="min-h-[44px] text-xs font-bold"
+            >
+              {isAm ? 'መለያ ፍጠር' : 'Create account'}
+            </Button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAuthChoice(false)}
+            className="w-full text-center text-[11px] text-text-muted hover:text-text-primary pt-1"
+          >
+            {isAm ? 'ተመለስ' : 'Cancel'}
+          </button>
+        </div>
+      )}
 
       {/* Trust & Guarantee Notes */}
       <div className="mt-4 pt-3 border-t border-border-light text-center space-y-1 text-[11px] text-text-muted">
