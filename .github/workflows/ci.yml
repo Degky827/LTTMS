@@ -24,6 +24,8 @@ jobs:
         working-directory: backend
     env:
       NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/lttms_ci
+      DATABASE_URL_UNPOOLED: postgresql://ci:ci@localhost:5432/lttms_ci
       MONGODB_URI: mongodb://localhost:27017/lttms_ci
       JWT_SECRET: test-secret-key-for-testing-only-at-least-32-chars
       JWT_REFRESH_SECRET: test-refresh-secret-key-for-testing-only-32chars
