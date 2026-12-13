@@ -5,6 +5,8 @@ import { LanguageProvider } from '@/contexts/LanguageContext'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ToastProvider } from '@/components/feedback/ToastProvider'
 import { GlobalErrorBoundary } from '@/components/feedback/GlobalErrorBoundary'
+import { CookieConsentBanner } from '@/components/shared/CookieConsentBanner'
+import { OfflineBanner } from '@/components/shared/OfflineBanner'
 
 export interface AppProvidersProps {
   children: React.ReactNode
@@ -38,7 +40,11 @@ export const AppProviders: React.FC<AppProvidersProps> = ({ children }) => {
         <LanguageProvider>
           <AuthProvider>
             <ThemeProvider>
-              <ToastProvider>{children}</ToastProvider>
+              <ToastProvider>
+                <OfflineBanner />
+                {children}
+                <CookieConsentBanner />
+              </ToastProvider>
             </ThemeProvider>
           </AuthProvider>
         </LanguageProvider>
