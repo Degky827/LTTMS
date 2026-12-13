@@ -359,6 +359,7 @@ test('USER MANAGEMENT: 12. Account status retrieval returns safe diagnostic stat
     role: 'tourist',
     isActive: true,
     isSuspended: false,
+    isVerified: true,
     suspendedReason: null,
     isVerified: true,
     twoFactorEnabled: false,
@@ -422,6 +423,7 @@ test('USER MANAGEMENT: 14. Admin account suspension revokes sessions and blocks 
     role: 'tourist',
     isActive: true,
     isSuspended: false,
+    isVerified: true,
     suspendedReason: null,
     lockUntil: null,
     loginAttempts: 0

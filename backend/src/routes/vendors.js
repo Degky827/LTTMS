@@ -6,6 +6,8 @@ const {
   getVendors,
   getVendor,
   uploadVerificationDocument,
+  downloadVerificationDocument,
+  deleteVerificationDocument,
   getVerificationStatus,
   submitVerification,
   approveVendor,
@@ -139,6 +141,8 @@ router
  *         description: KYC document uploaded
  */
 router.post('/verification/documents', protect, validate(uploadDocumentSchema), uploadVerificationDocument);
+router.get('/verification/documents/:documentId/download', protect, downloadVerificationDocument);
+router.delete('/verification/documents/:documentId', protect, deleteVerificationDocument);
 
 /**
  * @openapi
