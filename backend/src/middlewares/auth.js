@@ -67,11 +67,17 @@ const protect = async (req, res, next) => {
 
   // CSRF protection for cookie-only authenticated state-changing requests
   if (isCookieAuth && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    const origin = req.headers.origin;
+    const origin = req.headers.origin || req.headers.referer;
     if (origin) {
-      const isAllowed = config.ALLOWED_ORIGINS.includes('*') ||
-        config.ALLOWED_ORIGINS.includes(origin) ||
-        (config.isDevelopment && origin.includes('localhost'));
+      let originHost = origin;
+      try {
+        originHost = new URL(origin).origin;
+      } catch {
+        // keep raw value
+      }
+      const isAllowed =
+        config.ALLOWED_ORIGINS.includes(originHost) ||
+        (!config.isProduction && (originHost.includes('localhost') || originHost.includes('127.0.0.1')));
       if (!isAllowed) {
         return res.status(403).json({
           success: false,

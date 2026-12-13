@@ -10,6 +10,7 @@ const { errorHandler, notFound } = require('./middlewares/errorHandlers');
 const { publicLimiter } = require('./middlewares/rateLimiters');
 const { checkDBHealth } = require('./config/database');
 const { swaggerSpec, swaggerUi } = require('./config/swagger');
+const { PUBLIC_UPLOAD_DIR } = require('./utils/fileUploadSecurity');
 
 // Import route modules
 const authRoutes = require('./routes/auth');
@@ -61,16 +62,17 @@ app.use(
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, curl, or same-origin)
+    // Allow requests with no origin (curl, health probes, mobile apps)
     if (!origin) return callback(null, true);
-    if (config.ALLOWED_ORIGINS.includes('*') || config.ALLOWED_ORIGINS.includes(origin)) {
+    if (config.ALLOWED_ORIGINS.includes(origin)) {
       return callback(null, true);
     }
-    // In development mode, allow localhost gracefully
-    if (config.isDevelopment && origin.includes('localhost')) {
+    if (!config.isProduction && (origin.includes('localhost') || origin.includes('127.0.0.1'))) {
       return callback(null, true);
     }
-    return callback(null, true); // Dev-friendly fallback
+    const corsErr = new Error('Not allowed by CORS');
+    corsErr.statusCode = 403;
+    return callback(corsErr);
   },
   credentials: true
 }));
@@ -84,8 +86,8 @@ app.use(express.json({
 }));
 app.use(publicLimiter);
 
-// Static uploads serving
-app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+// Serve ONLY public images (service photos); KYC documents are stored outside the web root
+app.use('/uploads', express.static(PUBLIC_UPLOAD_DIR));
 
 // Swagger UI & OpenAPI 3.0 Documentation Endpoints
 const swaggerUiOptions = {

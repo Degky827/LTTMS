@@ -5,17 +5,32 @@ const { prisma } = require('../config/database');
 
 let io = null;
 
+function parseCookieToken(cookieHeader = '', cookieName = 'accessToken') {
+  const pairs = String(cookieHeader).split(';');
+  for (const pair of pairs) {
+    const [k, ...rest] = pair.trim().split('=');
+    if (k === cookieName) {
+      return decodeURIComponent(rest.join('='));
+    }
+  }
+  return null;
+}
+
 /**
  * Initialize Socket.IO with HTTP server and hardened security
  */
 function initSocket(server, allowedOrigins = ['http://localhost:3000']) {
+  const isProd = process.env.NODE_ENV === 'production';
   io = new Server(server, {
     cors: {
       origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+        if (!origin || allowedOrigins.includes(origin)) {
           return callback(null, true);
         }
-        return callback(null, true); // Allow dev origins gracefully
+        if (!isProd && (origin.includes('localhost') || origin.includes('127.0.0.1'))) {
+          return callback(null, true);
+        }
+        return callback(new Error('Not allowed by Socket.IO CORS'));
       },
       credentials: true,
       methods: ['GET', 'POST']
@@ -23,11 +38,12 @@ function initSocket(server, allowedOrigins = ['http://localhost:3000']) {
     transports: ['websocket', 'polling']
   });
 
-  // Strict JWT Authentication middleware for Socket.IO
+  // Strict JWT Authentication middleware for Socket.IO (supports httpOnly cookie or Bearer)
   io.use((socket, next) => {
     try {
       const token = socket.handshake.auth?.token ||
-                    socket.handshake.headers?.authorization?.replace('Bearer ', '');
+                    socket.handshake.headers?.authorization?.replace('Bearer ', '') ||
+                    parseCookieToken(socket.handshake.headers?.cookie, 'accessToken');
 
       if (!token) {
         socket.user = null;

@@ -49,7 +49,8 @@ const sanitizeUser = (user) => {
  */
 const issueTokenPair = async (user, rememberMe = false, reqContext = {}) => {
   const userId = String(user.id || user._id);
-  const accessExpiry = rememberMe ? '7d' : process.env.JWT_EXPIRES_IN || '15m';
+  // Access token is always short-lived (15m); rememberMe only extends refresh token lifetime
+  const accessExpiry = process.env.JWT_EXPIRES_IN || '15m';
   const refreshExpiry = rememberMe ? '90d' : process.env.JWT_REFRESH_EXPIRES_IN || '30d';
 
   const issuer = process.env.JWT_ISSUER || 'lttms-api';
