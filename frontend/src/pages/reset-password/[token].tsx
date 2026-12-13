@@ -102,6 +102,7 @@ export default function ResetPasswordPage() {
               label={t('auth.newPassword', 'New Password')}
               type="password"
               name="password"
+              autoComplete="new-password"
               required
               showPasswordToggle
               value={password}
@@ -118,6 +119,7 @@ export default function ResetPasswordPage() {
               label={t('auth.confirmNewPassword', 'Confirm New Password')}
               type="password"
               name="confirmPassword"
+              autoComplete="new-password"
               required
               showPasswordToggle
               value={confirm}

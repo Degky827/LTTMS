@@ -338,7 +338,7 @@ export default function VendorRegisterPage() {
                 <button
                   type="button"
                   onClick={clearDraft}
-                  className="font-semibold underline hover:no-underline shrink-0"
+                  className="min-h-[44px] px-2 font-semibold underline hover:no-underline shrink-0"
                 >
                   Clear draft
                 </button>
@@ -353,6 +353,7 @@ export default function VendorRegisterPage() {
                   <Input
                     label={t('auth.fullName', 'Full Name')}
                     name="name"
+                    autoComplete="name"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -370,6 +371,7 @@ export default function VendorRegisterPage() {
                     label={t('auth.email', 'Email Address')}
                     type="email"
                     name="email"
+                    autoComplete="email"
                     required
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -385,6 +387,7 @@ export default function VendorRegisterPage() {
                       label={t('auth.phone', 'Phone Number')}
                       type="tel"
                       name="phone"
+                      autoComplete="tel"
                       required
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -400,6 +403,7 @@ export default function VendorRegisterPage() {
                       label={t('auth.password', 'Password')}
                       type="password"
                       name="password"
+                      autoComplete="new-password"
                       required
                       showPasswordToggle
                       value={formData.password}
@@ -418,6 +422,7 @@ export default function VendorRegisterPage() {
                       label={t('auth.confirmPassword', 'Confirm Password')}
                       type="password"
                       name="confirmPassword"
+                      autoComplete="new-password"
                       required
                       showPasswordToggle
                       value={formData.confirmPassword}
@@ -445,6 +450,7 @@ export default function VendorRegisterPage() {
                   <Input
                     label={t('auth.businessName', 'Business Name')}
                     name="businessName"
+                    autoComplete="organization"
                     required
                     value={formData.businessName}
                     onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
