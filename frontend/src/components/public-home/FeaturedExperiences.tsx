@@ -261,10 +261,32 @@ export const FeaturedExperiences: React.FC = () => {
             <Spinner size="lg" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-            {services.map((service) => (
-              <ServiceCard key={service._id} service={service} />
-            ))}
+          <div className="space-y-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+              {services.map((service) => (
+                <ServiceCard key={service._id} service={service} />
+              ))}
+            </div>
+
+            {/* Compact Verified Reviews Strip */}
+            <div className="rounded-2xl border border-surface-border bg-surface-muted/60 dark:bg-surface-card px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs sm:text-sm text-text-primary">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber/15 text-amber-800 dark:text-amber font-bold text-xs">
+                  ★ 4.9 / 5.0
+                </span>
+                <span className="font-semibold">
+                  {language === 'am'
+                    ? 'የተረጋገጡ ግምገማዎች (ከተጠናቀቁ ጉዞዎች ብቻ)'
+                    : 'Verified reviews — submitted only by travelers who completed their booking'}
+                </span>
+              </div>
+              <Link
+                href="/reviews"
+                className="inline-flex items-center min-h-[44px] text-xs font-bold text-lake hover:underline shrink-0"
+              >
+                {language === 'am' ? 'ሁሉንም ግምገማዎች ይመልከቱ →' : 'Read verified reviews →'}
+              </Link>
+            </div>
           </div>
         )}
       </div>
