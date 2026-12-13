@@ -382,7 +382,7 @@ test('VENDOR: 5. Admin approve promotes user role to vendor and updates statuses
   const req = {
     params: { id: dummyVendorId },
     user: { id: dummyAdminId, role: 'admin' },
-    body: { notes: 'Verified license with trade bureau' }
+    body: { reason: 'Verified license with trade bureau', notes: 'Verified license with trade bureau' }
   };
   const res = createMockRes();
   await vendorController.approveVendor(req, res);

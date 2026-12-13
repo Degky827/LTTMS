@@ -43,10 +43,12 @@ jobs:
         run: npm ci
 
       - name: Validate Environment & Configuration
-        run: node -e "require('./config/env')"
+        run: node -e "require('./src/config/env')"
 
-      - name: Validate Database Upgrade Migration (Dry Run)
-        run: npm run migrate:dry-run
+      - name: Generate & Validate Prisma Schema
+        run: |
+          npx prisma generate
+          npx prisma validate
 
       - name: Run Full Test Suite
         run: npm test

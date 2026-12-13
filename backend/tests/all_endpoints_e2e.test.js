@@ -414,7 +414,7 @@ test('E2E: PATCH /api/v1/vendors/:id/approve approves vendor account', async () 
   const res = await request(app)
     .patch(`/api/v1/vendors/${vendorProfileId}/approve`)
     .set('Authorization', `Bearer ${adminToken}`)
-    .send({ notes: 'Verified credentials' });
+    .send({ reason: 'Verified credentials', notes: 'Verified credentials' });
   assert.equal(res.status, 200);
   assert.equal(updatedVendor.status, 'approved');
 });
