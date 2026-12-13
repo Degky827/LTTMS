@@ -1,7 +1,7 @@
 const { prisma } = require('../config/database');
 const authService = require('../services/authService');
 const { recordAuditLog } = require('../utils/auditLogger');
-const { getKycStorage, extractKycKey } = require('../services/storage');
+const { getKycStorage, extractKycKey } = require('../storage');
 const logger = require('../utils/logger');
 
 // @desc    Export authenticated user's personal data (JSON download)

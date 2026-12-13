@@ -6,7 +6,7 @@
 services:
   frontend:
     build:
-      context: ./frontend
+      context: ../frontend
       dockerfile: Dockerfile
     image: lttms-frontend:latest
     container_name: lttms-frontend
@@ -31,7 +31,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ../backend
       dockerfile: Dockerfile
     image: lttms-backend:latest
     container_name: lttms-backend

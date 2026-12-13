@@ -1,13 +1,13 @@
 # ==============================================================================
 # LTTMS V2 — Local Development Compose Configuration
 # Features live reload (nodemon + Next.js fast refresh), bind mounts, and debug logging
-# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# Usage: docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up
 # ==============================================================================
 
 services:
   frontend:
     build:
-      context: ./frontend
+      context: ../frontend
       dockerfile: Dockerfile
       target: dev
     container_name: lttms-frontend-dev
@@ -18,7 +18,7 @@ services:
       - NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1
       - NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
     volumes:
-      - ./frontend:/app
+      - ../frontend:/app
       - /app/node_modules
       - /app/.next
     ports:
@@ -26,7 +26,7 @@ services:
 
   backend:
     build:
-      context: ./backend
+      context: ../backend
       dockerfile: Dockerfile
       target: dependencies
     container_name: lttms-backend-dev
@@ -40,7 +40,7 @@ services:
       - FRONTEND_ORIGIN=http://localhost:3000,http://localhost:8080
       - LOG_LEVEL=debug
     volumes:
-      - ./backend:/app
+      - ../backend:/app
       - /app/node_modules
       - backend_uploads:/app/uploads
     ports:

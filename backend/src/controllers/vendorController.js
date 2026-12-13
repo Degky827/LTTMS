@@ -1,6 +1,6 @@
 const { prisma } = require('../config/database');
 const path = require('path');
-const { getKycStorage, extractKycKey } = require('../services/storage');
+const { getKycStorage, extractKycKey } = require('../storage');
 const logger = require('../utils/logger');
 const sendEmail = require('../utils/email');
 const { recordAuditLog } = require('../utils/auditLogger');
