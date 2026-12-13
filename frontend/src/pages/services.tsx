@@ -229,6 +229,10 @@ export default function ServicesPage() {
   const [selectedDestination, setSelectedDestination] = useState('all')
   const [minPrice, setMinPrice] = useState<string>('')
   const [maxPrice, setMaxPrice] = useState<string>('')
+  const [filterDate, setFilterDate] = useState<string>('')
+  const [groupSize, setGroupSize] = useState<string>('')
+  const [minRating, setMinRating] = useState<string>('')
+  const [ecoBadgeFilter, setEcoBadgeFilter] = useState<string>('')
   const [availabilityOnly, setAvailabilityOnly] = useState(false)
   const [ecoFriendly, setEcoFriendly] = useState(false)
   const [sortBy, setSortBy] = useState<ServiceQueryParams['sortBy']>('featured')
@@ -256,13 +260,22 @@ export default function ServicesPage() {
     if (!router.isReady) return
 
     const q = router.query
-    const initialCategory = typeof q.category === 'string' ? q.category : 'all'
-    const initialDest = typeof q.destination === 'string' ? q.destination : 'all'
+    const initialCategory =
+      typeof q.category === 'string'
+        ? q.category
+        : typeof q.type === 'string' && q.type
+          ? q.type
+          : 'all'
+    const initialDest = typeof q.destination === 'string' && q.destination ? q.destination : 'all'
     const initialSearch = typeof q.search === 'string' ? q.search : (typeof q.q === 'string' ? q.q : '')
     const initialMinPrice = typeof q.minPrice === 'string' ? q.minPrice : ''
     const initialMaxPrice = typeof q.maxPrice === 'string' ? q.maxPrice : ''
+    const initialDate = typeof q.date === 'string' ? q.date : ''
+    const initialGroup = typeof q.group === 'string' ? q.group : ''
+    const initialMinRating = typeof q.rating === 'string' ? q.rating : ''
+    const initialEcoBadge = typeof q.ecoBadge === 'string' ? q.ecoBadge : ''
     const initialAvail = q.availability === 'true'
-    const initialEco = q.ecoFriendly === 'true'
+    const initialEco = q.ecoFriendly === 'true' || Boolean(initialEcoBadge)
     const initialSort = (typeof q.sortBy === 'string' ? q.sortBy : 'featured') as ServiceQueryParams['sortBy']
     const initialPage = Number(q.page) || 1
 
@@ -272,6 +285,10 @@ export default function ServicesPage() {
     setSearchInput(initialSearch)
     setMinPrice(initialMinPrice)
     setMaxPrice(initialMaxPrice)
+    setFilterDate(initialDate)
+    setGroupSize(initialGroup)
+    setMinRating(initialMinRating)
+    setEcoBadgeFilter(initialEcoBadge)
     setAvailabilityOnly(initialAvail)
     setEcoFriendly(initialEco)
     setSortBy(initialSort)
@@ -296,12 +313,58 @@ export default function ServicesPage() {
         maxPrice: maxPrice ? Number(maxPrice) : undefined,
       }
 
+      const applyClientFilters = (items: Service[]) => {
+        let result = items
+        if (availabilityOnly) {
+          result = result.filter((s) => s.availability !== false)
+        }
+        if (filterDate) {
+          const d = new Date(filterDate)
+          if (!Number.isNaN(d.getTime())) {
+            const iso = filterDate.slice(0, 10)
+            const day = d.getDay()
+            result = result.filter((s) => {
+              const unavailable = (s.unavailableDates || []).map((u) => String(u).slice(0, 10))
+              if (unavailable.includes(iso)) return false
+              if (Array.isArray(s.operatingDays) && s.operatingDays.length > 0 && !s.operatingDays.includes(day)) {
+                return false
+              }
+              return true
+            })
+          }
+        }
+        if (groupSize) {
+          const g = Number(groupSize)
+          if (Number.isFinite(g) && g > 0) {
+            result = result.filter((s) => {
+              const minC = Number(s.minBookingCapacity || 1)
+              const maxC = Number(s.maxBookingCapacity || s.dailyCapacity || 50)
+              return g >= minC && g <= maxC
+            })
+          }
+        }
+        if (minRating) {
+          const r = Number(minRating)
+          if (Number.isFinite(r)) {
+            result = result.filter((s) => Number(s.rating || 0) >= r)
+          }
+        }
+        if (ecoBadgeFilter) {
+          const tier = ecoBadgeFilter.toLowerCase()
+          result = result.filter((s) => {
+            const badgeMatch = (s.ecoBadges || []).some(
+              (b) => b.badge?.tier?.toLowerCase() === tier || b.badge?.name?.toLowerCase().includes(tier)
+            )
+            const vendorMatch = s.vendor?.ecoBadgeTier?.toLowerCase() === tier
+            return badgeMatch || vendorMatch || (tier === 'any' && s.ecoFriendly)
+          })
+        }
+        return result
+      }
+
       const res = await marketplaceService.getAll(queryParams)
       if (res?.data && res.data.length > 0) {
-        let filtered = res.data
-        if (availabilityOnly) {
-          filtered = filtered.filter((s) => s.availability !== false)
-        }
+        const filtered = applyClientFilters(res.data)
         setServices(filtered)
         setTotal(filtered.length)
       } else {
@@ -577,6 +640,53 @@ export default function ServicesPage() {
                 >
                   3,500+
                 </button>
+              </div>
+
+              {/* Date, Group, Rating & Eco-Badge Filters */}
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <input
+                  type="date"
+                  aria-label="Filter by date"
+                  value={filterDate}
+                  onChange={(e) => setFilterDate(e.target.value)}
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                />
+                <select
+                  aria-label="Filter by group size"
+                  value={groupSize}
+                  onChange={(e) => setGroupSize(e.target.value)}
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                >
+                  <option value="">Any group</option>
+                  {[1, 2, 4, 6, 10, 15].map((n) => (
+                    <option key={n} value={String(n)}>
+                      {n}+ guests
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by minimum rating"
+                  value={minRating}
+                  onChange={(e) => setMinRating(e.target.value)}
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                >
+                  <option value="">Any rating</option>
+                  <option value="4.5">4.5★ & up</option>
+                  <option value="4.0">4.0★ & up</option>
+                </select>
+                <select
+                  aria-label="Filter by eco-badge"
+                  value={ecoBadgeFilter}
+                  onChange={(e) => setEcoBadgeFilter(e.target.value)}
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                >
+                  <option value="">All eco-badges</option>
+                  <option value="any">Eco-Certified</option>
+                  <option value="bronze">Bronze</option>
+                  <option value="silver">Silver</option>
+                  <option value="gold">Gold</option>
+                  <option value="platinum">Platinum</option>
+                </select>
               </div>
 
               {/* Availability & Eco Toggles */}
