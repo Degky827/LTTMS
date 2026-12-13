@@ -43,7 +43,18 @@ const envSchema = z.object({
   TRUST_PROXY: z.union([z.coerce.number().int().nonnegative(), z.coerce.boolean()]).default(false),
 
   // Logging
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info')
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+
+  // Private KYC Storage Driver ('local' or 's3')
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  S3_ENDPOINT: z.string().optional().default(''),
+  S3_REGION: z.string().optional().default(''),
+  S3_BUCKET: z.string().optional().default(''),
+  S3_ACCESS_KEY_ID: z.string().optional().default(''),
+  S3_SECRET_ACCESS_KEY: z.string().optional().default(''),
+  S3_PRESIGN_TTL_SECONDS: z.coerce.number().int().positive().max(3600).default(90),
+  S3_FORCE_PATH_STYLE: z.coerce.boolean().default(true),
+  S3_SSE: z.string().optional().default('AES256')
 });
 
 function loadConfig(env = process.env, throwOnError = false) {
@@ -78,6 +89,26 @@ function loadConfig(env = process.env, throwOnError = false) {
     if (!parsed.JWT_SECRET || parsed.JWT_SECRET.length < 32 || parsed.JWT_SECRET.includes('default-dev-secret')) {
       const msg = '[Config Error] Production requires a secure JWT_SECRET of at least 32 characters.';
       if (throwOnError || process.env.NODE_ENV === 'test') {
+        throw new Error(msg);
+      }
+      console.error(msg);
+      process.exit(1);
+    }
+  }
+
+  // Fail fast at startup if STORAGE_DRIVER=s3 and required S3 vars are missing (never log secrets)
+  if (parsed.STORAGE_DRIVER === 's3') {
+    const requiredS3Vars = [
+      'S3_ENDPOINT',
+      'S3_REGION',
+      'S3_BUCKET',
+      'S3_ACCESS_KEY_ID',
+      'S3_SECRET_ACCESS_KEY'
+    ];
+    const missingS3Vars = requiredS3Vars.filter((key) => !parsed[key] || String(parsed[key]).trim() === '');
+    if (missingS3Vars.length > 0) {
+      const msg = `[Config Error] STORAGE_DRIVER=s3 requires the following environment variables: ${missingS3Vars.join(', ')}`;
+      if (throwOnError || process.env.NODE_ENV === 'test' || env.NODE_ENV === 'test') {
         throw new Error(msg);
       }
       console.error(msg);
