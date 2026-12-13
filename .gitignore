@@ -11,10 +11,11 @@ backend/node_modules/
 backend/.env
 frontend/.env
 
-# build outputs
+# build outputs & logs
 .next/
 frontend/.next/
 backend/dist/
+logs/
 *.log
 *.tsbuildinfo
 
@@ -26,9 +27,11 @@ Thumbs.db
 .vscode/
 .idea/
 
-# uploads
+# uploads & private KYC storage
 backend/uploads/*
-!backend/uploads/.gitkeep
+!backend/uploads/public/
+!backend/uploads/public/.gitkeep
+lttms_private_uploads/
 
 # test coverage
 coverage/

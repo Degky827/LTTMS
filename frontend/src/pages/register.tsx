@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { PublicLayout } from '@/components/layouts/PublicLayout'
 import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout'
-import { Alert, Button, Input } from '@/components/ui'
+import { Alert, Button, Input, Select } from '@/components/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { apiClient } from '@/lib/api/client'
@@ -17,7 +17,7 @@ import {
 
 export default function RegisterPage() {
   const { register } = useAuth()
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const router = useRouter()
   const { role: queryRole } = router.query
 
@@ -25,6 +25,7 @@ export default function RegisterPage() {
     name: '',
     email: '',
     phone: '',
+    preferredLanguage: (language === 'am' ? 'am' : 'en') as 'en' | 'am',
     password: '',
     agreedToTerms: false,
   })
@@ -52,8 +53,13 @@ export default function RegisterPage() {
       const key = validateOptionalPhone(String(value))
       if (key) message = t(`auth.${key}`)
     } else if (field === 'password') {
-      const key = validatePassword(String(value), 6)
-      if (key) message = t(`auth.${key}`)
+      const key = validatePassword(String(value), 8)
+      if (key) {
+        message =
+          key === 'passwordCommon'
+            ? t('auth.passwordCommon', 'Please choose a less common password.')
+            : t(`auth.${key}`)
+      }
     } else if (field === 'agreedToTerms') {
       if (!value) message = t('auth.termsRequired')
     }
@@ -83,6 +89,9 @@ export default function RegisterPage() {
         name: form.name.trim(),
         email: normalizedEmail,
         password: form.password,
+        preferredLanguage: form.preferredLanguage,
+        consentAccepted: true,
+        consentNoticeVersion: '2026-12-v1',
         role: 'tourist',
       }
       if (form.phone.trim()) {
@@ -222,19 +231,40 @@ export default function RegisterPage() {
               placeholder="traveler@laketana.et"
             />
 
-            <Input
-              label={t('auth.phoneOptional', 'Phone Number (optional)')}
-              type="tel"
-              name="phone"
-              autoComplete="tel"
-              value={form.phone}
-              onChange={(e) => {
-                setForm({ ...form, phone: e.target.value })
-                if (errors.phone) validateField('phone', e.target.value)
-              }}
-              onBlur={(e) => validateField('phone', e.target.value)}
-              error={errors.phone}
-              placeholder="+251 9XX XXX XXX"
+            <div>
+              <Input
+                label={t('auth.phoneOptional', 'Phone Number (optional)')}
+                type="tel"
+                name="phone"
+                autoComplete="tel"
+                value={form.phone}
+                onChange={(e) => {
+                  setForm({ ...form, phone: e.target.value })
+                  if (errors.phone) validateField('phone', e.target.value)
+                }}
+                onBlur={(e) => validateField('phone', e.target.value)}
+                error={errors.phone}
+                placeholder="+251 9XX XXX XXX"
+              />
+              <p className="text-[11px] text-text-muted mt-1">
+                {t('auth.whyAskPhone', 'Why we ask: Used only for booking updates if you choose to share it.')}
+              </p>
+            </div>
+
+            <Select
+              label={t('auth.preferredLanguage', 'Preferred Language')}
+              name="preferredLanguage"
+              value={form.preferredLanguage}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  preferredLanguage: e.target.value === 'am' ? 'am' : 'en',
+                })
+              }
+              options={[
+                { value: 'en', label: 'English' },
+                { value: 'am', label: 'አማርኛ (Amharic)' },
+              ]}
             />
 
             <div className="space-y-1.5">

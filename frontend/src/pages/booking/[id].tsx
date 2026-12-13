@@ -108,16 +108,6 @@ export default function BookingWorkflowPage() {
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!isAuthenticated) {
-      addToast({
-        type: 'warning',
-        title: 'Authentication Required',
-        message: 'Please sign in or create an account to finalize your booking.',
-      })
-      router.push(`/login?redirect=${encodeURIComponent(router.asPath)}`)
-      return
-    }
-
     if (!service) {
       setError('Service is not loaded yet')
       return
@@ -128,14 +118,65 @@ export default function BookingWorkflowPage() {
       return
     }
 
+    if (!contactName.trim() || contactName.trim().length < 2) {
+      setError('Please enter your full name (at least 2 characters)')
+      return
+    }
+
+    if (!isAuthenticated && !contactEmail.trim() && !contactPhone.trim()) {
+      setError('Please provide an email address or phone number so we can send your booking reference')
+      return
+    }
+
     if (!agreedToTerms) {
-      setError('Please accept the booking terms and cancellation policy')
+      setError('Please tick the consent and cancellation policy box before continuing')
       return
     }
 
     try {
       setSubmitting(true)
       setError(null)
+
+      if (!isAuthenticated) {
+        const res = await bookingService.createGuest({
+          service: service._id,
+          date: bookingDate,
+          adults,
+          children,
+          guests: totalGuests,
+          timeSlot,
+          specialRequests: specialRequests.trim() || undefined,
+          guestName: contactName.trim(),
+          guestEmail: contactEmail.trim() || undefined,
+          guestPhone: contactPhone.trim() || undefined,
+          consentAccepted: true,
+        })
+
+        if (res.data) {
+          const bookingId = res.data._id || (res.data as any).id
+          if (typeof window !== 'undefined') {
+            sessionStorage.setItem(
+              `lttms_guest_booking_${bookingId}`,
+              JSON.stringify({
+                bookingId,
+                bookingReference: res.data.bookingReference,
+                guestAccessToken: res.guestAccessToken,
+                lookupUrl: res.lookupUrl,
+              })
+            )
+          }
+          addToast({
+            type: 'success',
+            title: '15-Minute Slot Hold Created',
+            message: `Reference ${res.data.bookingReference} reserved. Proceeding to payment.`,
+          })
+          router.push(
+            `/checkout/${bookingId}?guestToken=${encodeURIComponent(res.guestAccessToken)}`
+          )
+          return
+        }
+        throw new Error(res.message || 'Guest reservation could not be initialized')
+      }
 
       const payload = {
         service: service._id,
@@ -166,11 +207,11 @@ export default function BookingWorkflowPage() {
       }
     } catch (err: any) {
       console.error('Booking submission failed:', err)
-      setError(err?.response?.data?.message || err?.message || 'Failed to submit booking reservation')
+      setError(err?.data?.message || err?.response?.data?.message || err?.message || 'Failed to submit booking reservation')
       addToast({
         type: 'error',
         title: 'Booking Error',
-        message: err?.response?.data?.message || 'Could not complete reservation hold.',
+        message: err?.data?.message || err?.response?.data?.message || 'Could not complete reservation hold.',
       })
     } finally {
       setSubmitting(false)
@@ -245,6 +286,34 @@ export default function BookingWorkflowPage() {
                   <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-2">
                     <span className="font-bold">⚠️</span>
                     <span>{error}</span>
+                  </div>
+                )}
+
+                {/* Guest vs Account Banner */}
+                {!isAuthenticated && (
+                  <div className="bg-lake-light/50 border border-lake/20 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-text-primary">
+                        Booking as a Guest (15-minute slot hold)
+                      </p>
+                      <p className="text-xs text-text-secondary mt-0.5">
+                        Enter your name and email or phone below, or sign in to save bookings to your account.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Link
+                        href={`/login?redirect=${encodeURIComponent(router.asPath)}`}
+                        className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl border border-lake text-lake text-xs font-bold hover:bg-lake-light transition-colors"
+                      >
+                        Log in
+                      </Link>
+                      <Link
+                        href={`/register?redirect=${encodeURIComponent(router.asPath)}`}
+                        className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-lake text-white text-xs font-bold hover:bg-lake-dark transition-colors"
+                      >
+                        Create account
+                      </Link>
+                    </div>
                   </div>
                 )}
 
@@ -373,13 +442,13 @@ export default function BookingWorkflowPage() {
 
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary mb-1">
-                        Phone Number *
+                        Phone Number {!isAuthenticated ? '(or Email)' : '*'}
                       </label>
                       <input
                         type="tel"
                         value={contactPhone}
                         onChange={(e) => setContactPhone(e.target.value)}
-                        required
+                        required={isAuthenticated}
                         placeholder="+251 91 234 5678"
                         className="w-full px-3.5 py-2.5 rounded-xl border border-surface-border bg-surface-muted text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
                       />
@@ -388,13 +457,13 @@ export default function BookingWorkflowPage() {
 
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-text-secondary mb-1">
-                      Email Address (for Chapa e-receipt) *
+                      Email Address (for booking link &amp; e-receipt) {!isAuthenticated ? '(or Phone)' : '*'}
                     </label>
                     <input
                       type="email"
                       value={contactEmail}
                       onChange={(e) => setContactEmail(e.target.value)}
-                      required
+                      required={isAuthenticated}
                       placeholder="abebe@example.com"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-surface-border bg-surface-muted text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
                     />
@@ -425,8 +494,10 @@ export default function BookingWorkflowPage() {
                       className="mt-1 w-4 h-4 rounded text-primary-600 focus:ring-primary-500"
                     />
                     <label htmlFor="termsCheckbox" className="text-xs text-text-secondary leading-relaxed">
-                      I understand that boat departure times depend on Lake Tana naval weather safety conditions. I agree to the{' '}
-                      <strong>{service.cancellationPolicy || '24-hour free cancellation policy'}</strong> and standard biosphere protection guidelines.
+                      I explicitly consent to the processing of my contact details for this reservation under Ethiopian Personal Data Protection Proclamation 1321/2024, and I agree to the{' '}
+                      <strong>{service.cancellationPolicy || '24-hour free cancellation policy'}</strong> and{' '}
+                      <Link href="/privacy" className="text-lake font-semibold hover:underline">Privacy Notice</Link> &amp;{' '}
+                      <Link href="/terms" className="text-lake font-semibold hover:underline">Terms</Link>.
                     </label>
                   </div>
                 </div>

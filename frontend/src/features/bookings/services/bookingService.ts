@@ -15,6 +15,48 @@ export const bookingService = {
     )
   },
 
+  async createGuest(payload: {
+    service: string
+    date: string
+    adults?: number
+    children?: number
+    guests?: number
+    timeSlot?: string
+    specialRequests?: string
+    guestName: string
+    guestEmail?: string
+    guestPhone?: string
+    consentAccepted: boolean
+    idempotencyKey?: string
+  }): Promise<{
+    success: boolean
+    message: string
+    guestAccessToken: string
+    lookupUrl: string
+    data: Booking
+  }> {
+    return apiClient.post('/bookings/guest', payload)
+  },
+
+  async lookupGuest(params: {
+    token?: string
+    reference?: string
+    contact?: string
+  }): Promise<{ success: boolean; data: Booking; guestAccessToken?: string }> {
+    const query = new URLSearchParams()
+    if (params.token) query.append('token', params.token)
+    if (params.reference) query.append('reference', params.reference)
+    if (params.contact) query.append('contact', params.contact)
+    return apiClient.get(`/bookings/guest/lookup?${query.toString()}`)
+  },
+
+  async cancelGuest(
+    id: string,
+    payload: { token?: string; reference?: string; contact?: string; reason?: string }
+  ): Promise<{ success: boolean; message: string; data: Booking }> {
+    return apiClient.post(`/bookings/guest/${encodeURIComponent(id)}/cancel`, payload)
+  },
+
   async getMyBookings(params?: {
     status?: string
     page?: number

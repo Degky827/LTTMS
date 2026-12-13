@@ -12,7 +12,7 @@
     "migrate": "npm run migrate --prefix backend",
     "test": "npm run test --prefix backend",
     "lint": "npm run lint --prefix frontend",
-    "verify:deployment": "node scripts/verify-deployment.js",
+    "verify:deployment": "node scripts/dev/verify-deployment.js",
     "seed:backend": "npm run seed --prefix backend"
   },
   "devDependencies": {

@@ -22,8 +22,15 @@ export default function ResetPasswordPage() {
 
   const validateField = (field: 'password' | 'confirm', value: string) => {
     if (field === 'password') {
-      const key = validatePassword(value, 6)
-      setErrors((prev) => ({ ...prev, password: key ? t(`auth.${key}`) : undefined }))
+      const key = validatePassword(value, 8)
+      setErrors((prev) => ({
+        ...prev,
+        password: key
+          ? key === 'passwordCommon'
+            ? t('auth.passwordCommon', 'Please choose a less common password.')
+            : t(`auth.${key}`)
+          : undefined,
+      }))
       return !key
     }
     const mismatch = value !== password ? t('auth.passwordsMismatch') : undefined
@@ -95,6 +102,7 @@ export default function ResetPasswordPage() {
               label={t('auth.newPassword', 'New Password')}
               type="password"
               name="password"
+              autoComplete="new-password"
               required
               showPasswordToggle
               value={password}
@@ -111,6 +119,7 @@ export default function ResetPasswordPage() {
               label={t('auth.confirmNewPassword', 'Confirm New Password')}
               type="password"
               name="confirmPassword"
+              autoComplete="new-password"
               required
               showPasswordToggle
               value={confirm}

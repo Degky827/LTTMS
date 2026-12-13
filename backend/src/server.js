@@ -4,6 +4,7 @@ const { config } = require('./config/env');
 const { connectDB, disconnectDB } = require('./config/database');
 const { initSocket } = require('./utils/socket');
 const { startHoldCleaner, stopHoldCleaner } = require('./services/holdExpirationService');
+const { getKycStorage } = require('./storage');
 const logger = require('./utils/logger');
 
 const server = http.createServer(app);
@@ -24,6 +25,9 @@ async function startServer(port = config.PORT) {
     }
 
     if (config.NODE_ENV !== 'test') {
+      if ((process.env.STORAGE_DRIVER || config.STORAGE_DRIVER) === 's3') {
+        await getKycStorage().checkBucketReachable();
+      }
       startHoldCleaner(io, 60000);
     }
 

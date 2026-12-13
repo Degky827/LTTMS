@@ -11,7 +11,7 @@ function getDmmfModel(name) {
   return Prisma.dmmf.datamodel.models.find(m => m.name === name);
 }
 
-test('PRISMA SCHEMA: defines all 27 domain models for Neon PostgreSQL', () => {
+test('PRISMA SCHEMA: defines all core domain models plus Consent & DeletionRequest for Neon PostgreSQL', () => {
   const expectedModels = [
     'User', 'RefreshToken', 'Vendor', 'VendorDocument', 'VendorVerificationHistory',
     'EcoBadge', 'EcoBadgeApplication', 'EcoBadgeHistory', 'Category', 'Destination',
@@ -24,7 +24,9 @@ test('PRISMA SCHEMA: defines all 27 domain models for Neon PostgreSQL', () => {
   for (const name of expectedModels) {
     assert.ok(actualModels.includes(name), `Prisma DMMF must include model ${name}`);
   }
-  assert.equal(actualModels.length, 27);
+  assert.ok(actualModels.length >= 27, `Expected at least 27 models, got ${actualModels.length}`);
+  assert.match(schemaContent, /model\s+Consent\s+\{/);
+  assert.match(schemaContent, /model\s+DeletionRequest\s+\{/);
 });
 
 test('PRISMA SCHEMA: uses postgresql datasource with pooled url and directUrl', () => {

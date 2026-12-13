@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
@@ -6,6 +6,7 @@ import { PublicLayout } from '@/components/layouts/PublicLayout'
 import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout'
 import { Alert, Spinner } from '@/components/ui'
 import { useLanguage } from '@/contexts/LanguageContext'
+import { API_ENDPOINTS } from '@/lib/api/endpoints'
 
 export default function VerifyEmailPage() {
   const router = useRouter()
@@ -13,22 +14,36 @@ export default function VerifyEmailPage() {
   const { t } = useLanguage()
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
   const [message, setMessage] = useState('')
+  const [unlinkedGuestCount, setUnlinkedGuestCount] = useState(0)
+  const attemptedTokenRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!token) return
+    if (!router.isReady || !token) return
+    const rawToken = Array.isArray(token) ? token[0] : token
+    if (!rawToken || attemptedTokenRef.current === rawToken) return
+    attemptedTokenRef.current = rawToken
+
     const verify = async () => {
       try {
         const { apiClient } = await import('@/lib/api/client')
-        const res = await apiClient.get<{ message?: string }>(`/auth/verify-email/${token}`)
+        const res = await apiClient.get<{ message?: string; unlinkedGuestBookingsCount?: number }>(
+          API_ENDPOINTS.AUTH.VERIFY_EMAIL(encodeURIComponent(rawToken))
+        )
         setStatus('success')
         setMessage(res.message || '')
+        setUnlinkedGuestCount(Number(res.unlinkedGuestBookingsCount || 0))
       } catch (err: any) {
         setStatus('error')
-        setMessage(err.response?.data?.message || t('auth.verifyFailedDesc'))
+        setMessage(
+          err?.data?.message ||
+            err?.response?.data?.message ||
+            err?.message ||
+            t('auth.verifyFailedDesc')
+        )
       }
     }
     verify()
-  }, [token, t])
+  }, [router.isReady, token, t])
 
   return (
     <PublicLayout>
@@ -62,6 +77,12 @@ export default function VerifyEmailPage() {
               <Alert variant="success" title={t('auth.verifySuccessTitle', 'Email Verified!')}>
                 {message || t('auth.accountCreatedDesc')}
               </Alert>
+              {unlinkedGuestCount > 0 && (
+                <Alert variant="info">
+                  We found {unlinkedGuestCount} earlier guest booking(s) matching your verified
+                  email. Sign in to confirm linking them to your account.
+                </Alert>
+              )}
               <Link
                 href="/login"
                 className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-lg bg-lake text-white text-sm font-semibold hover:bg-lake-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"

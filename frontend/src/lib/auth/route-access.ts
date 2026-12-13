@@ -10,6 +10,7 @@ export const PORTAL_DASHBOARDS: Record<UserRole, string> = {
   tourist: '/tourist',
   vendor: '/vendor/dashboard',
   support: '/admin/dashboard',
+  dpo: '/admin/dashboard',
   admin: '/admin/dashboard',
   super_admin: '/admin/dashboard',
 }
@@ -25,10 +26,22 @@ export function canAccessRoute(user: User | null, pathname: string): RouteAccess
     pathname === '/about' ||
     pathname === '/contact' ||
     pathname === '/eco-tourism' ||
+    pathname === '/explore' ||
+    pathname === '/experiences' ||
+    pathname === '/destinations' ||
+    pathname.startsWith('/destinations/') ||
     pathname === '/history' ||
     pathname === '/services' ||
+    pathname.startsWith('/services/') ||
     pathname === '/vendors' ||
+    pathname.startsWith('/vendors/') ||
     pathname === '/reviews' ||
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
+    pathname === '/faq' ||
+    pathname === '/booking' ||
+    pathname.startsWith('/booking/') ||
+    pathname.startsWith('/checkout/') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/register') ||
     pathname.startsWith('/forgot-password') ||
@@ -54,7 +67,7 @@ export function canAccessRoute(user: User | null, pathname: string): RouteAccess
 
   // Admin Portal Routes
   if (pathname.startsWith('/admin')) {
-    if (role === 'admin' || role === 'super_admin' || role === 'support') {
+    if (role === 'admin' || role === 'super_admin' || role === 'support' || role === 'dpo') {
       return { allowed: true }
     }
     return { allowed: false, redirectUrl: '/forbidden', reason: 'forbidden' }
@@ -72,8 +85,8 @@ export function canAccessRoute(user: User | null, pathname: string): RouteAccess
     return { allowed: false, redirectUrl: '/forbidden', reason: 'forbidden' }
   }
 
-  // Tourist Portal Routes
-  if (pathname.startsWith('/tourist') || pathname.startsWith('/booking')) {
+  // Tourist Portal Routes (remain protected)
+  if (pathname.startsWith('/tourist')) {
     if (role === 'tourist' || role === 'admin' || role === 'super_admin') {
       return { allowed: true }
     }

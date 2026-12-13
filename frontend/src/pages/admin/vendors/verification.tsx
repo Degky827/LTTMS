@@ -7,8 +7,9 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { adminVendorService } from '@/features/admin/services/adminVendorService'
-import { AdminVendor } from '@/features/admin/types'
+import { AdminVendor, AdminVendorDocument } from '@/features/admin/types'
 import { useToast } from '@/contexts/ToastContext'
+import { apiClient } from '@/lib/api/client'
 
 export default function AdminVendorVerificationQueuePage() {
   const { toast } = useToast()
@@ -19,16 +20,29 @@ export default function AdminVendorVerificationQueuePage() {
   const [selectedVendor, setSelectedVendor] = useState<AdminVendor | null>(null)
   const [reviewModalOpen, setReviewModalOpen] = useState(false)
   const [actionDecision, setActionDecision] = useState<'approved' | 'rejected' | 'suspended'>('approved')
-  const [rejectionReason, setRejectionReason] = useState('')
+  const [decisionReason, setDecisionReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null)
 
   const loadPendingVendors = async () => {
     try {
       setLoading(true)
-      const res = await adminVendorService.getVendors({ status: 'pending', limit: 50 })
-      if (res.success && res.data) {
-        setVendors(res.data)
-      }
+      const [pendingRes, reviewRes] = await Promise.all([
+        adminVendorService.getVendors({ status: 'pending', limit: 50 }),
+        adminVendorService.getVendors({ status: 'under_review', limit: 50 }),
+      ])
+      const combined = [
+        ...(reviewRes.success && reviewRes.data ? reviewRes.data : []),
+        ...(pendingRes.success && pendingRes.data ? pendingRes.data : []),
+      ]
+      const seen = new Set<string>()
+      const deduped = combined.filter((v) => {
+        const key = String(v._id || v.id || '')
+        if (!key || seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      setVendors(deduped)
     } catch (err: any) {
       toast.error(err.message || 'Failed to load verification queue')
     } finally {
@@ -43,22 +57,73 @@ export default function AdminVendorVerificationQueuePage() {
   const openReviewModal = (vendor: AdminVendor, decision: 'approved' | 'rejected' | 'suspended') => {
     setSelectedVendor(vendor)
     setActionDecision(decision)
-    setRejectionReason('')
+    setDecisionReason('')
     setReviewModalOpen(true)
+  }
+
+  const handleViewDocument = async (doc: AdminVendorDocument) => {
+    if (!doc.id) {
+      if (doc.url && doc.url.startsWith('http')) {
+        window.open(doc.url, '_blank', 'noopener,noreferrer')
+      } else {
+        toast.error('Document ID is missing for secure download')
+      }
+      return
+    }
+
+    setDownloadingDocId(doc.id)
+    try {
+      const base = apiClient.getBaseURL().replace(/\/+$/, '')
+      const response = await fetch(`${base}/vendors/verification/documents/${doc.id}/download`, {
+        method: 'GET',
+        credentials: 'include',
+      })
+
+      if (!response.ok) {
+        let errMsg = `Download failed (${response.status})`
+        try {
+          const errJson = await response.json()
+          if (errJson?.message) errMsg = errJson.message
+        } catch {
+          // ignore non-JSON error
+        }
+        throw new Error(errMsg)
+      }
+
+      const contentType = response.headers.get('content-type') || ''
+      if (contentType.includes('application/json')) {
+        const payload = await response.json()
+        const signedUrl = payload?.data?.url || payload?.url
+        if (signedUrl) {
+          window.open(signedUrl, '_blank', 'noopener,noreferrer')
+          return
+        }
+      }
+
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    } catch (err: any) {
+      toast.error(err.message || 'Unable to open KYC document')
+    } finally {
+      setDownloadingDocId(null)
+    }
   }
 
   const handleExecuteDecision = async () => {
     if (!selectedVendor) return
-    if ((actionDecision === 'rejected' || actionDecision === 'suspended') && !rejectionReason.trim()) {
-      toast.error('A reason must be recorded for rejection or suspension')
+    if (!decisionReason.trim()) {
+      toast.error(`A reason must be recorded when marking a vendor as ${actionDecision}`)
       return
     }
 
+    const vendorId = String(selectedVendor._id || selectedVendor.id)
     setSubmitting(true)
     try {
-      const res = await adminVendorService.updateVendorStatus(selectedVendor._id, {
+      const res = await adminVendorService.updateVendorStatus(vendorId, {
         status: actionDecision,
-        reason: rejectionReason,
+        reason: decisionReason.trim(),
       })
 
       if (res.success) {
@@ -143,7 +208,15 @@ export default function AdminVendorVerificationQueuePage() {
                       >
                         Reject
                       </Button>
-                      <Link href={`/admin/vendors/${vendor._id}`}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-amber-800 border-amber-300"
+                        onClick={() => openReviewModal(vendor, 'suspended')}
+                      >
+                        Suspend
+                      </Button>
+                      <Link href={`/admin/vendors/${vendor._id || vendor.id}`}>
                         <Button size="sm" variant="outline">
                           Full Dossier
                         </Button>
@@ -165,25 +238,62 @@ export default function AdminVendorVerificationQueuePage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                         {vendor.documents.map((doc, idx) => (
                           <div
-                            key={idx}
+                            key={doc.id || idx}
                             className="p-3 rounded-lg border border-border bg-surface-elevated flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-lake-deep truncate">{doc.name || doc.type}</p>
+                              <p className="text-xs font-bold text-lake-deep truncate">
+                                {doc.originalFilename || doc.name || doc.documentType || doc.type}
+                              </p>
                               <span className="text-[10px] text-text-muted uppercase font-mono">
-                                {doc.type}
+                                {doc.documentType || doc.type}
+                                {doc.status ? ` • ${doc.status}` : ''}
                               </span>
                             </div>
-                            {doc.url && (
-                              <a
-                                href={doc.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs font-semibold text-lake-teal hover:underline shrink-0"
-                              >
-                                View ↗
-                              </a>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleViewDocument(doc)}
+                              disabled={downloadingDocId === doc.id}
+                              className="text-xs font-semibold text-lake-teal hover:underline shrink-0 disabled:opacity-50"
+                            >
+                              {downloadingDocId === doc.id ? 'Opening...' : 'View / Download'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Verification Decision History */}
+                  <div className="pt-3 border-t border-border">
+                    <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider block mb-2">
+                      KYC Decision History ({vendor.verificationHistory?.length || 0})
+                    </span>
+
+                    {!vendor.verificationHistory || vendor.verificationHistory.length === 0 ? (
+                      <p className="text-xs text-text-muted">No verification decisions recorded yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {vendor.verificationHistory.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-2.5 rounded-lg border border-border bg-surface-elevated text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1"
+                          >
+                            <div>
+                              <span className="font-semibold text-lake-deep uppercase">{item.action}</span>
+                              {item.previousStatus && item.newStatus && (
+                                <span className="text-text-muted ml-2">
+                                  ({item.previousStatus} → {item.newStatus})
+                                </span>
+                              )}
+                              {(item.reason || item.notes) && (
+                                <p className="text-text-secondary mt-0.5">{item.reason || item.notes}</p>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-text-muted shrink-0">
+                              {item.actor?.name ? `${item.actor.name} • ` : ''}
+                              {new Date(item.createdAt).toLocaleString()}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -202,36 +312,48 @@ export default function AdminVendorVerificationQueuePage() {
           title={
             actionDecision === 'approved'
               ? `Approve Vendor Application: ${selectedVendor?.businessName}`
+              : actionDecision === 'suspended'
+              ? `Suspend Vendor: ${selectedVendor?.businessName}`
               : `Reject Application: ${selectedVendor?.businessName}`
           }
           description={
             actionDecision === 'approved'
               ? 'Approving upgrades the owner user role to "vendor" and allows them to publish tourism services on the marketplace.'
+              : actionDecision === 'suspended'
+              ? 'Suspending deactivates the vendor listings and records the reason in the audit trail.'
               : 'Record the feedback explaining why this vendor dossier was rejected or requires revisions.'
           }
         >
           <div className="space-y-4">
-            {actionDecision === 'approved' ? (
+            {actionDecision === 'approved' && (
               <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 space-y-1">
                 <p className="font-bold">Confirmation Summary:</p>
                 <p>• Verification status will be stamped as "approved".</p>
                 <p>• An automated approval confirmation email will be dispatched to {selectedVendor?.user?.email}.</p>
                 <p>• The vendor will immediately gain permission to publish listings to Lake Tana tourists.</p>
               </div>
-            ) : (
-              <div>
-                <label className="block text-xs font-bold text-text-primary mb-1">
-                  Reason for Rejection / Required Corrections (Required)
-                </label>
-                <textarea
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  rows={4}
-                  className="w-full text-xs rounded-lg border border-border p-2.5 bg-white text-text-primary focus:ring-1 focus:ring-red-500"
-                  placeholder="e.g. Maritime vessel passenger safety license expired / Business TIN certificate image is unreadable..."
-                />
-              </div>
             )}
+
+            <div>
+              <label className="block text-xs font-bold text-text-primary mb-1">
+                {actionDecision === 'approved'
+                  ? 'Approval Reason / Verification Note (Required)'
+                  : actionDecision === 'suspended'
+                  ? 'Reason for Suspension (Required)'
+                  : 'Reason for Rejection / Required Corrections (Required)'}
+              </label>
+              <textarea
+                value={decisionReason}
+                onChange={(e) => setDecisionReason(e.target.value)}
+                rows={4}
+                className="w-full text-xs rounded-lg border border-border p-2.5 bg-white text-text-primary focus:ring-1 focus:ring-lake-teal"
+                placeholder={
+                  actionDecision === 'approved'
+                    ? 'e.g. Verified Amhara Trade License #12345 and valid maritime passenger permit.'
+                    : 'e.g. Maritime vessel passenger safety license expired / Business TIN certificate image is unreadable...'
+                }
+              />
+            </div>
 
             <div className="flex justify-end gap-3 pt-3 border-t border-border">
               <Button
@@ -252,6 +374,8 @@ export default function AdminVendorVerificationQueuePage() {
                   ? 'Processing...'
                   : actionDecision === 'approved'
                   ? 'Confirm Approval'
+                  : actionDecision === 'suspended'
+                  ? 'Confirm Suspension'
                   : 'Confirm Rejection'}
               </Button>
             </div>

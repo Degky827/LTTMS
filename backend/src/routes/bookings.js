@@ -3,6 +3,9 @@ const {
   getBookings,
   getUserBookings,
   createBooking,
+  createGuestBooking,
+  lookupGuestBooking,
+  cancelGuestBooking,
   updateBooking,
   getMyBookingById,
   getBookingByReference,
@@ -16,10 +19,13 @@ const router = express.Router();
 
 const { protect, authorize } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
+const { guestBookingLimiter } = require('../middlewares/rateLimiters');
 const {
   createBookingSchema,
+  createGuestBookingSchema,
   updateBookingSchema,
   cancelBookingSchema,
+  guestCancelBookingSchema,
   refundRequestSchema
 } = require('../validators/bookingSchemas');
 const { requirePermission } = require('../middlewares/permissions');
@@ -69,6 +75,10 @@ const { requirePermission } = require('../middlewares/permissions');
  *       409:
  *         description: Capacity conflict - Selected date/slot is fully booked
  */
+router.post('/guest', guestBookingLimiter, validate(createGuestBookingSchema), createGuestBooking);
+router.get('/guest/lookup', guestBookingLimiter, lookupGuestBooking);
+router.post('/guest/:id/cancel', guestBookingLimiter, validate(guestCancelBookingSchema), cancelGuestBooking);
+
 router
   .route('/')
   .get(protect, authorize('admin', 'super_admin'), getBookings)

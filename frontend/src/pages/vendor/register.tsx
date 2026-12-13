@@ -1,9 +1,9 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import { PublicLayout } from '@/components/layouts/PublicLayout'
 import { AuthSplitLayout } from '@/components/auth/AuthSplitLayout'
-import { Alert, Badge, Button, Card, CardContent, Input, Select } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardContent, Input, Select, Textarea } from '@/components/ui'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -14,6 +14,17 @@ import {
 } from '@/lib/validation/authValidation'
 
 type Step = 1 | 2 | 3 | 4
+
+const DRAFT_STORAGE_KEY = 'lttms_vendor_register_draft'
+
+const PILOT_CATEGORY_OPTIONS = [
+  { value: 'eco_lodge', label: 'Eco-lodge' },
+  { value: 'boat_tour', label: 'Boat tour' },
+  { value: 'monastery_cultural', label: 'Monastery & cultural visit' },
+  { value: 'nature_bird_walk', label: 'Nature & bird walk' },
+]
+
+const TOURISM_LICENSE_REQUIRED = new Set(['eco_lodge', 'boat_tour', 'monastery_cultural'])
 
 export default function VendorRegisterPage() {
   const { register } = useAuth()
@@ -33,17 +44,109 @@ export default function VendorRegisterPage() {
     password: '',
     confirmPassword: '',
     businessName: '',
-    businessType: 'boat_operator',
+    businessType: 'boat_tour',
     location: 'Bahir Dar Harbor / Lake Shore',
-    kycLicenseName: '',
-    kycSafetyName: '',
+    businessDesc: '',
+    contactLanguage: 'en' as 'en' | 'am',
+    tradeLicenseNumber: '',
+    tourismLicenseNumber: '',
+    smsNumber: '',
+    telegramChatId: '',
     agreedToTerms: false,
   })
+  const [draftRestored, setDraftRestored] = useState(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY)
+      if (!raw) return
+      const saved = JSON.parse(raw)
+      if (saved && typeof saved === 'object') {
+        setFormData((prev) => ({
+          ...prev,
+          name: typeof saved.name === 'string' ? saved.name : prev.name,
+          email: typeof saved.email === 'string' ? saved.email : prev.email,
+          phone: typeof saved.phone === 'string' ? saved.phone : prev.phone,
+          businessName: typeof saved.businessName === 'string' ? saved.businessName : prev.businessName,
+          businessType:
+            PILOT_CATEGORY_OPTIONS.some((c) => c.value === saved.businessType)
+              ? saved.businessType
+              : prev.businessType,
+          location: typeof saved.location === 'string' ? saved.location : prev.location,
+          businessDesc: typeof saved.businessDesc === 'string' ? saved.businessDesc : prev.businessDesc,
+          contactLanguage: saved.contactLanguage === 'am' ? 'am' : 'en',
+          tradeLicenseNumber:
+            typeof saved.tradeLicenseNumber === 'string' ? saved.tradeLicenseNumber : prev.tradeLicenseNumber,
+          tourismLicenseNumber:
+            typeof saved.tourismLicenseNumber === 'string'
+              ? saved.tourismLicenseNumber
+              : prev.tourismLicenseNumber,
+          smsNumber: typeof saved.smsNumber === 'string' ? saved.smsNumber : prev.smsNumber,
+          telegramChatId:
+            typeof saved.telegramChatId === 'string' ? saved.telegramChatId : prev.telegramChatId,
+        }))
+        if ([1, 2, 3, 4].includes(saved.step)) {
+          setStep(saved.step as Step)
+        }
+        setDraftRestored(true)
+      }
+    } catch {
+      // Ignore malformed draft
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || submitted) return
+    // Store non-sensitive draft fields only; never store password, confirmPassword, or files.
+    const nonSensitiveDraft = {
+      step,
+      name: formData.name,
+      email: formData.email,
+      phone: formData.phone,
+      businessName: formData.businessName,
+      businessType: formData.businessType,
+      location: formData.location,
+      businessDesc: formData.businessDesc,
+      contactLanguage: formData.contactLanguage,
+      tradeLicenseNumber: formData.tradeLicenseNumber,
+      tourismLicenseNumber: formData.tourismLicenseNumber,
+      smsNumber: formData.smsNumber,
+      telegramChatId: formData.telegramChatId,
+    }
+    try {
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(nonSensitiveDraft))
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    submitted,
+    step,
+    formData.name,
+    formData.email,
+    formData.phone,
+    formData.businessName,
+    formData.businessType,
+    formData.location,
+    formData.businessDesc,
+    formData.contactLanguage,
+    formData.tradeLicenseNumber,
+    formData.tourismLicenseNumber,
+    formData.smsNumber,
+    formData.telegramChatId,
+  ])
+
+  const clearDraft = () => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY)
+    }
+    setDraftRestored(false)
+  }
 
   const steps: { id: Step; label: string }[] = [
     { id: 1, label: t('auth.stepAccount', 'Account') },
     { id: 2, label: t('auth.stepBusiness', 'Business info') },
-    { id: 3, label: t('auth.stepKyc', 'KYC documents') },
+    { id: 3, label: t('auth.stepLicences', 'Licences & alerts') },
     { id: 4, label: t('auth.stepReview', 'Review & submit') },
   ]
 
@@ -72,6 +175,28 @@ export default function VendorRegisterPage() {
     if (!formData.businessName.trim()) {
       nextErrors.businessName = t('auth.businessNameRequired')
     }
+    if (!formData.location.trim()) {
+      nextErrors.location = 'Operating location is required'
+    }
+    setErrors((prev) => ({ ...prev, ...nextErrors }))
+    return Object.values(nextErrors).every((v) => !v)
+  }
+
+  const validateStep3 = () => {
+    const nextErrors: Record<string, string | undefined> = {}
+    if (!formData.tradeLicenseNumber.trim()) {
+      nextErrors.tradeLicenseNumber = 'Trade licence number is required'
+    }
+    if (
+      TOURISM_LICENSE_REQUIRED.has(formData.businessType) &&
+      !formData.tourismLicenseNumber.trim()
+    ) {
+      nextErrors.tourismLicenseNumber = 'Tourism licence number is required for this category'
+    }
+    if (formData.smsNumber.trim()) {
+      const phoneKey = validateOptionalPhone(formData.smsNumber)
+      if (phoneKey) nextErrors.smsNumber = t(`auth.${phoneKey}`)
+    }
     setErrors((prev) => ({ ...prev, ...nextErrors }))
     return Object.values(nextErrors).every((v) => !v)
   }
@@ -80,6 +205,7 @@ export default function VendorRegisterPage() {
     setError('')
     if (step === 1 && !validateStep1()) return
     if (step === 2 && !validateStep2()) return
+    if (step === 3 && !validateStep3()) return
     if (step < 4) setStep((prev) => (prev + 1) as Step)
   }
 
@@ -102,9 +228,18 @@ export default function VendorRegisterPage() {
         role: 'vendor',
         businessName: formData.businessName.trim(),
         businessType: formData.businessType,
-        location: formData.location,
+        location: formData.location.trim(),
+        businessDesc: formData.businessDesc.trim() || undefined,
+        contactLanguage: formData.contactLanguage,
+        tradeLicenseNumber: formData.tradeLicenseNumber.trim(),
+        tourismLicenseNumber: formData.tourismLicenseNumber.trim() || undefined,
+        smsNumber: formData.smsNumber.trim() || formData.phone.trim(),
+        telegramChatId: formData.telegramChatId.trim() || undefined,
+        consentAccepted: true,
+        consentNoticeVersion: '2026-12-v1',
       })
 
+      clearDraft()
       toast.success(t('auth.pendingVerificationTitle', 'Pending verification'))
       setSubmitted(true)
     } catch (err: any) {
@@ -140,15 +275,15 @@ export default function VendorRegisterPage() {
             <p className="text-sm text-text-secondary max-w-md mx-auto">
               {t(
                 'auth.pendingVerificationDesc',
-                'Your vendor application has been submitted and is pending KYC verification by our team.'
+                'Your vendor application has been submitted. Please check your email to verify your account before signing in.'
               )}
             </p>
             <div className="pt-2">
               <Link
-                href="/vendor/onboarding"
+                href="/login?redirect=/vendor/verification"
                 className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-lg bg-lake text-white text-sm font-semibold hover:bg-lake-dark transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
               >
-                {t('auth.goToOnboarding', 'Continue to Vendor Onboarding')}
+                {t('auth.signIn', 'Sign In to Upload KYC Documents')}
               </Link>
             </div>
           </div>
@@ -197,6 +332,19 @@ export default function VendorRegisterPage() {
               })}
             </ol>
 
+            {draftRestored && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-lake-light/60 border border-lake/20 text-xs text-lake-dark">
+                <span>Saved progress restored (passwords are never saved locally).</span>
+                <button
+                  type="button"
+                  onClick={clearDraft}
+                  className="min-h-[44px] px-2 font-semibold underline hover:no-underline shrink-0"
+                >
+                  Clear draft
+                </button>
+              </div>
+            )}
+
             {error && <Alert variant="danger">{error}</Alert>}
 
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -205,6 +353,7 @@ export default function VendorRegisterPage() {
                   <Input
                     label={t('auth.fullName', 'Full Name')}
                     name="name"
+                    autoComplete="name"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -222,6 +371,7 @@ export default function VendorRegisterPage() {
                     label={t('auth.email', 'Email Address')}
                     type="email"
                     name="email"
+                    autoComplete="email"
                     required
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -232,21 +382,28 @@ export default function VendorRegisterPage() {
                     error={errors.email}
                     placeholder="vendor@laketana.et"
                   />
-                  <Input
-                    label={t('auth.phone', 'Phone Number')}
-                    type="tel"
-                    name="phone"
-                    required
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    error={errors.phone}
-                    placeholder="+251 9XX XXX XXX"
-                  />
+                  <div>
+                    <Input
+                      label={t('auth.phone', 'Phone Number')}
+                      type="tel"
+                      name="phone"
+                      autoComplete="tel"
+                      required
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      error={errors.phone}
+                      placeholder="+251 9XX XXX XXX"
+                    />
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Why we ask: Used to contact you about bookings and urgent Lake Tana weather or safety alerts.
+                    </p>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input
                       label={t('auth.password', 'Password')}
                       type="password"
                       name="password"
+                      autoComplete="new-password"
                       required
                       showPasswordToggle
                       value={formData.password}
@@ -265,6 +422,7 @@ export default function VendorRegisterPage() {
                       label={t('auth.confirmPassword', 'Confirm Password')}
                       type="password"
                       name="confirmPassword"
+                      autoComplete="new-password"
                       required
                       showPasswordToggle
                       value={formData.confirmPassword}
@@ -292,6 +450,7 @@ export default function VendorRegisterPage() {
                   <Input
                     label={t('auth.businessName', 'Business Name')}
                     name="businessName"
+                    autoComplete="organization"
                     required
                     value={formData.businessName}
                     onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
@@ -303,18 +462,38 @@ export default function VendorRegisterPage() {
                     name="businessType"
                     value={formData.businessType}
                     onChange={(e) => setFormData({ ...formData, businessType: e.target.value })}
-                    options={[
-                      { value: 'boat_operator', label: t('auth.boatOperator', 'Boat Operator') },
-                      { value: 'tour_guide', label: t('auth.tourGuide', 'Tour Guide') },
-                      { value: 'eco_lodge', label: t('auth.ecoLodge', 'Eco-Lodge / Hotel') },
-                      { value: 'cultural_dining', label: t('auth.culturalDining', 'Cultural & Dining') },
-                    ]}
+                    options={PILOT_CATEGORY_OPTIONS}
                   />
                   <Input
                     label={t('auth.operatingLocation', 'Operating Location')}
                     name="location"
+                    required
                     value={formData.location}
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                    error={errors.location}
+                  />
+                  <Textarea
+                    label={t('auth.businessDesc', 'Short Business Description')}
+                    name="businessDesc"
+                    rows={3}
+                    value={formData.businessDesc}
+                    onChange={(e) => setFormData({ ...formData, businessDesc: e.target.value })}
+                    placeholder="Describe your boat tours, eco-lodge, cultural visits, or bird walks..."
+                  />
+                  <Select
+                    label={t('auth.contactLanguage', 'Preferred Contact Language')}
+                    name="contactLanguage"
+                    value={formData.contactLanguage}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        contactLanguage: e.target.value === 'am' ? 'am' : 'en',
+                      })
+                    }
+                    options={[
+                      { value: 'en', label: 'English' },
+                      { value: 'am', label: 'አማርኛ (Amharic)' },
+                    ]}
                   />
                 </>
               )}
@@ -322,48 +501,65 @@ export default function VendorRegisterPage() {
               {step === 3 && (
                 <div className="space-y-4">
                   <div>
-                    <label
-                      htmlFor="kyc-license"
-                      className="block text-xs font-semibold uppercase tracking-wider text-text-primary mb-1.5"
-                    >
-                      {t('auth.kycLicenseLabel', 'Trade / Tourism License (PDF or Image)')}
-                    </label>
-                    <input
-                      id="kyc-license"
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
+                    <Input
+                      label="Trade Licence Number"
+                      name="tradeLicenseNumber"
+                      required
+                      value={formData.tradeLicenseNumber}
                       onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          kycLicenseName: e.target.files?.[0]?.name || '',
-                        })
+                        setFormData({ ...formData, tradeLicenseNumber: e.target.value })
                       }
-                      className="block w-full text-xs text-text-secondary file:mr-3 file:min-h-[44px] file:px-4 file:rounded-lg file:border-0 file:bg-lake-light file:text-lake-dark file:font-semibold hover:file:bg-lake/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+                      error={errors.tradeLicenseNumber}
+                      placeholder="e.g. TL-AMH-2026-1042"
+                    />
+                    <p className="text-[11px] text-text-muted mt-1">
+                      Why we ask: Required by Ethiopian tourism regulations to verify licensed operators before publishing services.
+                    </p>
+                  </div>
+                  <Input
+                    label={
+                      TOURISM_LICENSE_REQUIRED.has(formData.businessType)
+                        ? 'Tourism Licence Number'
+                        : 'Tourism Licence Number (Optional for Nature & Bird Walks)'
+                    }
+                    name="tourismLicenseNumber"
+                    required={TOURISM_LICENSE_REQUIRED.has(formData.businessType)}
+                    value={formData.tourismLicenseNumber}
+                    onChange={(e) =>
+                      setFormData({ ...formData, tourismLicenseNumber: e.target.value })
+                    }
+                    error={errors.tourismLicenseNumber}
+                    placeholder="e.g. TB-BDR-8841"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="SMS Alert Number (Optional)"
+                      name="smsNumber"
+                      type="tel"
+                      value={formData.smsNumber}
+                      onChange={(e) => setFormData({ ...formData, smsNumber: e.target.value })}
+                      error={errors.smsNumber}
+                      placeholder="+251 9XX XXX XXX"
+                    />
+                    <Input
+                      label="Telegram Chat ID (Optional)"
+                      name="telegramChatId"
+                      value={formData.telegramChatId}
+                      onChange={(e) => setFormData({ ...formData, telegramChatId: e.target.value })}
+                      placeholder="e.g. 123456789"
                     />
                   </div>
-                  <div>
-                    <label
-                      htmlFor="kyc-safety"
-                      className="block text-xs font-semibold uppercase tracking-wider text-text-primary mb-1.5"
-                    >
-                      {t('auth.kycSafetyLabel', 'Boat / Safety Permit (optional)')}
-                    </label>
-                    <input
-                      id="kyc-safety"
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png"
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          kycSafetyName: e.target.files?.[0]?.name || '',
-                        })
-                      }
-                      className="block w-full text-xs text-text-secondary file:mr-3 file:min-h-[44px] file:px-4 file:rounded-lg file:border-0 file:bg-lake-light file:text-lake-dark file:font-semibold hover:file:bg-lake/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
-                    />
+                  <div className="p-3.5 rounded-lg bg-lake-light/50 border border-lake/20 text-xs text-text-secondary space-y-1">
+                    <p className="font-semibold text-lake-dark">
+                      Document Upload Happens After Email Verification
+                    </p>
+                    <p>
+                      For your security, licence scans and owner ID files (Trade Licence, Tourism
+                      Licence, and Owner ID — PDF, JPG, or PNG up to 5 MB) are uploaded in the
+                      protected <strong>/vendor/verification</strong> portal right after you verify
+                      your email and sign in.
+                    </p>
                   </div>
-                  <p className="text-xs text-text-muted">
-                    {t('auth.kycHelper', 'Accepted formats: PDF, JPG, PNG (max 5MB).')}
-                  </p>
                 </div>
               )}
 
@@ -387,11 +583,34 @@ export default function VendorRegisterPage() {
                         <strong>{t('auth.businessName')}:</strong> {formData.businessName}
                       </p>
                       <p>
+                        <strong>{t('auth.businessCategory')}:</strong>{' '}
+                        {PILOT_CATEGORY_OPTIONS.find((c) => c.value === formData.businessType)?.label ||
+                          formData.businessType}
+                      </p>
+                      <p>
                         <strong>{t('auth.operatingLocation')}:</strong> {formData.location}
                       </p>
-                      {formData.kycLicenseName && (
+                      <p>
+                        <strong>Contact Language:</strong>{' '}
+                        {formData.contactLanguage === 'am' ? 'አማርኛ (Amharic)' : 'English'}
+                      </p>
+                      <p>
+                        <strong>Trade Licence No.:</strong> {formData.tradeLicenseNumber}
+                      </p>
+                      {formData.tourismLicenseNumber && (
                         <p>
-                          <strong>{t('auth.businessLicense')}:</strong> {formData.kycLicenseName}
+                          <strong>Tourism Licence No.:</strong> {formData.tourismLicenseNumber}
+                        </p>
+                      )}
+                      {(formData.smsNumber || formData.telegramChatId) && (
+                        <p>
+                          <strong>Alerts:</strong>{' '}
+                          {[
+                            formData.smsNumber ? `SMS (${formData.smsNumber})` : null,
+                            formData.telegramChatId ? `Telegram (${formData.telegramChatId})` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
                         </p>
                       )}
                     </CardContent>

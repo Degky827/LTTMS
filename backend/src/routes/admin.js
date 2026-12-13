@@ -25,15 +25,16 @@ const adminSupportController = require('../controllers/adminSupportController');
 const adminRefundsController = require('../controllers/adminRefundsController');
 const adminExportsController = require('../controllers/adminExportsController');
 const reviewController = require('../controllers/reviewController');
+const privacyController = require('../controllers/privacyController');
 
 const router = express.Router();
 const { protect, authorize } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
 const { adminUserStatusSchema, adminAssignRoleSchema } = require('../validators/authSchemas');
 
-// Require authentication and administrative role (super_admin or admin)
+// Require authentication and administrative role (super_admin, admin, or dpo)
 router.use(protect);
-router.use(authorize('admin', 'super_admin'));
+router.use(authorize('admin', 'super_admin', 'dpo'));
 
 /**
  * @openapi
@@ -901,5 +902,9 @@ router.post('/announcements', sendAnnouncement);
  *         description: List of immutable audit log entries
  */
 router.get('/audit-logs', getAuditLogs);
+
+// Privacy & Data Protection (DPO / Admin)
+router.get('/privacy/deletion-requests', privacyController.getAdminDeletionRequests);
+router.put('/privacy/deletion-requests/:id', privacyController.processDeletionRequest);
 
 module.exports = router;

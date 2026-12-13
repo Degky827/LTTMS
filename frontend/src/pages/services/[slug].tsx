@@ -397,10 +397,17 @@ export default function ServiceDetailPage() {
                           <h3 className="text-lg font-bold text-text-primary font-heading">
                             {service.vendor.businessName}
                           </h3>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <Badge variant="accent" size="sm">
-                              Verified Boat Operator
-                            </Badge>
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                            {(service.vendor.kyc_status || service.vendor.verificationStatus || service.vendor.status) === 'approved' && (
+                              <Badge variant="success" size="sm">
+                                ✓ Verified Vendor
+                              </Badge>
+                            )}
+                            {service.vendor.ecoBadgeTier && (
+                              <Badge variant="accent" size="sm">
+                                🌿 {service.vendor.ecoBadgeTier} Eco-Badge
+                              </Badge>
+                            )}
                             {service.vendor.rating && (
                               <span className="text-xs text-text-muted">
                                 ★ {service.vendor.rating.toFixed(1)}
@@ -482,7 +489,7 @@ export default function ServiceDetailPage() {
               </div>
 
               {/* Right Column: Sticky Booking Widget */}
-              <div className="lg:col-span-1">
+              <div id="booking" className="lg:col-span-1 scroll-mt-24">
                 <BookingPanel service={service} />
               </div>
             </div>
@@ -517,6 +524,26 @@ export default function ServiceDetailPage() {
               serviceTitle={service.title}
               onSuccess={refreshReviews}
             />
+          )}
+
+          {/* Sticky Mobile Book Now Bar */}
+          {service && (
+            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-[#132620] border-t border-surface-border shadow-2xl px-4 py-3 flex items-center justify-between gap-3">
+              <div>
+                <span className="text-[10px] uppercase tracking-wider text-text-muted block font-bold">
+                  From
+                </span>
+                <span className="text-lg font-extrabold font-heading text-primary-800 dark:text-emerald-400">
+                  {Number(service.price).toLocaleString()} {service.currency || 'ETB'}
+                </span>
+              </div>
+              <a
+                href="#booking"
+                className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-xl bg-[#244B3A] hover:bg-[#1b392c] text-white text-sm font-bold shadow-md transition-colors"
+              >
+                Book now
+              </a>
+            </div>
           )}
         </div>
       )}

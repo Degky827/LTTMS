@@ -14,11 +14,17 @@ export interface LanguageContextType {
   languages: { code: Language; name: string; nativeName: string; flag: string }[]
 }
 
-const SUPPORTED_LANGUAGES: { code: Language; name: string; nativeName: string; flag: string }[] = [
+const ENABLE_FRENCH = process.env.NEXT_PUBLIC_ENABLE_FRENCH === 'true'
+
+const ALL_LANGUAGES: { code: Language; name: string; nativeName: string; flag: string }[] = [
   { code: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧' },
   { code: 'am', name: 'Amharic', nativeName: 'አማርኛ', flag: '🇪🇹' },
   { code: 'fr', name: 'French', nativeName: 'Français', flag: '🇫🇷' },
 ]
+
+const SUPPORTED_LANGUAGES = ENABLE_FRENCH
+  ? ALL_LANGUAGES
+  : ALL_LANGUAGES.filter((l) => l.code !== 'fr')
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined)
 
@@ -44,7 +50,8 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     const saved = localStorage.getItem('lttms_lang') as Language | null
-    const initialLang: Language = saved && ['en', 'am', 'fr'].includes(saved) ? saved : 'en'
+    const allowedCodes = SUPPORTED_LANGUAGES.map((l) => l.code)
+    const initialLang: Language = saved && allowedCodes.includes(saved) ? saved : 'en'
 
     setLanguageState(initialLang)
     document.documentElement.lang = initialLang

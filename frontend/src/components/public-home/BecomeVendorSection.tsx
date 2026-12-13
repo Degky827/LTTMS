@@ -49,16 +49,16 @@ export const BecomeVendorSection: React.FC = () => {
 
               <h2 className="text-2xl sm:text-4xl font-extrabold font-heading text-white leading-tight">
                 {language === 'am' ? (
-                  <>በጣና ሐይቅ የቱሪዝም ንግድዎን <span className="text-gold-400">ከእኛ ጋር ያሳድጉ</span></>
+                  <>አገልግሎትዎን ይዘርዝሩ። <span className="text-gold-400">በሙከራ ጊዜ 0% ኮሚሽን።</span></>
                 ) : (
-                  <>Grow Your Tourism Business on <span className="text-gold-400">Lake Tana</span></>
+                  <>List your service. <span className="text-gold-400">0% commission during the pilot.</span></>
                 )}
               </h2>
 
               <p className="mt-4 text-sm sm:text-base text-sand/90 leading-relaxed font-normal">
                 {language === 'am'
-                  ? 'የጀልባ ባለንብረት፣ አስጎብኚ፣ የሆቴል ወይም የባህል ምግብ አቅራቢ ነዎት? በኤልቲቲኤምኤስ ይመዝገቡና በቀጥታ ከተጓዦች ጋር ይገናኙ።'
-                  : 'Are you a licensed boat captain, registered tour guide, eco-lodge owner, or cultural dining host in Bahir Dar? Join our verified marketplace to accept guaranteed reservations.'}
+                  ? 'ፈቃድ ያለዎት የጀልባ ካፒቴን፣ አስጎብኚ ወይም የኢኮ-ሎጅ ባለቤት ነዎት? አሁኑኑ ይመዝገቡ እና ቦታ ማስያዣዎችን በSMS ወይም በTelegram በቀላሉ ያረጋግጡ።'
+                  : 'Licensed Bahir Dar boat operator, guide, or eco-lodge owner? Join the pilot with 0% platform commission—bookings can be confirmed directly via SMS or Telegram.'}
               </p>
 
               <div className="mt-8 flex flex-col sm:flex-row items-center gap-3">
@@ -73,10 +73,10 @@ export const BecomeVendorSection: React.FC = () => {
                 </Link>
 
                 <Link
-                  href="/about"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm border border-white/20 transition-all"
+                  href="/services"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm border border-white/20 transition-all min-h-[44px]"
                 >
-                  <span>{language === 'am' ? 'የአሰራር መመሪያውን ይመልከቱ' : 'Learn How It Works'}</span>
+                  <span>{language === 'am' ? 'ሁሉንም አገልግሎቶች ያስሱ' : 'Browse All Experiences'}</span>
                 </Link>
               </div>
             </div>

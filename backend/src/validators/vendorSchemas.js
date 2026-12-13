@@ -3,7 +3,10 @@ const { z } = require('zod');
 const vendorProfileSchema = z.object({
   body: z.object({
     businessName: z.string().min(2, 'Business name must be at least 2 characters').max(100),
-    businessType: z.enum(['boat_operator', 'hotel', 'lodge', 'restaurant', 'guide', 'tour_operator', 'other']).optional(),
+    businessType: z.enum([
+      'boat_operator', 'hotel', 'lodge', 'eco_lodge', 'restaurant',
+      'cultural_dining', 'guide', 'tour_guide', 'tour_operator', 'handicraft', 'other'
+    ]).optional(),
     businessDescription: z.string().max(3000).optional(),
     description: z.string().max(2000).optional(),
     location: z.string().min(2).max(200),
@@ -50,7 +53,10 @@ const vendorProfileSchema = z.object({
 const updateVendorProfileSchema = z.object({
   body: z.object({
     businessName: z.string().min(2).max(100).optional(),
-    businessType: z.enum(['boat_operator', 'hotel', 'lodge', 'restaurant', 'guide', 'tour_operator', 'other']).optional(),
+    businessType: z.enum([
+      'boat_operator', 'hotel', 'lodge', 'eco_lodge', 'restaurant',
+      'cultural_dining', 'guide', 'tour_guide', 'tour_operator', 'handicraft', 'other'
+    ]).optional(),
     businessDescription: z.string().max(3000).optional(),
     description: z.string().max(2000).optional(),
     location: z.string().min(2).max(200).optional(),

@@ -14,16 +14,52 @@ import { Booking } from '@/features/bookings/types'
 import { BookingCard } from '@/features/bookings/components/BookingCard'
 import { CancelBookingModal } from '@/features/bookings/components/CancelBookingModal'
 import { RefundRequestModal } from '@/features/bookings/components/RefundRequestModal'
+import { apiClient } from '@/lib/api/client'
+import { useToast } from '@/contexts/ToastContext'
 
 export default function TouristOverviewDashboard() {
   const { user } = useAuth()
   const { language } = useLanguage()
+  const { toast } = useToast()
   const isAm = language === 'am'
 
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
+  const [pendingGuestCount, setPendingGuestCount] = useState(0)
+  const [linkingGuest, setLinkingGuest] = useState(false)
   const [selectedBookingForCancel, setSelectedBookingForCancel] = useState<Booking | null>(null)
   const [selectedBookingForRefund, setSelectedBookingForRefund] = useState<Booking | null>(null)
+
+  const loadPendingGuestBookings = async () => {
+    try {
+      const res = await apiClient.get<{ count?: number }>('/auth/guest-bookings/pending')
+      setPendingGuestCount(Number(res.count || 0))
+    } catch {
+      setPendingGuestCount(0)
+    }
+  }
+
+  const handleConfirmLinkGuestBookings = async () => {
+    setLinkingGuest(true)
+    try {
+      const res = await apiClient.post<{ linkedCount?: number; message?: string }>(
+        '/auth/guest-bookings/link',
+        { confirm: true }
+      )
+      toast.success(
+        res.message ||
+          (isAm
+            ? 'የቀድሞ የእንግዳ ቦታ ማስያዣዎችዎ ከመለያዎ ጋር ተገናኝተዋል።'
+            : 'Earlier guest bookings linked to your account.')
+      )
+      setPendingGuestCount(0)
+      loadMyBookings()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to link guest bookings')
+    } finally {
+      setLinkingGuest(false)
+    }
+  }
 
   const loadMyBookings = async () => {
     try {
@@ -42,6 +78,7 @@ export default function TouristOverviewDashboard() {
 
   useEffect(() => {
     loadMyBookings()
+    loadPendingGuestBookings()
   }, [])
 
   // Derived real backend metrics
@@ -84,6 +121,33 @@ export default function TouristOverviewDashboard() {
             </Link>
           }
         />
+
+        {pendingGuestCount > 0 && (
+          <Card className="mb-6 border-lake/30 bg-lake-light/40 p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-lake-deep">
+                  {isAm
+                    ? `ከኢሜይልዎ ጋር የሚዛመዱ ${pendingGuestCount} የቀድሞ የእንግዳ ቦታ ማስያዣ(ዎች) ተገኝተዋል`
+                    : `Found ${pendingGuestCount} earlier guest booking(s) matching your verified email`}
+                </p>
+                <p className="text-xs text-text-secondary mt-0.5">
+                  {isAm
+                    ? 'ወደ መለያዎ ለማገናኘት ከታች ያረጋግጡ።'
+                    : 'Confirm below if you would like to link those reservations to your account.'}
+                </p>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleConfirmLinkGuestBookings}
+                isLoading={linkingGuest}
+              >
+                {isAm ? 'ቦታ ማስያዣዎችን አገናኝ' : 'Link Previous Bookings'}
+              </Button>
+            </div>
+          </Card>
+        )}
 
         {/* Real Metrics Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">

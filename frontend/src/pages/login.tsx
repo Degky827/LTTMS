@@ -10,12 +10,14 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import { apiClient } from '@/lib/api/client'
 import { API_ENDPOINTS } from '@/lib/api/endpoints'
 import { validateEmail, validatePassword } from '@/lib/validation/authValidation'
+import { getPostLoginRedirect } from '@/lib/auth/route-access'
+import { UserRole } from '@/types/user'
 
 export default function LoginPage() {
-  const { login } = useAuth()
+  const { login, refreshSession, sessionExpired, clearSessionExpired } = useAuth()
   const { t } = useLanguage()
   const router = useRouter()
-  const { redirect } = router.query
+  const { redirect, expired } = router.query
 
   const [form, setForm] = useState({ email: '', password: '', rememberMe: false })
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
@@ -44,17 +46,12 @@ export default function LoginPage() {
   }
 
   const handleRoleRedirect = (userRole: string) => {
+    clearSessionExpired()
     if (redirect && typeof redirect === 'string') {
       router.push(redirect)
       return
     }
-    if (userRole === 'vendor') {
-      router.push('/vendor/dashboard')
-    } else if (userRole === 'admin' || userRole === 'super_admin' || userRole === 'support') {
-      router.push('/admin/dashboard')
-    } else {
-      router.push('/tourist')
-    }
+    router.push(getPostLoginRedirect(userRole as UserRole))
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,7 +82,16 @@ export default function LoginPage() {
 
       const data = err?.response?.data || err?.data
       const responseMessage = data?.message || err?.message
-      setError(responseMessage || t('auth.invalidCredentials', 'Invalid email or password. Please try again.'))
+      
+      // Handle email not verified error
+      if (data?.code === 'EMAIL_NOT_VERIFIED' || data?.requiresVerification) {
+        setError(
+          responseMessage || 
+          t('auth.emailNotVerified', 'Please verify your email address before logging in. Check your inbox for the verification link.')
+        )
+      } else {
+        setError(responseMessage || t('auth.invalidCredentials', 'Invalid email or password. Please try again.'))
+      }
     } finally {
       setLoading(false)
     }
@@ -97,12 +103,15 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const { apiClient } = await import('@/lib/api/client')
-      const res = await apiClient.post<{ token: string; user: any }>(API_ENDPOINTS.AUTH.TWO_FACTOR_VERIFY, {
-        twoFactorToken: twoFactor!.token,
-        code: twoFactorCode,
-      })
-      localStorage.setItem('token', res.token)
-      localStorage.setItem('user', JSON.stringify(res.user))
+      const res = await apiClient.post<{ user: any }>(
+        API_ENDPOINTS.AUTH.TWO_FACTOR_VERIFY,
+        {
+          twoFactorToken: twoFactor!.token,
+          code: twoFactorCode,
+        },
+        { headers: { 'x-cookie-auth': 'true' } }
+      )
+      await refreshSession()
       handleRoleRedirect(res.user.role)
     } catch (err: any) {
       setError(err.response?.data?.message || t('auth.invalidCredentials'))
@@ -135,6 +144,15 @@ export default function LoginPage() {
               </p>
             </div>
 
+            {(expired === '1' || sessionExpired) && !error && (
+              <Alert variant="warning">
+                {t(
+                  'auth.sessionExpiredFriendly',
+                  'Your session has expired. Please sign in again to continue.'
+                )}
+              </Alert>
+            )}
+
             {error && <Alert variant="danger">{error}</Alert>}
 
             <Input
@@ -159,6 +177,15 @@ export default function LoginPage() {
                 {t('auth.signInSubtitle', 'Sign in to manage your bookings and eco-adventures')}
               </p>
             </div>
+
+            {(expired === '1' || sessionExpired) && !error && (
+              <Alert variant="warning">
+                {t(
+                  'auth.sessionExpiredFriendly',
+                  'Your session has expired. Please sign in again to continue.'
+                )}
+              </Alert>
+            )}
 
             {error && <Alert variant="danger">{error}</Alert>}
 

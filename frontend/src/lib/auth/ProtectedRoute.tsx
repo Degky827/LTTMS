@@ -19,13 +19,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   redirectTo,
 }) => {
   const router = useRouter()
-  const { user, isAuthenticated, isLoading, hasPermission } = useAuth()
+  const { user, isAuthenticated, isLoading, sessionExpired, hasPermission } = useAuth()
 
   useEffect(() => {
     if (isLoading) return
 
     if (!isAuthenticated) {
-      const redirect = redirectTo || `/login?redirect=${encodeURIComponent(router.asPath)}`
+      const expiredParam = sessionExpired ? '&expired=1' : ''
+      const redirect = redirectTo || `/login?redirect=${encodeURIComponent(router.asPath)}${expiredParam}`
       router.replace(redirect)
       return
     }
@@ -42,7 +43,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         return
       }
     }
-  }, [isLoading, isAuthenticated, user, allowedRoles, requiredPermissions, redirectTo, router, hasPermission])
+  }, [isLoading, isAuthenticated, sessionExpired, user, allowedRoles, requiredPermissions, redirectTo, router, hasPermission])
 
   if (isLoading) {
     return <LoadingScreen fullScreen message="Verifying Platform Authorization..." />

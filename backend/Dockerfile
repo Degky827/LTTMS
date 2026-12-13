@@ -10,11 +10,12 @@ FROM node:20-alpine AS dependencies
 
 WORKDIR /app
 
-# Copy dependency manifests
+# Copy dependency manifests and Prisma schema
 COPY package.json package-lock.json ./
+COPY prisma/ ./prisma/
 
-# Install only production dependencies deterministically
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# Install only production dependencies deterministically and generate Prisma Client
+RUN npm ci --omit=dev --ignore-scripts && npx prisma@6.0.1 generate && npm cache clean --force
 
 # ------------------------------------------------------------------------------
 # Stage 2: Production Runtime
@@ -30,25 +31,16 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=5000
 
-# Create uploads directory and grant ownership to the unprivileged node user
-RUN mkdir -p /app/uploads && chown -R node:node /app
+# Create public uploads directory and grant ownership to the unprivileged node user
+RUN mkdir -p /app/uploads/public && chown -R node:node /app
 
 # Copy production node_modules from dependencies stage
 COPY --chown=node:node --from=dependencies /app/node_modules ./node_modules
 
-# Copy application source code
+# Copy application source code & Prisma schema
 COPY --chown=node:node package.json ./
-COPY --chown=node:node app.js index.js server.js ./
-COPY --chown=node:node config/ ./config/
-COPY --chown=node:node controllers/ ./controllers/
-COPY --chown=node:node middleware/ ./middleware/
-COPY --chown=node:node migrations/ ./migrations/
-COPY --chown=node:node models/ ./models/
-COPY --chown=node:node routes/ ./routes/
-COPY --chown=node:node services/ ./services/
-COPY --chown=node:node shared/ ./shared/
-COPY --chown=node:node utils/ ./utils/
-COPY --chown=node:node validation/ ./validation/
+COPY --chown=node:node prisma/ ./prisma/
+COPY --chown=node:node src/ ./src/
 
 # Run as non-root user for container security
 USER node
@@ -64,4 +56,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 ENTRYPOINT ["/sbin/tini", "--"]
 
 # Start the modular monolith server
-CMD ["node", "index.js"]
+CMD ["node", "src/server.js"]

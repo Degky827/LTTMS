@@ -1,8 +1,11 @@
 export type BusinessType =
+  | 'eco_lodge'
+  | 'boat_tour'
+  | 'monastery_cultural'
+  | 'nature_bird_walk'
   | 'boat_operator'
   | 'hotel'
   | 'lodge'
-  | 'eco_lodge'
   | 'restaurant'
   | 'guide'
   | 'tour_operator'
@@ -16,6 +19,7 @@ export type VerificationStatus = 'draft' | 'submitted' | 'under_review' | 'appro
 export type EcoBadgeTier = 'none' | 'bronze' | 'silver' | 'gold' | 'platinum'
 
 export interface VendorDocument {
+  id?: string
   _id: string
   vendor: string
   documentType: 'business_license' | 'tax_id' | 'boat_permit' | 'tour_guide_cert' | 'insurance' | 'id_card' | 'other'
@@ -23,7 +27,7 @@ export interface VendorDocument {
   originalFilename: string
   mimeType: string
   fileSize: number
-  status: 'pending' | 'verified' | 'rejected'
+  status: 'submitted' | 'pending' | 'approved' | 'verified' | 'rejected'
   rejectionReason?: string
   verifiedAt?: string
   createdAt: string
@@ -62,7 +66,12 @@ export interface Vendor {
   shortDescription?: string
   registrationNumber?: string
   licenseNumber?: string
+  tradeLicenseNumber?: string
+  tourismLicenseNumber?: string
   taxId?: string
+  contactLanguage?: 'en' | 'am'
+  smsNumber?: string
+  telegramChatId?: string
   logo?: string
   coverImage?: string
   gallery?: string[]

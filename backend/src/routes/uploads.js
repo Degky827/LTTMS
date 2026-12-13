@@ -1,84 +1,101 @@
 const express = require('express');
 const multer = require('multer');
-const path = require('path');
 const fs = require('fs');
+const path = require('path');
 const { protect, authorize } = require('../middlewares/auth');
+const {
+  PUBLIC_UPLOAD_DIR,
+  detectFileTypeByMagicBytes,
+  scanBufferForViruses,
+  generateSafeRandomFilename,
+  MAX_UPLOAD_BYTES
+} = require('../utils/fileUploadSecurity');
+const { getKycStorage } = require('../storage');
 
 const router = express.Router();
 
-const uploadDir = path.join(__dirname, '..', '..', 'uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
-  }
-});
-
-const fileFilter = (req, file, cb) => {
-  if (!file.mimetype.startsWith('image/')) {
-    return cb(new Error('Only image files are allowed'));
-  }
-  return cb(null, true);
-};
-
 const upload = multer({
-  storage,
-  fileFilter,
-  limits: { fileSize: 5 * 1024 * 1024 }
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD_BYTES }
 });
 
 /**
- * @openapi
- * /uploads/image:
- *   post:
- *     tags:
- *       - Uploads
- *     summary: Upload image file for services, KYC documents, or profile pictures
- *     description: Accepts multipart/form-data with a single image file (JPEG, PNG, WebP) up to 5MB.
- *     security:
- *       - bearerAuth: []
- *       - cookieAuth: []
- *     requestBody:
- *       required: true
- *       content:
- *         multipart/form-data:
- *           schema:
- *             type: object
- *             required: [image]
- *             properties:
- *               image:
- *                 type: string
- *                 format: binary
- *     responses:
- *       201:
- *         description: Image uploaded successfully
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success: { type: boolean, example: true }
- *                 data:
- *                   type: object
- *                   properties:
- *                     filename: { type: string, example: '1793820000000-123456789.jpg' }
- *                     url: { type: string, example: '/uploads/1793820000000-123456789.jpg' }
- *       400:
- *         description: Only image files allowed or file size exceeds 5MB
+ * Public image upload (service photos / profile avatars): JPG, PNG, WebP up to 5MB
  */
-router.post('/image', protect, authorize('vendor', 'admin'), upload.single('image'), (req, res) => {
-  res.status(201).json({
-    success: true,
-    data: {
-      filename: req.file.filename,
-      url: `/uploads/${req.file.filename}`
+router.post('/image', protect, authorize('vendor', 'admin', 'super_admin'), upload.single('image'), async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ success: false, message: 'No image file uploaded' });
     }
-  });
+
+    const detected = detectFileTypeByMagicBytes(req.file.buffer);
+    if (!detected || !['image/jpeg', 'image/png', 'image/webp'].includes(detected.mime)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid file type. Only JPG, PNG, and WebP images are allowed.'
+      });
+    }
+
+    const scanResult = await scanBufferForViruses(req.file.buffer, req.file.originalname);
+    if (!scanResult.clean) {
+      return res.status(400).json({ success: false, message: scanResult.reason || 'File failed security scan' });
+    }
+
+    const filename = generateSafeRandomFilename(detected.ext);
+    await fs.promises.writeFile(path.join(PUBLIC_UPLOAD_DIR, filename), req.file.buffer);
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        filename,
+        url: `/uploads/${filename}`,
+        mimeType: detected.mime,
+        fileSize: req.file.size
+      }
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+/**
+ * Private KYC document upload: PDF, JPG, PNG only (magic-byte validated), stored outside web root
+ */
+router.post('/kyc', protect, upload.single('document'), async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ success: false, message: 'No document file uploaded' });
+    }
+
+    const detected = detectFileTypeByMagicBytes(req.file.buffer);
+    if (!detected || !['application/pdf', 'image/jpeg', 'image/png'].includes(detected.mime)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid KYC document format. Only PDF, JPG, and PNG files are allowed.'
+      });
+    }
+
+    const scanResult = await scanBufferForViruses(req.file.buffer, req.file.originalname);
+    if (!scanResult.clean) {
+      return res.status(400).json({ success: false, message: scanResult.reason || 'Document failed security scan' });
+    }
+
+    const filename = generateSafeRandomFilename(detected.ext);
+    const kycStorage = getKycStorage();
+    await kycStorage.put(filename, req.file.buffer, { contentType: detected.mime });
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        filename,
+        url: `kyc://${filename}`,
+        mimeType: detected.mime,
+        fileSize: req.file.size
+      }
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
 });
 
 module.exports = router;

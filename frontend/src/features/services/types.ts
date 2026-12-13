@@ -12,6 +12,8 @@ export interface ServiceVendor {
   contactEmail?: string
   contactPhone?: string
   status?: string
+  verificationStatus?: string
+  kyc_status?: string
   rating?: number
   ecoBadgeTier?: string
 }
@@ -77,8 +79,9 @@ export interface Service {
   minBookingCapacity?: number
   maxBookingCapacity?: number
   operatingDays?: number[]
-  timeSlots?: string[]
   unavailableDates?: string[]
+  nextAvailableDate?: string
+  timeSlots?: string[]
   availability: boolean
   isFeatured: boolean
   status: 'published' | 'draft' | 'archived' | 'rejected'

@@ -71,6 +71,9 @@ model User {
   assignedTickets           SupportTicket[]           @relation("TicketAssignee")
   resolvedTickets           SupportTicket[]           @relation("TicketResolver")
   refreshTokens             RefreshToken[]
+  consents                  Consent[]
+  deletionRequests          DeletionRequest[]         @relation("DeletionRequester")
+  reviewedDeletionRequests  DeletionRequest[]         @relation("DeletionReviewer")
   auditLogs                 AuditLog[]
   createdDestinations       Destination[]             @relation("DestinationCreator")
   updatedDestinations       Destination[]             @relation("DestinationUpdater")
@@ -102,6 +105,39 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+model Consent {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  purpose       String
+  granted       Boolean  @default(true)
+  timestamp     DateTime @default(now())
+  noticeVersion String   @default("2026-12-v1") @map("notice_version")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, timestamp(sort: Desc)])
+  @@map("consents")
+}
+
+model DeletionRequest {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  reason      String?
+  status      String    @default("pending")
+  reviewerId  String?   @map("reviewer_id")
+  reviewNotes String?   @map("review_notes")
+  reviewedAt  DateTime? @map("reviewed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  user     User  @relation("DeletionRequester", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer User? @relation("DeletionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([userId])
+  @@map("deletion_requests")
+}
+
 // ============================================================================
 // 2. VENDORS, KYC & ECO-BADGES
 // ============================================================================
@@ -115,7 +151,12 @@ model Vendor {
   businessType        String    @default("tour_operator") @map("business_type")
   registrationNumber  String?   @map("registration_number")
   licenseNumber       String?   @map("license_number")
+  tradeLicenseNumber  String?   @map("trade_license_number")
+  tourismLicenseNumber String?  @map("tourism_license_number")
   taxId               String?   @map("tax_id")
+  contactLanguage     String    @default("en") @map("contact_language")
+  smsNumber           String?   @map("sms_number")
+  telegramChatId      String?   @map("telegram_chat_id")
   logo                String?
   coverImage          String?   @map("cover_image")
   gallery             Json      @default("[]")
@@ -458,7 +499,13 @@ model ReservationHold {
 model Booking {
   id                         String    @id @default(cuid())
   bookingReference           String?   @unique @map("booking_reference")
-  userId                     String    @map("user")
+  userId                     String?   @map("user")
+  isGuest                    Boolean   @default(false) @map("is_guest")
+  guestName                  String?   @map("guest_name")
+  guestEmail                 String?   @map("guest_email")
+  guestPhone                 String?   @map("guest_phone")
+  guestAccessToken           String?   @unique @map("guest_access_token")
+  consentAcceptedAt          DateTime? @map("consent_accepted_at")
   vendorId                   String    @map("vendor")
   serviceId                  String    @map("service")
   destinationId              String?   @map("destination")
@@ -496,7 +543,7 @@ model Booking {
   createdAt                  DateTime  @default(now()) @map("created_at")
   updatedAt                  DateTime  @updatedAt @map("updated_at")
 
-  user           User                    @relation("BookingUser", fields: [userId], references: [id], onDelete: Cascade)
+  user           User?                   @relation("BookingUser", fields: [userId], references: [id], onDelete: Cascade)
   vendor         Vendor                  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   service        Service                 @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   destination    Destination?            @relation(fields: [destinationId], references: [id], onDelete: SetNull)
@@ -545,7 +592,7 @@ model BookingStatusHistory {
 model Payment {
   id                       String    @id @default(cuid())
   bookingId                String    @map("booking")
-  userId                   String    @map("user")
+  userId                   String?   @map("user")
   vendorId                 String?   @map("vendor")
   serviceId                String?   @map("service")
   txRef                    String    @unique @map("tx_ref")
@@ -576,7 +623,7 @@ model Payment {
   updatedAt                DateTime  @updatedAt @map("updated_at")
 
   booking        Booking                 @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   vendor         Vendor?                 @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   service        Service?                @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   refundRequests RefundRequest[]

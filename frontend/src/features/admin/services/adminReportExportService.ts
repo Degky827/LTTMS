@@ -28,12 +28,9 @@ export const adminReportExportService = {
 
   downloadCsv: async (type: string, filename?: string) => {
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
       const url = adminReportExportService.getExportUrl(type)
       const res = await fetch(url, {
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        credentials: 'include',
       })
 
       if (!res.ok) throw new Error(`Export failed with status ${res.status}`)

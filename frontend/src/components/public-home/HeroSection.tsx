@@ -1,99 +1,55 @@
 import React from 'react'
+import Image from 'next/image'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { HeroSearch } from './HeroSearch'
 
 export const HeroSection: React.FC = () => {
   const { language } = useLanguage()
+  const isAm = language === 'am'
 
   return (
-    <section className="relative overflow-hidden bg-sand/40 transition-colors">
-      {/* Daylight Lake Tana Landscape Background */}
-      <div className="relative min-h-[580px] sm:min-h-[640px] lg:min-h-[720px] flex items-center">
-        {/* Landscape Photograph */}
+    <section className="relative overflow-hidden bg-[#0A1F17] transition-colors">
+      <div className="relative min-h-[520px] sm:min-h-[580px] lg:min-h-[620px] flex items-center">
+        {/*
+          TODO: Replace this placeholder image with a licensed or self-owned Lake Tana
+          photograph before production launch.
+        */}
         <div className="absolute inset-0 z-0">
-          <img
-            src="/images/lake-tana-hero-bg.jpg"
-            alt="Lake Tana Landscape, Ethiopia"
-            className="w-full h-full object-cover object-right lg:object-center"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/images/fixedbgforhomepage.jpg'
-            }}
+          <Image
+            src="/images/lake-tana-hero.jpg"
+            alt="Calm waters of Lake Tana near Bahir Dar with traditional papyrus tankwa boats and a forested island peninsula"
+            width={1280}
+            height={720}
+            priority
+            quality={72}
+            sizes="100vw"
+            className="w-full h-full object-cover object-center"
           />
-          {/* Subtle natural daylight gradient overlay for text contrast on left */}
-          <div className="absolute inset-0 bg-gradient-to-r from-white/90 via-white/50 to-transparent pointer-events-none" />
+          {/* High-contrast dark gradient overlay for WCAG AA text legibility */}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0A1F17]/90 via-[#0A1F17]/75 to-[#0A1F17]/40 pointer-events-none" />
         </div>
 
-        {/* Hero Content - Left Aligned */}
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full pt-12 pb-24 sm:pt-16 sm:pb-32 lg:pt-20 lg:pb-36">
-          <div className="max-w-2xl text-left">
-            {/* 1. Pill Badge */}
-            <div className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-[#d7ecdf] text-[#173829] text-xs font-bold tracking-wider mb-5 shadow-sm">
-              <span>{language === 'am' ? 'የኢትዮጵያን ውበት ያግኙ' : 'DISCOVER THE BEAUTY OF ETHIOPIA'}</span>
-            </div>
-
-            {/* 2. Headline with Italic Serif Accent */}
-            <h1 className="text-4xl sm:text-6xl lg:text-[68px] font-bold font-heading text-[#173829] tracking-tight leading-[1.08] mb-5">
-              <span>Experience</span>
-              <br />
-              <span>Lake Tana,</span>
-              <br />
-              <span className="italic font-normal font-serif text-[#173829]">beyond imagination.</span>
+        {/* Hero Content */}
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-12 sm:py-16 lg:py-20">
+          <div className="max-w-3xl text-left">
+            <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold font-heading text-white tracking-tight leading-[1.12] mb-4">
+              {isAm
+                ? 'በጣና ሐይቅ ዙሪያ የተረጋገጡ የኢኮ-ቱሪዝም ጉዞዎችን ይያዙ'
+                : 'Book verified eco-tours around Lake Tana'}
             </h1>
 
-            {/* 3. Subtitle */}
-            <p className="text-base sm:text-lg text-[#2D3748] max-w-xl leading-relaxed mb-8 font-normal">
-              {language === 'am'
-                ? 'ልዩ መዳረሻዎችን ያግኙ፣ ባህላዊ ቅርሶችን ያስሱ እና እውነተኛ ተሞክሮዎችን ያግኙ።'
-                : 'Discover extraordinary destinations, explore cultural heritage, and book authentic experiences.'}
+            <p className="text-base sm:text-lg text-slate-100 max-w-2xl leading-relaxed mb-7 font-normal">
+              {isAm
+                ? 'በጣና ሐይቅ ዙሪያ የተረጋገጡ ኢኮ-ሎጆችን፣ የጀልባ ጉዞዎችን እና ባህላዊ ጉብኝቶችን ይያዙ።'
+                : 'Book verified eco-lodges, boat tours and cultural visits around Lake Tana.'}
             </p>
 
-            {/* 4. Floating Horizontal Search Bar */}
+            {/* Floating Search Bar */}
             <div className="relative z-20">
               <HeroSearch />
             </div>
           </div>
         </div>
-
-        {/* Bottom Organic Wave Transition */}
-        <div className="absolute bottom-0 left-0 right-0 w-full overflow-hidden leading-none z-10 pointer-events-none">
-          <svg
-            className="relative block w-full h-12 sm:h-20 lg:h-28 text-white"
-            viewBox="0 0 1440 120"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M0,32 C320,120 480,20 800,70 C1120,120 1280,40 1440,60 L1440,120 L0,120 Z"
-              fill="currentColor"
-            />
-          </svg>
-        </div>
-      </div>
-
-      {/* Intro transition below wave: "Discover Remarkable Places" */}
-      <div className="bg-white text-center pt-8 pb-4 sm:pt-10 sm:pb-6">
-        <div className="inline-flex items-center justify-center gap-3 mb-3">
-          <span className="w-10 h-[1.5px] bg-[#244B3A]/30 rounded-full" />
-          {/* Leaf Icon */}
-          <svg
-            className="w-5 h-5 text-[#244B3A]"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l1-2.3A4.49 4.49 0 008 20C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8z" />
-          </svg>
-          <span className="w-10 h-[1.5px] bg-[#244B3A]/30 rounded-full" />
-        </div>
-        <h2 className="text-2xl sm:text-4xl font-bold font-heading text-[#173829] tracking-tight">
-          {language === 'am' ? 'ድንቅ ቦታዎችን ያግኙ' : 'Discover Remarkable Places'}
-        </h2>
-        <p className="mt-2 text-sm sm:text-base text-neutral-600 font-normal">
-          {language === 'am'
-            ? 'የጣና ሐይቅን ተፈጥሮአዊ እና ባህላዊ ሀብቶች ያስሱ'
-            : 'Explore the natural and cultural treasures of Lake Tana'}
-        </p>
       </div>
     </section>
   )

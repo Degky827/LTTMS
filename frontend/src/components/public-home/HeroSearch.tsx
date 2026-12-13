@@ -5,73 +5,61 @@ import { useLanguage } from '@/contexts/LanguageContext'
 export const HeroSearch: React.FC = () => {
   const router = useRouter()
   const { language } = useLanguage()
+  const isAm = language === 'am'
 
-  const [query, setQuery] = useState('')
-  const [destination, setDestination] = useState('all')
+  const [serviceType, setServiceType] = useState('')
+  const [destination, setDestination] = useState('')
   const [date, setDate] = useState('')
+  const [groupSize, setGroupSize] = useState('2')
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
     const params = new URLSearchParams()
-    if (query.trim()) params.append('q', query.trim())
-    if (destination && destination !== 'all') params.append('destination', destination)
-    if (date) params.append('date', date)
+    if (serviceType) params.set('type', serviceType)
+    if (destination) params.set('destination', destination)
+    if (date) params.set('date', date)
+    if (groupSize) params.set('group', groupSize)
     router.push(`/services?${params.toString()}`)
   }
+
+  const todayStr = new Date().toISOString().split('T')[0]
 
   return (
     <form
       onSubmit={handleSearch}
-      className="w-full max-w-4xl bg-white rounded-3xl md:rounded-full shadow-2xl border border-neutral-200/90 p-2 sm:p-2.5 flex flex-col md:flex-row items-stretch md:items-center gap-2 text-left"
+      className="w-full max-w-5xl bg-white rounded-2xl lg:rounded-full shadow-2xl border border-neutral-200 p-3 sm:p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 items-stretch lg:items-center gap-2.5 lg:gap-1 text-left"
     >
-      {/* 1. Search Query */}
-      <div className="flex items-center flex-1 px-4 py-2">
-        <svg
-          className="w-5 h-5 text-neutral-500 mr-3 flex-shrink-0"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          aria-hidden="true"
+      {/* 1. Service Type */}
+      <div className="lg:col-span-3 min-w-0 px-2.5 py-1">
+        <label htmlFor="hero-service-type" className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
+          {isAm ? 'የአገልግሎት አይነት' : 'Service type'}
+        </label>
+        <select
+          id="hero-service-type"
+          value={serviceType}
+          onChange={(e) => setServiceType(e.target.value)}
+          className="w-full min-h-[44px] text-sm text-neutral-900 font-semibold bg-transparent outline-none cursor-pointer"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2.2}
-            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-          />
-        </svg>
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={language === 'am' ? 'የት መሄድ ይፈልጋሉ?' : 'Where do you want to go?'}
-          className="w-full text-sm text-neutral-800 placeholder-neutral-500 font-medium bg-transparent outline-none"
-        />
+          <option value="">{isAm ? 'ሁሉም አገልግሎቶች' : 'All services'}</option>
+          <option value="hotel">{isAm ? 'ኢኮ-ሎጆች' : 'Eco-lodges'}</option>
+          <option value="boat">{isAm ? 'የጀልባ ጉዞዎች' : 'Boat tours'}</option>
+          <option value="monastery">{isAm ? 'ገዳማት እና ባህል' : 'Monasteries & cultural'}</option>
+          <option value="wildlife">{isAm ? 'ተፈጥሮ እና አእዋፋት' : 'Nature & bird walks'}</option>
+        </select>
       </div>
 
-      {/* Divider */}
-      <div className="hidden md:block h-7 w-[1px] bg-neutral-200" aria-hidden="true" />
-
       {/* 2. Destination */}
-      <div className="flex items-center px-4 py-2 flex-shrink-0">
-        <svg
-          className="w-4 h-4 text-[#244B3A] mr-2 flex-shrink-0"
-          fill="currentColor"
-          viewBox="0 0 20 20"
-          aria-hidden="true"
-        >
-          <path
-            fillRule="evenodd"
-            d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z"
-            clipRule="evenodd"
-          />
-        </svg>
+      <div className="lg:col-span-3 min-w-0 px-2.5 py-1 border-t sm:border-t-0 lg:border-l border-neutral-200">
+        <label htmlFor="hero-destination" className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
+          {isAm ? 'መዳረሻ' : 'Destination'}
+        </label>
         <select
+          id="hero-destination"
           value={destination}
           onChange={(e) => setDestination(e.target.value)}
-          className="text-xs sm:text-sm text-neutral-800 font-semibold bg-transparent outline-none cursor-pointer pr-4 appearance-none"
+          className="w-full min-h-[44px] text-sm text-neutral-900 font-semibold bg-transparent outline-none cursor-pointer"
         >
-          <option value="all">{language === 'am' ? 'ሁሉም መዳረሻዎች' : 'All Destinations'}</option>
+          <option value="">{isAm ? 'ሁሉም መዳረሻዎች' : 'All destinations'}</option>
           <option value="zege-peninsula">Zege Peninsula</option>
           <option value="ura-kidane-mehret">Ura Kidane Mehret</option>
           <option value="kibran-gebriel">Kibran Gebriel</option>
@@ -79,54 +67,51 @@ export const HeroSearch: React.FC = () => {
           <option value="blue-nile-falls">Blue Nile Falls</option>
           <option value="bahir-dar">Bahir Dar Waterfront</option>
         </select>
-        <svg
-          className="w-4 h-4 text-neutral-500 pointer-events-none -ml-2"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
       </div>
 
-      {/* Divider */}
-      <div className="hidden md:block h-7 w-[1px] bg-neutral-200" aria-hidden="true" />
-
-      {/* 3. Date */}
-      <div className="flex items-center px-4 py-2 flex-shrink-0">
-        <svg
-          className="w-4 h-4 text-neutral-600 mr-2 flex-shrink-0"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={1.8}
-            d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-          />
-        </svg>
+      {/* 3. Date (generous width so yyyy-mm-dd + icon never clips) */}
+      <div className="lg:col-span-3 min-w-0 px-2.5 py-1 border-t lg:border-t-0 lg:border-l border-neutral-200">
+        <label htmlFor="hero-date" className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
+          {isAm ? 'ቀን' : 'Date'}
+        </label>
         <input
+          id="hero-date"
           type="date"
+          min={todayStr}
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          className="text-xs sm:text-sm text-neutral-800 font-semibold bg-transparent outline-none cursor-pointer"
+          className="w-full min-w-[140px] min-h-[44px] text-sm text-neutral-900 font-semibold bg-transparent outline-none cursor-pointer"
         />
       </div>
 
-      {/* 4. Explore Button */}
-      <button
-        type="submit"
-        className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#173829] hover:bg-[#10271c] text-white font-semibold text-sm transition-all duration-200 shadow-sm active:scale-95 whitespace-nowrap"
-      >
-        <span>{language === 'am' ? 'ጣናን ያስሱ' : 'Explore Lake Tana'}</span>
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-        </svg>
-      </button>
+      {/* 4. Group size */}
+      <div className="lg:col-span-1 min-w-0 px-2.5 py-1 border-t lg:border-t-0 lg:border-l border-neutral-200">
+        <label htmlFor="hero-group" className="block text-[10px] font-bold uppercase tracking-wider text-neutral-600 mb-0.5">
+          {isAm ? 'ብዛት' : 'Guests'}
+        </label>
+        <select
+          id="hero-group"
+          value={groupSize}
+          onChange={(e) => setGroupSize(e.target.value)}
+          className="w-full min-h-[44px] text-sm text-neutral-900 font-semibold bg-transparent outline-none cursor-pointer"
+        >
+          {[1, 2, 3, 4, 5, 6, 8, 10, 15, 20].map((num) => (
+            <option key={num} value={String(num)}>
+              {num}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Search Submit */}
+      <div className="sm:col-span-2 lg:col-span-2 flex items-center">
+        <button
+          type="submit"
+          className="w-full min-h-[46px] px-5 py-3 rounded-xl lg:rounded-full bg-[#244B3A] hover:bg-[#1a382b] text-white text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+        >
+          <span>{isAm ? 'ፈልግ' : 'Search'}</span>
+        </button>
+      </div>
     </form>
   )
 }
