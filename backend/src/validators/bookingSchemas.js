@@ -92,10 +92,62 @@ const reviewRefundRequestSchema = z.object({
   query: z.object({}).optional()
 });
 
+const createGuestBookingSchema = z.object({
+  body: z.object({
+    service: z.string().min(1, 'Service ID is required'),
+    date: z.string().min(1, 'Booking date is required'),
+    startTime: z.string().optional(),
+    endTime: z.string().optional(),
+    timeSlot: z.string().optional(),
+    adults: z.number().int().min(0).optional(),
+    children: z.number().int().min(0).optional(),
+    guests: z.number().int().min(1).max(100).optional(),
+    selectedOptions: z.array(z.object({
+      name: z.string().min(1),
+      price: z.number().min(0),
+      quantity: z.number().int().min(1).default(1)
+    })).optional(),
+    specialRequests: z.string().max(1000).optional(),
+    guestName: z.string().trim().min(2, 'Full name is required (at least 2 characters)').max(120),
+    guestEmail: z.string().trim().email('Valid email address is required').optional().or(z.literal('')),
+    guestPhone: z.string().trim().min(7, 'Valid phone number is required').max(30).optional().or(z.literal('')),
+    consentAccepted: z.literal(true, {
+      errorMap: () => ({ message: 'Explicit privacy and booking policy consent is required' })
+    }),
+    idempotencyKey: z.string().min(8).optional()
+  }).refine(
+    (data) => Boolean((data.guestEmail && data.guestEmail.trim()) || (data.guestPhone && data.guestPhone.trim())),
+    {
+      message: 'Please provide an email address or phone number',
+      path: ['guestEmail']
+    }
+  ),
+  params: z.object({}).optional(),
+  query: z.object({}).optional()
+});
+
+const guestCancelBookingSchema = z.object({
+  body: z.object({
+    token: z.string().min(10).optional(),
+    reference: z.string().min(4).optional(),
+    contact: z.string().min(3).optional(),
+    reason: z.string().max(500).optional().default('Cancelled by guest')
+  }).refine(
+    (data) => Boolean(data.token || (data.reference && data.contact)),
+    { message: 'A valid guest token or booking reference with email/phone is required' }
+  ),
+  params: z.object({
+    id: z.string().min(1)
+  }),
+  query: z.object({}).optional()
+});
+
 module.exports = {
   createBookingSchema,
+  createGuestBookingSchema,
   updateBookingSchema,
   cancelBookingSchema,
+  guestCancelBookingSchema,
   rejectBookingSchema,
   refundRequestSchema,
   reviewRefundRequestSchema

@@ -79,10 +79,23 @@ const publicLimiter = rateLimit({
   }
 });
 
+const guestBookingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: process.env.NODE_ENV === 'test' ? 10000 : 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many guest booking requests. Please try again in a few minutes.',
+    code: 'RATE_LIMIT_EXCEEDED'
+  }
+});
+
 module.exports = {
   authLimiter,
   passwordResetLimiter,
   verificationLimiter,
   refreshLimiter,
-  publicLimiter
+  publicLimiter,
+  guestBookingLimiter
 };
