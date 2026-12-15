@@ -5,6 +5,7 @@ import { ProtectedRoute } from '@/lib/auth/ProtectedRoute'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { adminFinanceService } from '@/features/admin/services/adminFinanceService'
 import { AdminPayment } from '@/features/admin/types'
 import { useToast } from '@/contexts/ToastContext'
@@ -14,6 +15,7 @@ export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState<AdminPayment[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
@@ -23,6 +25,7 @@ export default function AdminPaymentsPage() {
       setLoading(true)
       const res = await adminFinanceService.getPayments({
         status: statusFilter || undefined,
+        search: search.trim() || undefined,
         page,
         limit: 15,
       })
@@ -41,7 +44,7 @@ export default function AdminPaymentsPage() {
 
   useEffect(() => {
     loadPayments()
-  }, [statusFilter, page])
+  }, [statusFilter, search, page])
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -60,7 +63,7 @@ export default function AdminPaymentsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Payment Transactions & Gateway Monitoring"
         subtitle="Authoritative audit of all customer payments verified through payment rails"
@@ -68,15 +71,22 @@ export default function AdminPaymentsPage() {
         <div className="space-y-5">
           {/* Controls Bar */}
           <Card className="p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-text-secondary">Filter by Payment Status:</span>
+            <div className="flex flex-1 w-full sm:w-auto items-center gap-2">
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setPage(1)
+                }}
+                placeholder="Search by Tx Ref or Receipt Number..."
+              />
               <select
                 value={statusFilter}
                 onChange={(e) => {
                   setStatusFilter(e.target.value)
                   setPage(1)
                 }}
-                className="text-xs rounded-lg border border-border p-2 bg-white text-text-primary"
+                className="text-xs rounded-lg border border-border p-2 bg-white text-text-primary shrink-0"
               >
                 <option value="">All Transactions</option>
                 <option value="successful">Successful Payments</option>

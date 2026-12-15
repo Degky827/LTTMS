@@ -59,7 +59,7 @@ export default function AdminRefundDetailPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Refund Claim Dossier & Financial Audit"
         subtitle={`Claim ID: ${refundId || ''}`}
