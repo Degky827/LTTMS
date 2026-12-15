@@ -105,7 +105,7 @@ export default function AdminCommissionConfigurationPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Commission Rules & Marketplace Payout Settings"
         subtitle="Configure dynamic tier rates, default fees, and threshold policies for tourism providers"
