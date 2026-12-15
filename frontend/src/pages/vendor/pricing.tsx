@@ -33,7 +33,7 @@ export default function VendorPricingPage() {
       setLoading(true)
       const pRes = await vendorService.getMyProfile()
       if (pRes.success && pRes.data) {
-        const sRes = await vendorServiceManagement.getMyServices(pRes.data._id)
+        const sRes = await vendorServiceManagement.getMyServices(pRes.data._id || (pRes.data as any).id)
         if (sRes.success) {
           setServices(sRes.data || [])
           if (sRes.data?.length > 0 && sRes.data[0].price) {
@@ -64,7 +64,7 @@ export default function VendorPricingPage() {
     if (!selectedService) return
     setSaving(true)
     try {
-      await vendorServiceManagement.updatePricing(selectedService._id, {
+      await vendorServiceManagement.updatePricing(selectedService._id || (selectedService as any).id, {
         price: Number(formPrice),
         childPrice: Number(formChildPrice),
         currency: formCurrency,
@@ -86,7 +86,7 @@ export default function VendorPricingPage() {
   const netEarnings = grossTotal - commissionFee
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Pricing & Tier Management">
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -131,7 +131,7 @@ export default function VendorPricingPage() {
                       </thead>
                       <tbody className="divide-y divide-border">
                         {services.map((s) => (
-                          <tr key={s._id} className="hover:bg-surface-muted/30 transition-colors">
+                          <tr key={s._id || (s as any).id} className="hover:bg-surface-muted/30 transition-colors">
                             <td className="py-3.5 px-4 font-semibold text-text-primary">
                               {s.title}
                               <span className="block text-xs text-text-muted font-normal capitalize">

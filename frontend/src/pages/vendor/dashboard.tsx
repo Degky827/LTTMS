@@ -42,7 +42,7 @@ export default function VendorDashboardPage() {
           vendorBookingService.getStatistics().catch(() => ({ success: false, data: null })),
           vendorFinanceService.getOverview().catch(() => ({ success: false, data: null })),
           vendorBookingService.getAll({ page: 1, limit: 5 }).catch(() => ({ success: false, data: [] })),
-          vendorServiceManagement.getMyServices(v._id, { limit: 4 }).catch(() => ({ success: false, data: [] })),
+          vendorServiceManagement.getMyServices(v._id || (v as any).id, { limit: 4 }).catch(() => ({ success: false, data: [] })),
         ])
 
         if (statsRes.success && statsRes.data) setStats(statsRes.data)
@@ -62,9 +62,10 @@ export default function VendorDashboardPage() {
   }, [])
 
   const handleQuickConfirm = async (booking: VendorBooking) => {
-    setActionLoadingId(booking._id)
+    const bookingId = booking._id || (booking as any).id
+    setActionLoadingId(bookingId)
     try {
-      const res = await vendorBookingService.confirm(booking._id)
+      const res = await vendorBookingService.confirm(bookingId)
       if (res.success) {
         toast.success(`Booking ${booking.bookingReference} confirmed!`)
         loadDashboardData()
@@ -80,7 +81,7 @@ export default function VendorDashboardPage() {
   const isVerified = vendor?.verificationStatus === 'approved'
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Business Overview">
         <div className="space-y-6">
           {/* Welcome & Verification Alert Banner */}
@@ -272,10 +273,12 @@ export default function VendorDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {recentBookings.map((b) => (
-                      <tr key={b._id} className="hover:bg-surface-muted/30 transition-colors">
+                    {recentBookings.map((b) => {
+                      const bId = b._id || (b as any).id
+                      return (
+                      <tr key={bId} className="hover:bg-surface-muted/30 transition-colors">
                         <td className="py-3.5 px-4 font-mono font-bold text-xs text-secondary-600">
-                          <Link href={`/vendor/bookings/${b._id}`} className="hover:underline">
+                          <Link href={`/vendor/bookings/${bId}`} className="hover:underline">
                             {b.bookingReference}
                           </Link>
                         </td>
@@ -283,8 +286,8 @@ export default function VendorDashboardPage() {
                           {b.service?.title || 'Tour'}
                         </td>
                         <td className="py-3.5 px-4 text-xs">
-                          <span className="font-semibold text-text-primary block">{b.user?.name || 'Guest'}</span>
-                          <span className="text-[10px] text-text-muted">{b.user?.phone || b.user?.email}</span>
+                          <span className="font-semibold text-text-primary block">{b.user?.name || (b as any).guestName || 'Guest'}</span>
+                          <span className="text-[10px] text-text-muted">{b.user?.phone || b.user?.email || (b as any).guestEmail || (b as any).guestPhone}</span>
                         </td>
                         <td className="py-3.5 px-4 text-xs text-text-secondary">
                           {new Date(b.date).toLocaleDateString()}
@@ -313,12 +316,12 @@ export default function VendorDashboardPage() {
                               size="sm"
                               variant="primary"
                               onClick={() => handleQuickConfirm(b)}
-                              isLoading={actionLoadingId === b._id}
+                              isLoading={actionLoadingId === bId}
                             >
                               Confirm
                             </Button>
                           ) : (
-                            <Link href={`/vendor/bookings/${b._id}`}>
+                            <Link href={`/vendor/bookings/${bId}`}>
                               <Button size="sm" variant="ghost">
                                 Details
                               </Button>
@@ -326,7 +329,8 @@ export default function VendorDashboardPage() {
                           )}
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -352,9 +356,11 @@ export default function VendorDashboardPage() {
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {services.slice(0, 4).map((s) => (
+                    {services.slice(0, 4).map((s) => {
+                      const sId = s._id || (s as any).id
+                      return (
                       <div
-                        key={s._id}
+                        key={sId}
                         className="p-3.5 rounded-xl border border-border bg-surface-muted/30 flex items-center justify-between gap-3"
                       >
                         <div className="min-w-0">
@@ -363,13 +369,14 @@ export default function VendorDashboardPage() {
                             {s.price?.toLocaleString()} {s.currency || 'ETB'} • {s.duration || 'Flexible'}
                           </p>
                         </div>
-                        <Link href={`/vendor/services/${s._id}/edit`}>
+                        <Link href={`/vendor/services/${sId}/edit`}>
                           <Button size="sm" variant="outline">
                             Edit
                           </Button>
                         </Link>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
               </Card>

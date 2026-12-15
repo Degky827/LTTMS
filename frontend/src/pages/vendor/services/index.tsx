@@ -33,7 +33,7 @@ export default function VendorServicesListPage() {
       const profileRes = await vendorService.getMyProfile()
       if (profileRes.success && profileRes.data) {
         setVendor(profileRes.data)
-        const sRes = await vendorServiceManagement.getMyServices(profileRes.data._id, {
+        const sRes = await vendorServiceManagement.getMyServices(profileRes.data._id || (profileRes.data as any).id, {
           status: statusFilter,
         })
         if (sRes.success) {
@@ -53,11 +53,12 @@ export default function VendorServicesListPage() {
 
   const handleTogglePublish = async (service: Service) => {
     try {
+      const srvId = service._id || (service as any).id
       if (service.status === 'published') {
-        await vendorServiceManagement.archiveService(service._id)
+        await vendorServiceManagement.archiveService(srvId)
         toast.success(`Service "${service.title}" has been archived.`)
       } else {
-        await vendorServiceManagement.publishService(service._id)
+        await vendorServiceManagement.publishService(srvId)
         toast.success(`Service "${service.title}" is now published and bookable.`)
       }
       loadData()
@@ -71,7 +72,7 @@ export default function VendorServicesListPage() {
     if (!serviceToDelete) return
     setDeleting(true)
     try {
-      await vendorServiceManagement.deleteService(serviceToDelete._id)
+      await vendorServiceManagement.deleteService(serviceToDelete._id || (serviceToDelete as any).id)
       toast.success('Service deleted successfully.')
       setDeleteModalOpen(false)
       setServiceToDelete(null)
@@ -92,7 +93,7 @@ export default function VendorServicesListPage() {
   const isVerified = vendor?.verificationStatus === 'approved'
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Services & Tours Catalog">
         <div className="space-y-6">
           {/* Unverified Vendor Notice */}
@@ -199,7 +200,7 @@ export default function VendorServicesListPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredServices.map((service) => (
-                <Card key={service._id} className="overflow-hidden flex flex-col justify-between">
+                <Card key={service._id || (service as any).id} className="overflow-hidden flex flex-col justify-between">
                   <div>
                     {/* Image Thumbnail */}
                     <div className="relative h-44 bg-surface-muted overflow-hidden">
@@ -273,12 +274,12 @@ export default function VendorServicesListPage() {
                   {/* Quick Action Footer */}
                   <div className="px-5 pb-5 pt-2 flex items-center justify-between gap-2 border-t border-border/50">
                     <div className="flex items-center gap-2">
-                      <Link href={`/vendor/services/${service._id}/edit`}>
+                      <Link href={`/vendor/services/${service._id || (service as any).id}/edit`}>
                         <Button variant="outline" size="sm">
                           Edit
                         </Button>
                       </Link>
-                      <Link href={`/vendor/availability?service=${service._id}`}>
+                      <Link href={`/vendor/availability?service=${service._id || (service as any).id}`}>
                         <Button variant="ghost" size="sm" title="Manage Schedule & Slots">
                           Schedule
                         </Button>

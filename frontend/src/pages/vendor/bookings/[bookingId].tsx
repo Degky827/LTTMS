@@ -48,7 +48,7 @@ export default function VendorBookingDetailPage() {
     if (!booking) return
     setConfirming(true)
     try {
-      const res = await vendorBookingService.confirm(booking._id)
+      const res = await vendorBookingService.confirm(booking._id || (booking as any).id)
       if (res.success) {
         toast.success('Reservation confirmed successfully!')
         loadBooking()
@@ -69,7 +69,7 @@ export default function VendorBookingDetailPage() {
     }
     setRejecting(true)
     try {
-      const res = await vendorBookingService.reject(booking._id, rejectReason.trim())
+      const res = await vendorBookingService.reject(booking._id || (booking as any).id, rejectReason.trim())
       if (res.success) {
         toast.success('Booking rejected and capacity released.')
         setRejectModalOpen(false)
@@ -102,7 +102,7 @@ export default function VendorBookingDetailPage() {
 
   if (loading) {
     return (
-      <ProtectedRoute allowedRoles={['vendor']}>
+      <ProtectedRoute allowedRoles={['vendor', 'admin']}>
         <VendorLayout title="Booking Details">
           <div className="py-20 text-center text-text-secondary">
             <div className="w-8 h-8 border-3 border-secondary-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
@@ -115,7 +115,7 @@ export default function VendorBookingDetailPage() {
 
   if (!booking) {
     return (
-      <ProtectedRoute allowedRoles={['vendor']}>
+      <ProtectedRoute allowedRoles={['vendor', 'admin']}>
         <VendorLayout title="Booking Not Found">
           <Card className="p-12 text-center">
             <h3 className="text-lg font-bold text-text-primary">Reservation Not Found</h3>
