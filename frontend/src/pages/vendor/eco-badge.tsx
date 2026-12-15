@@ -104,7 +104,7 @@ export default function VendorEcoBadgePage() {
     setSubmitting(true)
     try {
       const res = await vendorEcoBadgeService.apply({
-        badgeId: selectedBadge._id,
+        badgeId: selectedBadge._id || (selectedBadge as any).id,
         sustainabilityPractices: selectedPractices,
         evidenceDocuments: evidenceFiles,
       })
@@ -147,7 +147,7 @@ export default function VendorEcoBadgePage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Eco-Tourism Badges & Sustainability">
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -169,9 +169,10 @@ export default function VendorEcoBadgePage() {
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {badges.map((badge) => {
-              const hasApplied = applications.some((a) => a.badge?._id === badge._id)
+              const bId = badge._id || (badge as any).id
+              const hasApplied = applications.some((a) => (a.badge?._id || (a.badge as any)?.id) === bId)
               return (
-                <Card key={badge._id} className="p-5 flex flex-col justify-between">
+                <Card key={bId} className="p-5 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between mb-3">
                       <span className="text-2xl">🌿</span>
@@ -242,7 +243,7 @@ export default function VendorEcoBadgePage() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {applications.map((app) => (
-                      <tr key={app._id} className="hover:bg-surface-muted/30 transition-colors">
+                      <tr key={app._id || (app as any).id} className="hover:bg-surface-muted/30 transition-colors">
                         <td className="py-3.5 px-4 font-bold text-xs text-text-primary">
                           {app.badge?.name || 'Eco Badge'}
                           <span className="block text-[10px] text-text-muted capitalize">

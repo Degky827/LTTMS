@@ -11,7 +11,7 @@ const VendorPrivacyPanel = dynamic(
 
 export default function VendorPrivacyPage() {
   return (
-    <ProtectedRoute allowedRoles={['vendor', 'tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['vendor', 'tourist', 'admin']}>
       <VendorLayout>
         <Head>
           <title>Vendor Privacy | LTTMS</title>

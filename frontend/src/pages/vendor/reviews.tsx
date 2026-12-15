@@ -47,7 +47,7 @@ export default function VendorReviewsPage() {
       setLoading(true)
       const pRes = await vendorService.getMyProfile()
       if (pRes.success && pRes.data) {
-        const sRes = await vendorServiceManagement.getMyServices(pRes.data._id)
+        const sRes = await vendorServiceManagement.getMyServices(pRes.data._id || (pRes.data as any).id)
         if (sRes.success && sRes.data) {
           setServices(sRes.data)
 
@@ -55,7 +55,7 @@ export default function VendorReviewsPage() {
           const collected: ReviewItem[] = []
           for (const s of sRes.data) {
             try {
-              const rRes = await vendorServiceManagement.getReviewsForService(s._id, 1, 20)
+              const rRes = await vendorServiceManagement.getReviewsForService(s._id || (s as any).id, 1, 20)
               if (rRes.success && rRes.data) {
                 collected.push(...rRes.data)
               }
@@ -105,7 +105,7 @@ export default function VendorReviewsPage() {
     setSubmittingReport(true)
     try {
       const res = await vendorServiceManagement.reportReview(
-        reviewToReport._id,
+        reviewToReport._id || (reviewToReport as any).id,
         reportReason,
         reportDesc
       )
@@ -124,14 +124,14 @@ export default function VendorReviewsPage() {
 
   const filteredReviews = selectedServiceId === 'all'
     ? reviews
-    : reviews.filter((r) => r.service?._id === selectedServiceId)
+    : reviews.filter((r) => (r.service?._id || (r.service as any)?.id) === selectedServiceId)
 
   const avgRating = reviews.length > 0
     ? (reviews.reduce((acc, r) => acc + (r.rating || 5), 0) / reviews.length).toFixed(1)
     : '5.0'
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Customer Reviews & Reputation">
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -152,7 +152,7 @@ export default function VendorReviewsPage() {
               >
                 <option value="all">All Services ({reviews.length} reviews)</option>
                 {services.map((s) => (
-                  <option key={s._id} value={s._id}>
+                  <option key={s._id || (s as any).id} value={s._id || (s as any).id}>
                     {s.title}
                   </option>
                 ))}
@@ -212,8 +212,10 @@ export default function VendorReviewsPage() {
             </Card>
           ) : (
             <div className="space-y-4">
-              {filteredReviews.map((r) => (
-                <Card key={r._id} className="p-6">
+              {filteredReviews.map((r) => {
+                const rId = r._id || (r as any).id
+                return (
+                <Card key={rId} className="p-6">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 rounded-full bg-secondary-100 text-secondary-800 font-bold flex items-center justify-center shrink-0 text-sm">
@@ -260,13 +262,13 @@ export default function VendorReviewsPage() {
                   )}
 
                   {/* Reply Form Trigger */}
-                  {!r.vendorResponse && replyingReviewId !== r._id && (
+                  {!r.vendorResponse && replyingReviewId !== rId && (
                     <div className="mt-4 pt-3 border-t border-border flex justify-end">
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          setReplyingReviewId(r._id)
+                          setReplyingReviewId(rId)
                           setResponseText('')
                         }}
                       >
@@ -276,7 +278,7 @@ export default function VendorReviewsPage() {
                   )}
 
                   {/* Active Reply Editor */}
-                  {!r.vendorResponse && replyingReviewId === r._id && (
+                  {!r.vendorResponse && replyingReviewId === rId && (
                     <div className="mt-4 pt-3 border-t border-border space-y-3">
                       <textarea
                         rows={3}
@@ -297,7 +299,7 @@ export default function VendorReviewsPage() {
                         <Button
                           size="sm"
                           variant="primary"
-                          onClick={() => handleSendResponse(r._id)}
+                          onClick={() => handleSendResponse(rId)}
                           isLoading={submittingReply}
                         >
                           Post Reply
@@ -306,7 +308,8 @@ export default function VendorReviewsPage() {
                     </div>
                   )}
                 </Card>
-              ))}
+                )
+              })}
             </div>
           )}
 

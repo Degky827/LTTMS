@@ -11,7 +11,7 @@ const VendorKycOnboardingWizard = dynamic(
 
 export default function VendorOnboardingPage() {
   return (
-    <ProtectedRoute allowedRoles={['vendor', 'tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['vendor', 'tourist', 'admin']}>
       <VendorLayout>
         <Head>
           <title>Vendor KYC Onboarding | LTTMS</title>

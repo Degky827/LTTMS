@@ -22,6 +22,10 @@ export default function VendorNotificationsPage() {
   const [loading, setLoading] = useState(true)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackSubject, setFeedbackSubject] = useState('')
+  const [feedbackMessage, setFeedbackMessage] = useState('')
+  const [sendingFeedback, setSendingFeedback] = useState(false)
 
   const loadNotifications = async () => {
     try {
@@ -30,7 +34,10 @@ export default function VendorNotificationsPage() {
         API_ENDPOINTS.NOTIFICATIONS.LIST
       )
       if (res?.success) {
-        setNotifications(res.data || [])
+        const list = Array.isArray(res.data)
+          ? res.data.map((n: any) => ({ ...n, _id: String(n._id || n.id || '') }))
+          : []
+        setNotifications(list)
       }
     } catch (err) {
       console.error(err)
@@ -64,12 +71,33 @@ export default function VendorNotificationsPage() {
     }
   }
 
+  const handleSendFeedback = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!feedbackMessage.trim()) return
+    try {
+      setSendingFeedback(true)
+      await apiClient.post('/support/feedback', {
+        subject: feedbackSubject.trim() || 'Vendor Feedback',
+        message: feedbackMessage.trim(),
+        category: 'feedback',
+      })
+      toast.success('Feedback sent to the Administration team.')
+      setFeedbackSubject('')
+      setFeedbackMessage('')
+      setFeedbackOpen(false)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to send feedback.')
+    } finally {
+      setSendingFeedback(false)
+    }
+  }
+
   const filtered = unreadOnly
     ? notifications.filter((n) => !n.isRead)
     : notifications
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Alerts & Notifications">
         <div className="max-w-4xl mx-auto space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -82,7 +110,14 @@ export default function VendorNotificationsPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setFeedbackOpen((v) => !v)}
+              >
+                {feedbackOpen ? 'Close Feedback' : 'Send Feedback to Admin'}
+              </Button>
               <Button
                 variant={unreadOnly ? 'primary' : 'outline'}
                 size="sm"
@@ -102,7 +137,43 @@ export default function VendorNotificationsPage() {
           </div>
 
           <Card className="p-0 overflow-hidden divide-y divide-border">
-            {loading ? (
+            {feedbackOpen && (
+            <Card className="p-5">
+              <h3 className="text-sm font-bold text-text-primary mb-1">
+                Send Feedback or Suggestion to Admin
+              </h3>
+              <p className="text-xs text-text-secondary mb-3">
+                Share operational feedback, feature ideas, or questions directly with platform administrators.
+              </p>
+              <form onSubmit={handleSendFeedback} className="space-y-3">
+                <input
+                  type="text"
+                  value={feedbackSubject}
+                  onChange={(e) => setFeedbackSubject(e.target.value)}
+                  placeholder="Subject (e.g. Payout or listing suggestion)"
+                  className="w-full px-3 py-2 rounded-lg border border-border bg-surface text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-secondary-500"
+                />
+                <textarea
+                  rows={3}
+                  required
+                  value={feedbackMessage}
+                  onChange={(e) => setFeedbackMessage(e.target.value)}
+                  placeholder="Write your feedback for the admin..."
+                  className="w-full px-3 py-2 rounded-lg border border-border bg-surface text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-secondary-500"
+                />
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFeedbackOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="primary" size="sm" isLoading={sendingFeedback}>
+                    Submit Feedback
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {loading ? (
               <div className="py-20 text-center text-text-secondary">
                 <div className="w-8 h-8 border-3 border-secondary-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                 <p className="text-xs">Loading alerts...</p>
