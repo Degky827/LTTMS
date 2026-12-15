@@ -15,7 +15,7 @@ const slugify = (text) => {
 // @access  Public
 exports.getEcoBadges = async (req, res) => {
   try {
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const where = isAdmin ? {} : { isActive: true };
 
     const badges = await prisma.ecoBadge.findMany({

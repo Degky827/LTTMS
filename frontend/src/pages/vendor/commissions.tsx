@@ -40,7 +40,7 @@ export default function VendorCommissionsPage() {
   }, [page])
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Commission Reports">
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -113,8 +113,12 @@ export default function VendorCommissionsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {commissions.map((c) => (
-                      <tr key={c._id} className="hover:bg-surface-muted/30 transition-colors">
+                    {commissions.map((c) => {
+                      const rateNum = Number(c.commissionRate ?? 0)
+                      const ratePercent = rateNum > 0 && rateNum <= 1 ? +(rateNum * 100).toFixed(2) : rateNum
+                      const netAmount = c.vendorNetAmount ?? (c as any).vendorEarning ?? 0
+                      return (
+                      <tr key={c._id || (c as any).id} className="hover:bg-surface-muted/30 transition-colors">
                         <td className="py-3.5 px-4 text-xs text-text-secondary">
                           {new Date(c.createdAt).toLocaleDateString()}
                         </td>
@@ -125,13 +129,13 @@ export default function VendorCommissionsPage() {
                           {c.grossAmount?.toLocaleString()} ETB
                         </td>
                         <td className="py-3.5 px-4 text-xs text-text-secondary">
-                          {c.commissionRate || 10}%
+                          {ratePercent}%
                         </td>
                         <td className="py-3.5 px-4 text-xs font-bold text-warning-600">
                           - {c.commissionAmount?.toLocaleString()} ETB
                         </td>
                         <td className="py-3.5 px-4 text-xs font-bold text-success-600">
-                          {c.vendorNetAmount?.toLocaleString()} ETB
+                          {Number(netAmount).toLocaleString()} ETB
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <Badge
@@ -147,7 +151,8 @@ export default function VendorCommissionsPage() {
                           </Badge>
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>

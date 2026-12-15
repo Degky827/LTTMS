@@ -15,42 +15,59 @@ function signTestAccessToken(payload) {
   );
 }
 
-test('STEP 3 VENDOR: register rejects non-pilot businessType and missing licence numbers', async () => {
-  const nonPilot = await request(app).post('/api/v1/auth/register').send({
-    name: 'Abebe Boat',
-    email: 'abebe.nonpilot@example.com',
-    password: 'StrongPassword123!',
-    role: 'vendor',
-    businessName: 'Hotel Tana',
-    businessType: 'hotel',
-    tradeLicenseNumber: 'TL-1001',
-    tourismLicenseNumber: 'TB-1001',
-    consentAccepted: true
-  });
-  assert.equal(nonPilot.status, 400);
+test('STEP 3 VENDOR: register rejects non-pilot businessType and allows pilot registration without upfront licences', async () => {
+  const origUserFindUnique = prisma.user.findUnique;
+  const origUserCreate = prisma.user.create;
+  const origVendorCreate = prisma.vendor.create;
+  const origConsentCreate = prisma.consent?.create;
 
-  const missingTourism = await request(app).post('/api/v1/auth/register').send({
-    name: 'Abebe Boat',
-    email: 'abebe.missingtourism@example.com',
-    password: 'StrongPassword123!',
-    role: 'vendor',
-    businessName: 'Tana Boat Tours',
-    businessType: 'boat_tour',
-    tradeLicenseNumber: 'TL-1001',
-    consentAccepted: true
-  });
-  assert.equal(missingTourism.status, 400);
+  prisma.user.findUnique = async () => null;
+  prisma.user.create = async ({ data }) => ({ id: 'user_v_step3_1', ...data });
+  prisma.vendor.create = async ({ data }) => ({ id: 'vendor_step3_1', ...data });
+  if (prisma.consent) prisma.consent.create = async ({ data }) => ({ id: 'consent_1', ...data });
 
-  const missingTrade = await request(app).post('/api/v1/auth/register').send({
-    name: 'Abebe Bird',
-    email: 'abebe.missingtrade@example.com',
-    password: 'StrongPassword123!',
-    role: 'vendor',
-    businessName: 'Tana Bird Walk',
-    businessType: 'nature_bird_walk',
-    consentAccepted: true
-  });
-  assert.equal(missingTrade.status, 400);
+  try {
+    const nonPilot = await request(app).post('/api/v1/auth/register').send({
+      name: 'Abebe Boat',
+      email: 'abebe.nonpilot@example.com',
+      password: 'StrongPassword123!',
+      role: 'vendor',
+      businessName: 'Hotel Tana',
+      businessType: 'hotel',
+      tradeLicenseNumber: 'TL-1001',
+      tourismLicenseNumber: 'TB-1001',
+      consentAccepted: true
+    });
+    assert.equal(nonPilot.status, 400);
+
+    const pilotBoat = await request(app).post('/api/v1/auth/register').send({
+      name: 'Abebe Boat',
+      email: 'abebe.missingtourism@example.com',
+      password: 'StrongPassword123!',
+      role: 'vendor',
+      businessName: 'Tana Boat Tours',
+      businessType: 'boat_tour',
+      tradeLicenseNumber: 'TL-1001',
+      consentAccepted: true
+    });
+    assert.equal(pilotBoat.status, 201);
+
+    const pilotBird = await request(app).post('/api/v1/auth/register').send({
+      name: 'Abebe Bird',
+      email: 'abebe.missingtrade@example.com',
+      password: 'StrongPassword123!',
+      role: 'vendor',
+      businessName: 'Tana Bird Walk',
+      businessType: 'nature_bird_walk',
+      consentAccepted: true
+    });
+    assert.equal(pilotBird.status, 201);
+  } finally {
+    prisma.user.findUnique = origUserFindUnique;
+    prisma.user.create = origUserCreate;
+    prisma.vendor.create = origVendorCreate;
+    if (prisma.consent) prisma.consent.create = origConsentCreate;
+  }
 });
 
 test('STEP 3 VENDOR: register accepts pilot category and stores licence, language, SMS, and Telegram fields', async () => {
@@ -138,6 +155,7 @@ test('STEP 3 VENDOR: rejected vendor can resubmit dossier for review', async () 
     const token = signTestAccessToken({ id: 'user_v_rej', role: 'vendor' });
     const res = await request(app)
       .post('/api/v1/vendors/verification/submit')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({});
 

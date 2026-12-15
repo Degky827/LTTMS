@@ -1398,3 +1398,10 @@ Shared events (booking.created, payment.completed, vendor.approved) over a messa
 * This documentation is **generated from the repository at commit `fd76d92`** ("more secure", plus 3 prior commits). Anything marked **NOT FOUND IN CODEBASE** was genuinely absent at that revision.
 * Backend is a **single Express + MongoDB service** — the "service-per-domain" terminology in this README refers to route/controller modules within that one service, not separate deployables.
 * For a fast orientation: read `backend/index.js` (server wiring), `backend/routes/*.js` (API surface), `frontend/utils/api.js` (client wiring), then `frontend/pages/_app.tsx` + `components/Layout.tsx` (app shell & guards).
+
+---
+
+## V1/A1 Linux & In-Country Deployment Notes
+- **`sharp` (EXIF/GPS stripping)**: Uses prebuilt Linux `libvips` binaries (`@img/sharp-linux-x64` / `@img/sharp-linux-arm64`) installed automatically by `npm ci --omit=dev` on Ubuntu/Debian/Render Linux hosts (no manual C++ build required on standard glibc Linux; on Alpine musl, use `npm ci --os=linux --libc=musl`).
+- **In-Country Hosting Guard (`NODE_ENV=production`)**: Production startup requires `IN_COUNTRY_HOSTING=true`, `DATA_ENCRYPTION_KEY` (>= 32 chars), `OTP_PEPPER` (>= 32 chars), `TELEGRAM_WEBHOOK_SECRET` (>= 32 chars), and in-country DB/storage (Neon and Upstash are dev-only).
+

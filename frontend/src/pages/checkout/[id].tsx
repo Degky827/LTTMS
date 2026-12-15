@@ -10,17 +10,24 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardContent } from '@/components/ui/Card'
 import { useToast } from '@/components/feedback/ToastProvider'
+import { useAuth } from '@/contexts/AuthContext'
 
 export default function CheckoutPage() {
   const router = useRouter()
   const { id, guestToken: queryGuestToken } = router.query
   const { addToast } = useToast()
+  const { isAuthenticated, isLoading: authLoading } = useAuth()
 
   const [booking, setBooking] = useState<Booking | null>(null)
   const [guestToken, setGuestToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [authRequired, setAuthRequired] = useState(false)
+  const [guestRefInput, setGuestRefInput] = useState('')
+  const [guestContactInput, setGuestContactInput] = useState('')
+  const [verifyingGuest, setVerifyingGuest] = useState(false)
+  const [guestVerifyError, setGuestVerifyError] = useState<string | null>(null)
   const [isOffline, setIsOffline] = useState(false)
 
   useEffect(() => {
@@ -53,10 +60,21 @@ export default function CheckoutPage() {
     }
     setGuestToken(resolvedGuestToken)
 
+    if (!resolvedGuestToken) {
+      if (authLoading) return
+      if (!isAuthenticated) {
+        setAuthRequired(true)
+        setError(null)
+        setLoading(false)
+        return
+      }
+    }
+
     const loadBooking = async () => {
       try {
         setLoading(true)
         setError(null)
+        setAuthRequired(false)
         const res = resolvedGuestToken
           ? await bookingService.lookupGuest({ token: resolvedGuestToken })
           : await bookingService.getById(id)
@@ -67,14 +85,64 @@ export default function CheckoutPage() {
         }
       } catch (err: any) {
         console.error('Failed to load booking:', err)
-        setError(err?.data?.message || err?.response?.data?.message || 'Failed to load booking details.')
+        const status = err?.status || err?.response?.status
+        if (status === 401 || err?.code === 'SESSION_EXPIRED') {
+          setAuthRequired(true)
+          setError(null)
+        } else {
+          setError(err?.data?.message || err?.response?.data?.message || 'Failed to load booking details.')
+        }
       } finally {
         setLoading(false)
       }
     }
 
     loadBooking()
-  }, [router.isReady, id, queryGuestToken])
+  }, [router.isReady, id, queryGuestToken, authLoading, isAuthenticated])
+
+  const handleGuestVerify = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!guestRefInput.trim() || !guestContactInput.trim()) {
+      setGuestVerifyError('Please enter your booking reference and email or phone number.')
+      return
+    }
+
+    try {
+      setVerifyingGuest(true)
+      setGuestVerifyError(null)
+      const res = await bookingService.lookupGuest({
+        reference: guestRefInput.trim().toUpperCase(),
+        contact: guestContactInput.trim(),
+      })
+      if (res.data) {
+        const verifiedToken = res.guestAccessToken || (res.data as any)?.guestAccessToken || null
+        if (verifiedToken && typeof window !== 'undefined' && typeof id === 'string') {
+          try {
+            sessionStorage.setItem(
+              `lttms_guest_booking_${id}`,
+              JSON.stringify({
+                guestAccessToken: verifiedToken,
+                bookingReference: res.data.bookingReference,
+              })
+            )
+          } catch {
+            // ignore storage errors
+          }
+        }
+        setGuestToken(verifiedToken)
+        setBooking(res.data)
+        setAuthRequired(false)
+      } else {
+        setGuestVerifyError('No matching guest booking was found.')
+      }
+    } catch (err: any) {
+      setGuestVerifyError(
+        err?.data?.message || err?.response?.data?.message || 'No matching guest booking was found.'
+      )
+    } finally {
+      setVerifyingGuest(false)
+    }
+  }
 
   const handlePayWithChapa = async () => {
     if (!booking) return
@@ -154,6 +222,68 @@ export default function CheckoutPage() {
               <div className="h-6 bg-surface-border rounded w-1/3"></div>
               <div className="h-24 bg-surface-border rounded"></div>
               <div className="h-40 bg-surface-border rounded"></div>
+            </div>
+          ) : authRequired ? (
+            <div className="bg-white rounded-2xl p-8 sm:p-10 border border-surface-border shadow-xs max-w-2xl mx-auto space-y-6">
+              <div className="text-center space-y-2">
+                <div className="w-14 h-14 bg-primary-50 text-primary-700 rounded-full flex items-center justify-center text-2xl font-bold mx-auto">
+                  🔒
+                </div>
+                <h2 className="text-xl font-bold text-text-primary font-heading">
+                  Access Your Reservation to Pay
+                </h2>
+                <p className="text-sm text-text-secondary">
+                  Sign in to your tourist account, or verify your guest booking using your reference code and email or phone number.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                <Link href={`/auth/login?redirect=${encodeURIComponent(router.asPath)}`}>
+                  <Button variant="primary" className="w-full sm:w-auto justify-center min-h-[44px]">
+                    Sign In to Continue
+                  </Button>
+                </Link>
+                <Link href="/services">
+                  <Button variant="outline" className="w-full sm:w-auto justify-center min-h-[44px]">
+                    Return to Marketplace
+                  </Button>
+                </Link>
+              </div>
+
+              <div className="border-t border-surface-border pt-6">
+                <h3 className="text-sm font-bold text-text-primary mb-3">
+                  Booked as a Guest? Verify Your Reservation
+                </h3>
+                <form onSubmit={handleGuestVerify} className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      value={guestRefInput}
+                      onChange={(e) => setGuestRefInput(e.target.value)}
+                      placeholder="Booking Reference (e.g. LTTMS-BK-...)"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-surface-border text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    />
+                    <input
+                      type="text"
+                      value={guestContactInput}
+                      onChange={(e) => setGuestContactInput(e.target.value)}
+                      placeholder="Email or Phone used when booking"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-surface-border text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    />
+                  </div>
+                  {guestVerifyError && (
+                    <p className="text-xs font-medium text-red-600">{guestVerifyError}</p>
+                  )}
+                  <Button
+                    type="submit"
+                    variant="accent"
+                    disabled={verifyingGuest}
+                    className="w-full justify-center min-h-[44px]"
+                  >
+                    {verifyingGuest ? 'Verifying Reservation...' : 'Verify & Continue to Payment'}
+                  </Button>
+                </form>
+              </div>
             </div>
           ) : error || !booking ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-surface-border space-y-4">

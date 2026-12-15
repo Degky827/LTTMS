@@ -80,11 +80,47 @@ const commissionRuleSchema = z.object({
   query: z.object({}).optional()
 });
 
+const commissionSettingsSchema = z.object({
+  body: z.object({
+    defaultRate: z.number().min(0, 'Rate must be >= 0%').max(0.10, 'Rate cannot exceed 10% (0.10)'),
+    onboardingZeroEnabled: z.boolean().optional(),
+    onboardingZeroDays: z.number().int().min(0).max(365).optional(),
+    settlementMode: z.enum(['aggregator_split', 'monthly_vendor_payment']).optional()
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional()
+});
+
+const generateInvoicesSchema = z.object({
+  body: z.object({
+    billingMonth: z.string().regex(/^\d{4}-\d{2}$/, 'billingMonth must be YYYY-MM').optional()
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional()
+});
+
+const recordCommissionSettlementSchema = z.object({
+  body: z.object({
+    vendorId: z.string().optional().nullable(),
+    invoiceId: z.string().optional().nullable(),
+    amount: z.number().positive('Settlement amount must be greater than zero'),
+    settlementMethod: z.enum(['aggregator_split', 'monthly_vendor_payment']).default('monthly_vendor_payment'),
+    settlementReference: z.string().max(120).optional(),
+    settlementDate: z.string().optional(),
+    notes: z.string().max(500).optional()
+  }),
+  params: z.object({}).optional(),
+  query: z.object({}).optional()
+});
+
 module.exports = {
   initializePaymentSchema,
   verifyPaymentSchema,
   settlementRequestSchema,
   reviewSettlementSchema,
   completeSettlementSchema,
-  commissionRuleSchema
+  commissionRuleSchema,
+  commissionSettingsSchema,
+  generateInvoicesSchema,
+  recordCommissionSettlementSchema
 };

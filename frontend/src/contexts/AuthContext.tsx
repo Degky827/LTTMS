@@ -10,6 +10,7 @@ import { apiClient } from '@/lib/api/client'
 import { API_ENDPOINTS } from '@/lib/api/endpoints'
 import { User, UserRole } from '@/types/user'
 import { PERMISSIONS, Permission, hasPermission as checkPermission } from '@/lib/auth/permissions'
+import { clearSwCaches } from '@/lib/offline/swCache'
 import {
   connectSocket,
   disconnectSocket,
@@ -81,7 +82,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (currentUser.role === 'vendor' && currentUser.vendorProfileId) {
         joinVendorRoom(currentUser.vendorProfileId)
       }
-      if (currentUser.role === 'admin' || currentUser.role === 'super_admin') {
+      if (currentUser.role === 'admin') {
         joinAdminRoom()
       }
     } catch (err) {
@@ -104,8 +105,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (userData && userData.isVerified !== false) {
         userData.id = userData.id || userData._id || ''
         setUser(userData)
-      setSessionExpired(false)
+        setSessionExpired(false)
         setupRealtime(userData)
+        if (userData.id) {
+          import('@/lib/offline/kycStore')
+            .then(({ kycOfflineStore }) => kycOfflineStore.ensureActiveUser(userData.id!))
+            .catch(() => {})
+        }
       } else {
         disconnectSocket()
         setUser(null)
@@ -119,12 +125,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [setupRealtime])
 
   useEffect(() => {
+    import('@/lib/offline/kycStore')
+      .then(({ kycOfflineStore }) => kycOfflineStore.purgeStaleOnAppStart())
+      .catch(() => {})
     loadUser()
 
     const handleSessionExpired = () => {
       disconnectSocket()
       setUser(null)
       setSessionExpired(true)
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/vendor/onboarding')) {
+        import('@/lib/offline/kycStore')
+          .then(({ kycOfflineStore }) => kycOfflineStore.clearDraftsOnLogout())
+          .catch(() => {})
+      }
     }
 
     if (typeof window !== 'undefined') {
@@ -209,6 +223,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         localStorage.removeItem('refreshToken')
         localStorage.removeItem('user')
       }
+      await clearSwCaches().catch(() => {})
+      await import('@/lib/offline/kycStore')
+        .then(({ kycOfflineStore }) => kycOfflineStore.clearDraftsOnLogout())
+        .catch(() => {})
       disconnectSocket()
       setUser(null)
       setIsLoading(false)

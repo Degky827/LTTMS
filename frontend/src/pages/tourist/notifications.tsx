@@ -10,11 +10,16 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { notificationService } from '@/features/notifications/services/notificationService'
 import { Notification } from '@/features/notifications/types'
 import { useToast } from '@/components/feedback/ToastProvider'
+import { apiClient } from '@/lib/api/client'
 
 export default function TouristNotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [loading, setLoading] = useState(true)
   const [markingAll, setMarkingAll] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackSubject, setFeedbackSubject] = useState('')
+  const [feedbackMessage, setFeedbackMessage] = useState('')
+  const [sendingFeedback, setSendingFeedback] = useState(false)
   const { addToast } = useToast()
 
   const loadNotifications = async () => {
@@ -40,7 +45,7 @@ export default function TouristNotificationsPage() {
     try {
       await notificationService.markRead(id)
       setNotifications((prev) =>
-        prev.map((n) => (n._id === id ? { ...n, isRead: true } : n))
+        prev.map((n) => ((n._id || (n as any).id) === id ? { ...n, isRead: true } : n))
       )
     } catch (err) {
       console.error('Failed to mark notification read:', err)
@@ -64,10 +69,39 @@ export default function TouristNotificationsPage() {
     }
   }
 
+  const handleSendFeedback = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!feedbackMessage.trim()) return
+    try {
+      setSendingFeedback(true)
+      await apiClient.post('/support/feedback', {
+        subject: feedbackSubject.trim() || 'Tourist Feedback',
+        message: feedbackMessage.trim(),
+        category: 'feedback',
+      })
+      addToast({
+        type: 'success',
+        title: 'Feedback Sent',
+        message: 'Your feedback has been delivered to the Lake Tana Administration team.',
+      })
+      setFeedbackSubject('')
+      setFeedbackMessage('')
+      setFeedbackOpen(false)
+    } catch (err: any) {
+      addToast({
+        type: 'error',
+        title: 'Failed to Send Feedback',
+        message: err?.response?.data?.message || err?.message || 'Please try again.',
+      })
+    } finally {
+      setSendingFeedback(false)
+    }
+  }
+
   const unreadCount = notifications.filter((n) => !n.isRead).length
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>Notifications Inbox | LTTMS</title>
       </Head>
@@ -80,18 +114,65 @@ export default function TouristNotificationsPage() {
             { label: 'Notifications' },
           ]}
           actions={
-            unreadCount > 0 ? (
+            <div className="flex items-center gap-2">
               <Button
-                variant="outline"
+                variant="primary"
                 size="sm"
-                disabled={markingAll}
-                onClick={handleMarkAllRead}
+                onClick={() => setFeedbackOpen((v) => !v)}
               >
-                {markingAll ? 'Updating...' : `Mark All as Read (${unreadCount})`}
+                {feedbackOpen ? 'Close Feedback' : 'Send Feedback to Admin'}
               </Button>
-            ) : undefined
+              {unreadCount > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={markingAll}
+                  onClick={handleMarkAllRead}
+                >
+                  {markingAll ? 'Updating...' : `Mark All as Read (${unreadCount})`}
+                </Button>
+              )}
+            </div>
           }
         />
+
+        {feedbackOpen && (
+          <Card bordered className="bg-white mb-6">
+            <CardContent className="p-5">
+              <h3 className="text-sm font-bold text-text-primary mb-1">
+                Send Feedback or Suggestion to Admin
+              </h3>
+              <p className="text-xs text-text-secondary mb-3">
+                Share ideas, report issues, or send suggestions directly to the platform administration team.
+              </p>
+              <form onSubmit={handleSendFeedback} className="space-y-3">
+                <input
+                  type="text"
+                  value={feedbackSubject}
+                  onChange={(e) => setFeedbackSubject(e.target.value)}
+                  placeholder="Subject (e.g. Boat tour experience suggestion)"
+                  className="w-full px-3 py-2 rounded-xl border border-surface-border text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+                <textarea
+                  rows={3}
+                  required
+                  value={feedbackMessage}
+                  onChange={(e) => setFeedbackMessage(e.target.value)}
+                  placeholder="Write your feedback or idea for the admin..."
+                  className="w-full px-3 py-2 rounded-xl border border-surface-border text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFeedbackOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="primary" size="sm" disabled={sendingFeedback}>
+                    {sendingFeedback ? 'Sending...' : 'Submit Feedback'}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
 
         {loading ? (
           <div className="space-y-4 animate-pulse">
@@ -116,9 +197,11 @@ export default function TouristNotificationsPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {notifications.map((n) => (
+            {notifications.map((n) => {
+              const notifId = n._id || (n as any).id
+              return (
               <Card
-                key={n._id}
+                key={notifId}
                 bordered
                 className={`transition-colors ${
                   !n.isRead ? 'bg-primary-50/40 border-primary-200' : 'bg-white'
@@ -154,7 +237,7 @@ export default function TouristNotificationsPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleMarkAsRead(n._id)}
+                      onClick={() => handleMarkAsRead(notifId)}
                       className="text-xs shrink-0 text-primary-700 hover:bg-primary-100"
                     >
                       Mark Read
@@ -162,7 +245,8 @@ export default function TouristNotificationsPage() {
                   )}
                 </CardContent>
               </Card>
-            ))}
+              )
+            })}
           </div>
         )}
       </TouristLayout>

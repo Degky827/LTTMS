@@ -4,7 +4,7 @@ import { ProtectedRoute } from '@/lib/auth/ProtectedRoute'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
-import { adminDashboardService } from '@/features/admin/services/adminDashboardService'
+import { adminAuditService } from '@/features/admin/services/adminAuditService'
 import { AuditLogEntry } from '@/features/admin/types'
 import { useToast } from '@/contexts/ToastContext'
 
@@ -13,13 +13,17 @@ export default function AdminAuditLogsPage() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [filterAction, setFilterAction] = useState('')
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const limit = 25
 
   const loadLogs = async () => {
     try {
       setLoading(true)
-      const res = await adminDashboardService.getRecentActivity()
+      const res = await adminAuditService.getAuditLogs({ page, limit })
       if (res.success && res.data) {
         setLogs(res.data)
+        setTotal((res as any).total ?? res.data.length)
       }
     } catch (err: any) {
       toast.error('Failed to load audit logs')
@@ -30,14 +34,14 @@ export default function AdminAuditLogsPage() {
 
   useEffect(() => {
     loadLogs()
-  }, [])
+  }, [page])
 
   const filteredLogs = filterAction
     ? logs.filter((l) => l.action.toLowerCase().includes(filterAction.toLowerCase()))
     : logs
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Immutable Audit Activity Logs"
         subtitle="Forensic audit trail of administrative interventions, KYC approvals, and role elevations"
@@ -64,7 +68,7 @@ export default function AdminAuditLogsPage() {
           <Card className="p-0 overflow-hidden">
             <div className="p-4 border-b border-border flex items-center justify-between">
               <h3 className="text-sm font-bold text-lake-deep">
-                System Event Entries ({filteredLogs.length})
+                System Event Entries ({total > 0 ? `${filteredLogs.length} of ${total}` : filteredLogs.length})
               </h3>
             </div>
 
@@ -112,6 +116,30 @@ export default function AdminAuditLogsPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+
+            {total > limit && (
+              <div className="p-4 border-t border-border flex items-center justify-between">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  &larr; Previous
+                </Button>
+                <span className="text-xs text-text-secondary">
+                  Page {page} of {Math.max(1, Math.ceil(total / limit))}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={page >= Math.ceil(total / limit)}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next &rarr;
+                </Button>
               </div>
             )}
           </Card>

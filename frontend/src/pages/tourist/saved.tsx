@@ -41,7 +41,7 @@ export default function TouristSavedExperiencesPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>{isAm ? 'የተቀመጡ ተሞክሮዎች | ጣና ቱሪዝም' : 'Saved Experiences | LTTMS'}</title>
       </Head>

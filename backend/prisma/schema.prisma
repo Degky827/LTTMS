@@ -15,8 +15,9 @@ datasource db {
 model User {
   id                      String    @id @default(cuid())
   name                    String
-  email                   String    @unique
-  phone                   String?
+  email                   String?   @unique
+  phone                   String?   @unique
+  phoneVerified           Boolean   @default(false) @map("phone_verified")
   password                String
   role                    String    @default("tourist")
   avatar                  String?
@@ -105,6 +106,22 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+model OtpVerification {
+  id          String    @id @default(cuid())
+  phone       String
+  codeHash    String    @map("code_hash")
+  purpose     String    @default("register")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  expiresAt   DateTime  @map("expires_at")
+  consumedAt  DateTime? @map("consumed_at")
+  ipAddress   String?   @map("ip_address")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([phone, purpose, createdAt(sort: Desc)])
+  @@map("otp_verifications")
+}
+
 model Consent {
   id            String   @id @default(cuid())
   userId        String   @map("user_id")
@@ -146,6 +163,7 @@ model Vendor {
   id                  String    @id @default(cuid())
   userId              String    @unique @map("user")
   businessName        String    @unique @map("business_name")
+  businessNameAm      String?   @map("business_name_am")
   slug                String?
   businessDescription String?   @map("business_description")
   businessType        String    @default("tour_operator") @map("business_type")
@@ -153,8 +171,17 @@ model Vendor {
   licenseNumber       String?   @map("license_number")
   tradeLicenseNumber  String?   @map("trade_license_number")
   tourismLicenseNumber String?  @map("tourism_license_number")
+  tradeLicenseEncrypted   String? @map("trade_license_encrypted")
+  tourismLicenseEncrypted String? @map("tourism_license_encrypted")
+  tinNumberEncrypted      String? @map("tin_number_encrypted")
+  tradeLicenseBlindIndex  String? @map("trade_license_blind_index")
+  tourismLicenseBlindIndex String? @map("tourism_license_blind_index")
+  tinBlindIndex           String? @map("tin_blind_index")
+  ownerIdType         String?   @map("owner_id_type")
+  ownerIdLast4        String?   @map("owner_id_last4")
   taxId               String?   @map("tax_id")
   contactLanguage     String    @default("en") @map("contact_language")
+  preferredChannel    String    @default("sms") @map("preferred_channel")
   smsNumber           String?   @map("sms_number")
   telegramChatId      String?   @map("telegram_chat_id")
   logo                String?
@@ -172,6 +199,10 @@ model Vendor {
   region              String    @default("Amhara")
   zone                String?
   woreda              String?
+  subCity             String?   @map("sub_city")
+  kebele              String?
+  lakeArea            String?   @map("lake_area")
+  submittedAt         DateTime? @map("submitted_at")
   coordinates         Json      @default("{\"latitude\":null,\"longitude\":null}")
   operatingHours      String?   @map("operating_hours")
   languages           Json      @default("[\"Amharic\",\"English\"]")
@@ -192,7 +223,10 @@ model Vendor {
   suspendedReason     String?   @map("suspended_reason")
   reviewedById        String?   @map("reviewed_by")
   reviewedAt          DateTime? @map("reviewed_at")
-  createdAt           DateTime  @default(now()) @map("created_at")
+  claimedAt                     DateTime? @map("claimed_at")
+  requiredDocsSnapshot          Json?     @map("required_docs_snapshot")
+  onboardingZeroCommissionUntil DateTime? @map("onboarding_zero_commission_until")
+  createdAt                     DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   user                User                        @relation("VendorOwner", fields: [userId], references: [id], onDelete: Cascade)
@@ -203,9 +237,11 @@ model Vendor {
   bookings            Booking[]
   payments            Payment[]
   refundRequests      RefundRequest[]
-  commissionRules     CommissionRule[]
-  commissions         CommissionTransaction[]
-  ledgerEntries       VendorLedger[]
+  commissionRules       CommissionRule[]
+  commissions           CommissionTransaction[]
+  commissionInvoices    CommissionInvoice[]
+  commissionSettlements CommissionSettlement[]
+  ledgerEntries         VendorLedger[]
   settlements         Settlement[]
   reviews             Review[]
   ecoBadgeApps        EcoBadgeApplication[]
@@ -218,24 +254,43 @@ model Vendor {
 }
 
 model VendorDocument {
-  id               String    @id @default(cuid())
-  vendorId         String    @map("vendor")
-  documentType     String    @map("document_type")
-  fileUrl          String    @map("file_url")
-  originalFilename String    @map("original_filename")
-  mimeType         String    @map("mime_type")
-  fileSize         Float     @map("file_size")
-  status           String    @default("submitted")
-  rejectionReason  String?   @map("rejection_reason")
-  reviewerId       String?   @map("reviewer")
-  reviewedAt       DateTime? @map("reviewed_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  id                      String    @id @default(cuid())
+  vendorId                String    @map("vendor")
+  documentType            String    @map("document_type")
+  idempotencyKey          String?   @map("idempotency_key")
+  fileHash                String?   @map("file_hash")
+  documentGroupId         String?   @map("document_group_id")
+  version                 Int       @default(1)
+  isCurrent               Boolean   @default(true) @map("is_current")
+  retiredAt               DateTime? @map("retired_at")
+  fileUrl                 String    @map("file_url")
+  originalFilename        String    @map("original_filename")
+  mimeType                String    @map("mime_type")
+  fileSize                Float     @map("file_size")
+  documentNumberEncrypted String?   @map("document_number_encrypted")
+  documentNumberBlindIndex String?  @map("document_number_blind_index")
+  issuingAuthority        String?   @map("issuing_authority")
+  issueDateGregorian      DateTime? @map("issue_date_gregorian")
+  expiryDateGregorian     DateTime? @map("expiry_date_gregorian")
+  issueDateEt             String?   @map("issue_date_et")
+  expiryDateEt            String?   @map("expiry_date_et")
+  checklist               Json?
+  expiryWarnedAt          DateTime? @map("expiry_warned_at")
+  expiryWarnedThresholds  Json      @default("[]") @map("expiry_warned_thresholds")
+  status                  String    @default("submitted")
+  rejectionReason         String?   @map("rejection_reason")
+  reviewerId              String?   @map("reviewer")
+  reviewedAt              DateTime? @map("reviewed_at")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
 
   vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   reviewer User?  @relation("VendorDocReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
 
+  @@unique([vendorId, idempotencyKey])
   @@index([vendorId, documentType, status])
+  @@index([vendorId, documentGroupId, version])
+  @@index([expiryDateGregorian])
   @@map("vendor_documents")
 }
 
@@ -245,13 +300,14 @@ model VendorVerificationHistory {
   action         String
   previousStatus String?  @map("previous_status")
   newStatus      String?  @map("new_status")
-  actorId        String   @map("actor")
+  actorId        String?  @map("actor")
+  actorType      String   @default("user") @map("actor_type")
   reason         String?
   notes          String?
   createdAt      DateTime @default(now()) @map("created_at")
 
   vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  actor  User   @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  actor  User?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([vendorId, createdAt(sort: Desc)])
   @@map("vendor_verification_history")
@@ -322,6 +378,7 @@ model EcoBadgeHistory {
 model Category {
   id               String   @id @default(cuid())
   name             String   @unique
+  nameAm           String?  @map("name_am")
   slug             String   @unique
   description      String?
   icon             String?
@@ -336,10 +393,34 @@ model Category {
   subcategories   Category[]       @relation("CategoryHierarchy")
   services        Service[]        @relation("ServiceCategory")
   subServices     Service[]        @relation("ServiceSubcategory")
-  commissionRules CommissionRule[]
+  commissionRules      CommissionRule[]
+  documentRequirements CategoryDocumentRequirement[]
 
   @@index([parentCategoryId, isActive, displayOrder])
   @@map("categories")
+}
+
+model CategoryDocumentRequirement {
+  id             String   @id @default(cuid())
+  categoryId     String   @map("category_id")
+  documentType   String   @map("document_type")
+  labelEn        String   @map("label_en")
+  labelAm        String   @map("label_am")
+  descriptionEn  String?  @map("description_en")
+  descriptionAm  String?  @map("description_am")
+  isRequired     Boolean  @default(true) @map("is_required")
+  requiresExpiry Boolean  @default(true) @map("requires_expiry")
+  isProvisional  Boolean  @default(true) @map("is_provisional")
+  isActive       Boolean  @default(true) @map("is_active")
+  displayOrder   Int      @default(0) @map("display_order")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, documentType])
+  @@index([categoryId, displayOrder])
+  @@map("category_document_requirements")
 }
 
 model Destination {
@@ -674,6 +755,8 @@ model RefundRequest {
   rejectionReason     String?   @map("rejection_reason")
   reviewedById        String?   @map("reviewed_by")
   reviewedAt          DateTime? @map("reviewed_at")
+  claimedAt           DateTime? @map("claimed_at")
+  requiredDocsSnapshot Json?    @map("required_docs_snapshot")
   chapaRefundReference String?  @map("chapa_refund_reference")
   processedAt         DateTime? @map("processed_at")
   createdAt           DateTime  @default(now()) @map("created_at")
@@ -696,7 +779,7 @@ model CommissionRule {
   description        String?
   serviceCategoryId  String?   @map("service_category")
   vendorId           String?   @map("vendor")
-  rate               Float     @default(0.08)
+  rate               Float     @default(0.05)
   effectiveStartDate DateTime? @default(now()) @map("effective_start_date")
   effectiveEndDate   DateTime? @map("effective_end_date")
   isActive           Boolean   @default(true) @map("is_active")
@@ -714,27 +797,95 @@ model CommissionRule {
 
 model CommissionTransaction {
   id                 String    @id @default(cuid())
-  bookingId          String    @map("booking")
+  bookingId          String    @unique @map("booking")
   paymentId          String?   @map("payment")
   vendorId           String    @map("vendor")
+  invoiceId          String?   @map("invoice_id")
   totalBookingAmount Float     @map("total_booking_amount")
-  commissionRate     Float     @default(0.08) @map("commission_rate")
+  commissionRate     Float     @default(0.05) @map("commission_rate")
   commissionAmount   Float     @map("commission_amount")
   vendorEarning      Float     @map("vendor_earning")
+  collectedAmount    Float     @default(0) @map("collected_amount")
+  adjustedAmount     Float     @default(0) @map("adjusted_amount")
+  adjustmentReason   String?   @map("adjustment_reason")
   currency           String    @default("ETB")
   calculationRule    String    @default("standard_default") @map("calculation_rule")
   ruleSnapshot       Json?     @map("rule_snapshot")
   status             String    @default("pending")
+  settlementStatus   String    @default("pending") @map("settlement_status")
   settledAt          DateTime? @map("settled_at")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  booking Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  vendor  Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  booking Booking            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  payment Payment?           @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  vendor  Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  invoice CommissionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   @@index([vendorId, status, createdAt(sort: Desc)])
+  @@index([settlementStatus, createdAt(sort: Desc)])
   @@map("commission_transactions")
+}
+
+model CommissionSettings {
+  id                    String   @id @default("default")
+  defaultRate           Float    @default(0.05) @map("default_rate")
+  onboardingZeroEnabled Boolean  @default(false) @map("onboarding_zero_enabled")
+  onboardingZeroDays    Int      @default(30) @map("onboarding_zero_days")
+  settlementMode        String   @default("monthly_vendor_payment") @map("settlement_mode")
+  updatedById           String?  @map("updated_by")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("commission_settings")
+}
+
+model CommissionInvoice {
+  id                 String    @id @default(cuid())
+  invoiceNumber      String    @unique @map("invoice_number")
+  vendorId           String    @map("vendor")
+  billingMonth       String    @map("billing_month")
+  totalBookings      Int       @default(0) @map("total_bookings")
+  totalBookingAmount Float     @default(0) @map("total_booking_amount")
+  totalCommission    Float     @default(0) @map("total_commission")
+  paidAmount         Float     @default(0) @map("paid_amount")
+  outstandingAmount  Float     @default(0) @map("outstanding_amount")
+  currency           String    @default("ETB")
+  status             String    @default("pending")
+  dueDate            DateTime  @map("due_date")
+  paidAt             DateTime? @map("paid_at")
+  notes              String?
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  vendor       Vendor                  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  transactions CommissionTransaction[]
+  settlements  CommissionSettlement[]
+
+  @@unique([vendorId, billingMonth])
+  @@index([status, dueDate])
+  @@map("commission_invoices")
+}
+
+model CommissionSettlement {
+  id                  String   @id @default(cuid())
+  settlementReference String   @unique @map("settlement_reference")
+  vendorId            String?  @map("vendor")
+  invoiceId           String?  @map("invoice_id")
+  amount              Float
+  currency            String   @default("ETB")
+  settlementMethod    String   @default("monthly_vendor_payment") @map("settlement_method")
+  settlementDate      DateTime @default(now()) @map("settlement_date")
+  status              String   @default("received")
+  recordedById        String?  @map("recorded_by")
+  notes               String?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  vendor  Vendor?            @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  invoice CommissionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([settlementMethod, settlementDate(sort: Desc)])
+  @@map("commission_settlements")
 }
 
 model VendorLedger {
@@ -882,6 +1033,14 @@ model Notification {
   message         String
   priority        String    @default("medium")
   channel         String    @default("in_app")
+  deliveryStatus  String    @default("pending") @map("delivery_status")
+  attempts        Int       @default(0)
+  maxAttempts     Int       @default(5) @map("max_attempts")
+  nextRetryAt     DateTime? @map("next_retry_at")
+  lockedAt        DateTime? @map("locked_at")
+  lastError       String?   @map("last_error")
+  sentAt          DateTime? @map("sent_at")
+  payload         Json      @default("{}")
   relatedResource Json      @default("{\"resourceType\":null,\"resourceId\":null}") @map("related_resource")
   actionUrl       String?   @map("action_url")
   isRead          Boolean   @default(false) @map("is_read")
@@ -894,7 +1053,21 @@ model Notification {
   sender    User? @relation("NotificationSender", fields: [senderId], references: [id], onDelete: SetNull)
 
   @@index([recipientId, isRead, createdAt(sort: Desc)])
+  @@index([deliveryStatus, nextRetryAt])
   @@map("notifications")
+}
+
+model JobRunLog {
+  id         String    @id @default(cuid())
+  jobName    String    @map("job_name")
+  status     String    @default("running")
+  summary    Json      @default("{}")
+  error      String?
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  @@index([jobName, startedAt(sort: Desc)])
+  @@map("job_run_logs")
 }
 
 model SupportTicket {

@@ -9,15 +9,34 @@ export interface RefundQueryParams {
   limit?: number
 }
 
+function normalizeRefund(r: any): AdminRefundRequest {
+  if (!r || typeof r !== 'object') return r
+  return {
+    ...r,
+    _id: String(r._id || r.id || ''),
+    user: r.user ? { ...r.user, _id: String(r.user._id || r.user.id || '') } : r.user,
+    vendor: r.vendor ? { ...r.vendor, _id: String(r.vendor._id || r.vendor.id || '') } : r.vendor,
+    booking: r.booking ? { ...r.booking, _id: String(r.booking._id || r.booking.id || '') } : r.booking,
+  }
+}
+
 export const adminRefundService = {
   getRefunds: async (params?: RefundQueryParams) => {
-    return apiClient.get<AdminApiResponse<AdminRefundRequest[]>>(API_ENDPOINTS.ADMIN.REFUNDS, { params })
+    const res: any = await apiClient.get<AdminApiResponse<AdminRefundRequest[]>>(API_ENDPOINTS.ADMIN.REFUNDS, { params })
+    return {
+      ...res,
+      data: Array.isArray(res?.data) ? res.data.map(normalizeRefund) : [],
+    } as AdminApiResponse<AdminRefundRequest[]>
   },
 
   getRefundDetail: async (refundId: string) => {
-    return apiClient.get<AdminApiResponse<{ refund: AdminRefundRequest; payment: any }>>(
+    const res: any = await apiClient.get<AdminApiResponse<{ refund: AdminRefundRequest; payment: any }>>(
       API_ENDPOINTS.ADMIN.REFUND_BY_ID(refundId)
     )
+    if (res?.data?.refund) {
+      res.data.refund = normalizeRefund(res.data.refund)
+    }
+    return res
   },
 
   approveRefund: async (refundId: string, adminNote?: string) => {

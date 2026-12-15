@@ -78,21 +78,17 @@ function initSocket(server, allowedOrigins = ['http://localhost:3000']) {
         logger.info({ socketId: socket.id, room: `vendor:${vendorId}` }, 'Joined vendor private room');
       }
 
-      if (['admin', 'super_admin'].includes(userRole)) {
+      if (['admin'].includes(userRole)) {
         socket.join('admin');
         socket.join('role:admin');
-        socket.join('role:support');
-        logger.info({ socketId: socket.id }, 'Joined admin and support rooms');
-      } else if (userRole === 'support') {
-        socket.join('role:support');
-        logger.info({ socketId: socket.id }, 'Joined support room');
+        logger.info({ socketId: socket.id }, 'Joined admin rooms');
       }
     }
 
     // Explicit room join handlers (SECURED: Disallow arbitrary room spoofing)
     socket.on('join:user', (targetUserId) => {
       // Disallow joining another user's room unless user is admin
-      if (userId && (targetUserId === userId.toString() || ['admin', 'super_admin'].includes(userRole))) {
+      if (userId && (targetUserId === userId.toString() || ['admin'].includes(userRole))) {
         socket.join(`user:${targetUserId}`);
       } else {
         logger.warn({ socketId: socket.id, userId, targetUserId }, 'Blocked unauthorized room join attempt');
@@ -100,7 +96,7 @@ function initSocket(server, allowedOrigins = ['http://localhost:3000']) {
     });
 
     socket.on('join:vendor', (targetVendorId) => {
-      if (vendorId && (targetVendorId === vendorId.toString() || ['admin', 'super_admin'].includes(userRole))) {
+      if (vendorId && (targetVendorId === vendorId.toString() || ['admin'].includes(userRole))) {
         socket.join(`vendor:${targetVendorId}`);
       } else {
         logger.warn({ socketId: socket.id, userId, targetVendorId }, 'Blocked unauthorized vendor room join attempt');
@@ -108,7 +104,7 @@ function initSocket(server, allowedOrigins = ['http://localhost:3000']) {
     });
 
     socket.on('join:admin', () => {
-      if (['admin', 'super_admin'].includes(socket.user?.role)) {
+      if (['admin'].includes(socket.user?.role)) {
         socket.join('admin');
         socket.join('role:admin');
       }

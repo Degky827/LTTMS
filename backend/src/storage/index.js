@@ -2,6 +2,7 @@ const path = require('path');
 const { config } = require('../config/env');
 const { createLocalStorageDriver } = require('./localStorageDriver');
 const { createS3StorageDriver } = require('./s3StorageDriver');
+const { createUpstashStorageDriver } = require('./upstashStorageDriver');
 
 let storageOverride = null;
 let cachedDriver = null;
@@ -15,7 +16,12 @@ function getKycStorage() {
   if (cachedDriver) return cachedDriver;
 
   const driver = process.env.STORAGE_DRIVER || config.STORAGE_DRIVER || 'local';
-  if (driver === 's3') {
+  if (driver === 'upstash') {
+    cachedDriver = createUpstashStorageDriver({
+      token: process.env.UPSTASH_BLOB_TOKEN || config.UPSTASH_BLOB_TOKEN,
+      presignTtlSeconds: Number(process.env.S3_PRESIGN_TTL_SECONDS || config.S3_PRESIGN_TTL_SECONDS || 90)
+    });
+  } else if (driver === 's3') {
     cachedDriver = createS3StorageDriver({
       endpoint: process.env.S3_ENDPOINT || config.S3_ENDPOINT,
       region: process.env.S3_REGION || config.S3_REGION,
@@ -49,5 +55,6 @@ module.exports = {
   resetKycStorageCache,
   extractKycKey,
   createLocalStorageDriver,
-  createS3StorageDriver
+  createS3StorageDriver,
+  createUpstashStorageDriver
 };

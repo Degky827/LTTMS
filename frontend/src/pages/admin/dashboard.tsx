@@ -17,6 +17,12 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [overview, setOverview] = useState<AdminOverviewStats | null>(null)
   const [recentLogs, setRecentLogs] = useState<AuditLogEntry[]>([])
+  const [lastUpdated, setLastUpdated] = useState<string>('')
+
+  const formatETB = (amount: number) => {
+    if (amount >= 1000) return `${(amount / 1000).toFixed(1)}k ETB`
+    return `${amount.toLocaleString()} ETB`
+  }
 
   // Announcement Modal State
   const [announcementModalOpen, setAnnouncementModalOpen] = useState(false)
@@ -39,6 +45,7 @@ export default function AdminDashboardPage() {
       if (logsRes.status === 'fulfilled' && logsRes.value.success && logsRes.value.data) {
         setRecentLogs(logsRes.value.data)
       }
+      setLastUpdated(new Date().toLocaleTimeString())
     } catch (err) {
       console.error('Failed to load admin overview', err)
     } finally {
@@ -79,7 +86,7 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Platform Executive Dashboard"
         subtitle="Real-time operational metrics across Lake Tana tourism marketplace"
@@ -90,7 +97,7 @@ export default function AdminDashboardPage() {
             <div>
               <p className="text-xs text-text-secondary">
                 Last updated:{' '}
-                <span className="font-semibold text-lake-deep">{new Date().toLocaleTimeString()}</span>
+                <span className="font-semibold text-lake-deep">{lastUpdated || 'Loading...'}</span>
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -161,15 +168,18 @@ export default function AdminDashboardPage() {
               <p className="text-2xl font-black text-lake-deep mt-1">
                 {loading ? '...' : (overview?.approvedVendors ?? 0).toLocaleString()}
               </p>
-              <span className="text-[10px] text-text-muted">
-                {overview?.pendingVendors ?? 0} pending review
-              </span>
+              <Link
+                href="/admin/vendors"
+                className="text-[11px] font-semibold text-lake-teal hover:underline mt-1 inline-block"
+              >
+                {overview?.pendingVendors ?? 0} pending review &rarr;
+              </Link>
             </Card>
 
             {/* 3. Services */}
             <Card className="p-4 border-l-4 border-sky-500">
               <span className="text-[11px] font-bold uppercase text-text-muted tracking-wider block">
-                Published Services
+                Service Listings
               </span>
               <p className="text-2xl font-black text-lake-deep mt-1">
                 {loading ? '...' : (overview?.activeServices ?? 0).toLocaleString()}
@@ -178,7 +188,7 @@ export default function AdminDashboardPage() {
                 href="/admin/services"
                 className="text-[11px] font-semibold text-lake-teal hover:underline mt-1 inline-block"
               >
-                Inspect catalog &rarr;
+                {overview?.totalServices ?? 0} total listings &rarr;
               </Link>
             </Card>
 
@@ -204,11 +214,14 @@ export default function AdminDashboardPage() {
                 Gross Volume
               </span>
               <p className="text-2xl font-black text-lake-deep mt-1">
-                {loading
-                  ? '...'
-                  : `${((overview?.totalGrossVolume ?? 0) / 1000).toFixed(1)}k ETB`}
+                {loading ? '...' : formatETB(overview?.totalGrossVolume ?? 0)}
               </p>
-              <span className="text-[10px] text-emerald-600 font-semibold">Verified transactions</span>
+              <Link
+                href="/admin/payments"
+                className="text-[11px] font-semibold text-emerald-700 hover:underline mt-1 inline-block"
+              >
+                Verified payments &rarr;
+              </Link>
             </Card>
 
             {/* 6. Commissions */}
@@ -217,9 +230,7 @@ export default function AdminDashboardPage() {
                 Platform Commission
               </span>
               <p className="text-2xl font-black text-amber-900 mt-1">
-                {loading
-                  ? '...'
-                  : `${((overview?.totalCommissions ?? 0) / 1000).toFixed(1)}k ETB`}
+                {loading ? '...' : formatETB(overview?.totalCommissions ?? 0)}
               </p>
               <Link
                 href="/admin/commissions"
@@ -235,13 +246,14 @@ export default function AdminDashboardPage() {
                 Pending Settlements
               </span>
               <p className="text-2xl font-black text-lake-deep mt-1">
-                {loading
-                  ? '...'
-                  : `${((overview?.pendingSettlementsAmount ?? 0) / 1000).toFixed(1)}k ETB`}
+                {loading ? '...' : formatETB(overview?.pendingSettlementsAmount ?? 0)}
               </p>
-              <span className="text-[10px] text-purple-700 font-semibold">
-                {overview?.pendingSettlementsCount ?? 0} request(s)
-              </span>
+              <Link
+                href="/admin/commissions"
+                className="text-[11px] font-semibold text-purple-700 hover:underline mt-1 inline-block"
+              >
+                {overview?.pendingSettlementsCount ?? 0} request(s) &rarr;
+              </Link>
             </Card>
 
             {/* 8. Pending Refunds */}
@@ -260,19 +272,19 @@ export default function AdminDashboardPage() {
               </Link>
             </Card>
 
-            {/* 9. Support Tickets */}
+            {/* 9. Eco-Badge Applications */}
             <Card className="p-4 border-l-4 border-indigo-500">
               <span className="text-[11px] font-bold uppercase text-text-muted tracking-wider block">
-                Open Support Tickets
+                Eco-Badge Queue
               </span>
               <p className="text-2xl font-black text-indigo-700 mt-1">
-                {loading ? '...' : (overview?.openTicketsCount ?? 0).toLocaleString()}
+                {loading ? '...' : (overview?.pendingEcoBadgesCount ?? 0).toLocaleString()}
               </p>
               <Link
-                href="/admin/support"
+                href="/admin/eco-badges"
                 className="text-[11px] font-semibold text-indigo-700 hover:underline mt-1 inline-block"
               >
-                Help desk &rarr;
+                Review badges &rarr;
               </Link>
             </Card>
 
@@ -302,31 +314,31 @@ export default function AdminDashboardPage() {
               </h3>
               <div className="space-y-2">
                 <Link
-                  href="/admin/services/moderation"
+                  href="/admin/destinations"
                   className="flex items-center justify-between p-2.5 rounded-lg border border-border hover:bg-surface-elevated transition-colors text-xs font-semibold text-text-primary"
                 >
-                  <span>Tourism Services Moderation Queue</span>
+                  <span>Destinations ({overview?.destinationsCount ?? 0})</span>
+                  <span className="text-text-muted">&rarr;</span>
+                </Link>
+                <Link
+                  href="/admin/categories"
+                  className="flex items-center justify-between p-2.5 rounded-lg border border-border hover:bg-surface-elevated transition-colors text-xs font-semibold text-text-primary"
+                >
+                  <span>Categories ({overview?.categoriesCount ?? 0})</span>
                   <span className="text-text-muted">&rarr;</span>
                 </Link>
                 <Link
                   href="/admin/vendors/verification"
                   className="flex items-center justify-between p-2.5 rounded-lg border border-border hover:bg-surface-elevated transition-colors text-xs font-semibold text-text-primary"
                 >
-                  <span>Vendor KYC Dossiers Review</span>
-                  <span className="text-text-muted">&rarr;</span>
-                </Link>
-                <Link
-                  href="/admin/commissions/configuration"
-                  className="flex items-center justify-between p-2.5 rounded-lg border border-border hover:bg-surface-elevated transition-colors text-xs font-semibold text-text-primary"
-                >
-                  <span>Tiered Commission Rules Setup</span>
+                  <span>Vendor Verification Queue</span>
                   <span className="text-text-muted">&rarr;</span>
                 </Link>
                 <Link
                   href="/admin/reports"
                   className="flex items-center justify-between p-2.5 rounded-lg border border-border hover:bg-surface-elevated transition-colors text-xs font-semibold text-text-primary"
                 >
-                  <span>Export Platform Data (CSV)</span>
+                  <span>Reports &amp; Analytics (CSV)</span>
                   <span className="text-text-muted">&rarr;</span>
                 </Link>
               </div>
@@ -368,27 +380,35 @@ export default function AdminDashboardPage() {
               </h3>
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between p-2 rounded bg-surface-elevated">
-                  <span className="text-text-secondary">Eco-Badge Applications</span>
-                  <Link href="/admin/eco-badges" className="font-bold text-lake-teal hover:underline">
-                    Manage Badges &rarr;
+                  <span className="text-text-secondary">
+                    Fraud Monitoring ({overview?.suspendedUsersCount ?? 0} suspended)
+                  </span>
+                  <Link href="/admin/fraud-monitoring" className="font-bold text-lake-teal hover:underline">
+                    Monitor &rarr;
                   </Link>
                 </div>
                 <div className="flex items-center justify-between p-2 rounded bg-surface-elevated">
-                  <span className="text-text-secondary">Abuse & Review Moderation</span>
+                  <span className="text-text-secondary">
+                    Eco-Badge Applications ({overview?.pendingEcoBadgesCount ?? 0})
+                  </span>
+                  <Link href="/admin/eco-badges" className="font-bold text-lake-teal hover:underline">
+                    Review &rarr;
+                  </Link>
+                </div>
+                <div className="flex items-center justify-between p-2 rounded bg-surface-elevated">
+                  <span className="text-text-secondary">
+                    Reviews &amp; Moderation ({overview?.flaggedReviewsCount ?? 0})
+                  </span>
                   <Link href="/admin/reviews" className="font-bold text-lake-teal hover:underline">
                     Moderate &rarr;
                   </Link>
                 </div>
                 <div className="flex items-center justify-between p-2 rounded bg-surface-elevated">
-                  <span className="text-text-secondary">Platform Grievances</span>
-                  <Link href="/admin/complaints" className="font-bold text-lake-teal hover:underline">
-                    Investigate &rarr;
-                  </Link>
-                </div>
-                <div className="flex items-center justify-between p-2 rounded bg-surface-elevated">
-                  <span className="text-text-secondary">Role Assignment (RBAC)</span>
-                  <Link href="/admin/roles" className="font-bold text-lake-teal hover:underline">
-                    Manage Roles &rarr;
+                  <span className="text-text-secondary">
+                    Data Protection Requests ({overview?.pendingPrivacyRequestsCount ?? 0})
+                  </span>
+                  <Link href="/admin/privacy-requests" className="font-bold text-lake-teal hover:underline">
+                    Review &rarr;
                   </Link>
                 </div>
               </div>

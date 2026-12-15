@@ -15,9 +15,22 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({ receipt, onPrint }) =>
     else window.print()
   }
 
+  const raw = receipt as any
   const currency = receipt.currency || 'ETB'
-  const dateFormatted = receipt.paymentDate
-    ? new Date(receipt.paymentDate).toLocaleString('en-US', {
+  const resolvedAmount = Number(
+    receipt.amount ?? raw.breakdown?.totalAmount ?? raw.breakdown?.subtotal ?? 0
+  )
+  const displayAmount = Number.isFinite(resolvedAmount) ? resolvedAmount : 0
+  const txReference = receipt.transactionReference || raw.txRef || 'N/A'
+  const payer = receipt.payer || raw.tourist
+  const bookingDetails = receipt.bookingDetails || {
+    date: raw.service?.date,
+    guests: raw.service?.guests,
+    timeSlot: undefined,
+  }
+  const resolvedDate = receipt.paymentDate || raw.issuedAt
+  const dateFormatted = resolvedDate
+    ? new Date(resolvedDate).toLocaleString('en-US', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -55,11 +68,11 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({ receipt, onPrint }) =>
             Billed To
           </span>
           <span className="font-bold text-sm text-text-primary block mt-1">
-            {receipt.payer?.name || 'Tourist Guest'}
+            {payer?.name || 'Tourist Guest'}
           </span>
-          <span className="text-text-secondary block">{receipt.payer?.email}</span>
-          {receipt.payer?.phone && (
-            <span className="text-text-secondary block">{receipt.payer?.phone}</span>
+          <span className="text-text-secondary block">{payer?.email !== 'N/A' ? payer?.email : ''}</span>
+          {payer?.phone && payer?.phone !== 'N/A' && (
+            <span className="text-text-secondary block">{payer.phone}</span>
           )}
         </div>
 
@@ -75,7 +88,7 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({ receipt, onPrint }) =>
             <p>
               <span className="text-text-muted">Tx Reference:</span>{' '}
               <span className="font-mono font-bold text-primary-800 dark:text-primary-300">
-                {receipt.transactionReference}
+                {txReference}
               </span>
             </p>
             <p>
@@ -104,20 +117,20 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({ receipt, onPrint }) =>
               <span className="text-text-muted">
                 Provided by: {receipt.vendor?.businessName || 'Local Vendor'}
               </span>
-              {receipt.bookingDetails?.date && (
+              {bookingDetails?.date && (
                 <span className="text-text-muted block mt-0.5">
-                  Scheduled for: {new Date(receipt.bookingDetails.date).toLocaleDateString()}
-                  {receipt.bookingDetails.timeSlot ? ` (${receipt.bookingDetails.timeSlot})` : ''}
+                  Scheduled for: {new Date(bookingDetails.date).toLocaleDateString()}
+                  {bookingDetails.timeSlot ? ` (${bookingDetails.timeSlot})` : ''}
                 </span>
               )}
             </div>
             <div className="text-right">
               <span className="font-bold text-sm text-text-primary">
-                {Number(receipt.amount).toLocaleString()} {currency}
+                {displayAmount.toLocaleString()} {currency}
               </span>
-              {receipt.bookingDetails?.guests && (
+              {bookingDetails?.guests && (
                 <span className="text-text-muted block text-[11px]">
-                  {receipt.bookingDetails.guests} Guest(s)
+                  {bookingDetails.guests} Guest(s)
                 </span>
               )}
             </div>
@@ -129,7 +142,7 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({ receipt, onPrint }) =>
       <div className="py-4 flex justify-between items-center text-sm font-bold border-b border-border">
         <span className="text-text-primary">Total Paid Amount:</span>
         <span className="text-2xl font-extrabold font-heading text-primary-800 dark:text-primary-300">
-          {Number(receipt.amount).toLocaleString()} {currency}
+          {displayAmount.toLocaleString()} {currency}
         </span>
       </div>
 

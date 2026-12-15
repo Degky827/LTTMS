@@ -95,7 +95,7 @@ export default function TouristSupportTicketDetailPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>{ticket ? `${ticket.ticketNumber} | Support | LTTMS` : 'Ticket Details | LTTMS'}</title>
       </Head>
@@ -189,9 +189,7 @@ export default function TouristSupportTicketDetailPage() {
                 <div className="space-y-3">
                   {ticket.messages.map((m, idx) => {
                     const isStaff =
-                      m.senderRole === 'admin' ||
-                      m.senderRole === 'super_admin' ||
-                      m.senderRole === 'support'
+                      m.senderRole === 'admin'
 
                     return (
                       <div

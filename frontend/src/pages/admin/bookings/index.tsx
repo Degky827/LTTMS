@@ -62,7 +62,7 @@ export default function AdminBookingsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Platform Bookings & Reservations Monitor"
         subtitle="Live oversight across all tour departures, boat cruises, and eco-lodges"

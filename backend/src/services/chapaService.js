@@ -8,6 +8,40 @@ const CHAPA_SECRET_KEY = config.CHAPA_SECRET_KEY || '';
 const CHAPA_CALLBACK_URL = config.CHAPA_CALLBACK_URL || 'http://localhost:5000/api/v1/payments/verify';
 const CHAPA_WEBHOOK_SECRET = config.CHAPA_WEBHOOK_SECRET || '';
 
+function normalizeChapaPhone(phone) {
+  if (!phone) return undefined;
+  const digits = String(phone).replace(/\D/g, '');
+  if (/^251(9|7)\d{8}$/.test(digits)) return `0${digits.slice(3)}`;
+  if (/^0(9|7)\d{8}$/.test(digits)) return digits;
+  return undefined;
+}
+
+function buildReturnUrlWithTxRef(returnUrl, txRef) {
+  const base = returnUrl || `${config.ALLOWED_ORIGINS[0] || 'http://localhost:3000'}/booking/payment-status`;
+  if (base.includes('tx_ref=')) return base;
+  const sep = base.includes('?') ? '&' : '?';
+  return `${base}${sep}tx_ref=${encodeURIComponent(txRef)}`;
+}
+
+function buildSandboxResult(txRef, returnUrl) {
+  const resolved = buildReturnUrlWithTxRef(returnUrl, txRef);
+  const sep = resolved.includes('?') ? '&' : '?';
+  const sandboxUrl = `${resolved}${sep}sandbox=1`;
+  return {
+    success: true,
+    checkoutUrl: sandboxUrl,
+    txRef,
+    rawResponse: {
+      status: 'success',
+      message: 'Sandbox checkout URL generated',
+      data: {
+        checkout_url: sandboxUrl,
+        tx_ref: txRef
+      }
+    }
+  };
+}
+
 /**
  * Initialize a Chapa transaction for hosted checkout
  */
@@ -24,25 +58,42 @@ async function initializePayment({
   title,
   description
 }) {
+  const cleanTitle = String(title || 'Lake Tana Pay')
+    .replace(/[^a-zA-Z0-9 ._-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 16) || 'Lake Tana Pay';
+  const cleanDescription = String(description || `Payment for ${txRef}`)
+    .replace(/[^a-zA-Z0-9 ._-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 50) || `Payment for ${txRef}`;
+  const resolvedReturnUrl = buildReturnUrlWithTxRef(returnUrl, txRef);
+
   const payload = {
     amount: amount.toString(),
     currency: currency.toUpperCase(),
     email: email || 'tourist@laketana.com',
     first_name: firstName || 'Tourist',
     last_name: lastName || 'User',
-    phone_number: phone || undefined,
+    phone_number: normalizeChapaPhone(phone),
     tx_ref: txRef,
     callback_url: callbackUrl || `${CHAPA_CALLBACK_URL}/${txRef}`,
-    return_url: returnUrl || `${config.ALLOWED_ORIGINS[0] || 'http://localhost:3000'}/booking/payment-status?tx_ref=${txRef}`,
+    return_url: resolvedReturnUrl,
     customization: {
-      title: title || 'Lake Tana Tourism Booking',
-      description: description || `Payment for ${txRef}`
+      title: cleanTitle,
+      description: cleanDescription
     }
   };
 
+  const useLiveChapa =
+    process.env.CHAPA_USE_LIVE === 'true' &&
+    Boolean(CHAPA_SECRET_KEY) &&
+    CHAPA_SECRET_KEY !== 'replace-this';
+
   try {
-    // If we have a secret key configured, call Chapa API
-    if (CHAPA_SECRET_KEY && CHAPA_SECRET_KEY !== 'replace-this') {
+    // Only call external Chapa hosted checkout when explicitly enabled for live mode
+    if (useLiveChapa) {
       const response = await axios.post(`${CHAPA_API_URL}/transaction/initialize`, payload, {
         headers: {
           Authorization: `Bearer ${CHAPA_SECRET_KEY}`,
@@ -51,7 +102,7 @@ async function initializePayment({
         timeout: 10000
       });
 
-      if (response.data && response.data.status === 'success') {
+      if (response.data && response.data.status === 'success' && response.data.data?.checkout_url) {
         return {
           success: true,
           checkoutUrl: response.data.data.checkout_url,
@@ -61,38 +112,15 @@ async function initializePayment({
       }
     }
 
-    // Fallback / Sandbox mock when secret key is not set or in test mode
-    return {
-      success: true,
-      checkoutUrl: `https://checkout.chapa.co/checkout/pay/${txRef}`,
-      txRef,
-      rawResponse: {
-        status: 'success',
-        message: 'Sandbox mock checkout URL generated',
-        data: {
-          checkout_url: `https://checkout.chapa.co/checkout/pay/${txRef}`,
-          tx_ref: txRef
-        }
-      }
-    };
+    // Fallback / Sandbox mock when secret key is not set or in test/dev mode
+    return buildSandboxResult(txRef, returnUrl);
   } catch (error) {
     logger.error({ error: error.response?.data || error.message, txRef }, 'Chapa initializePayment failed');
-    
-    // In test environment or when offline/network failure with test credentials, return sandbox fallback
-    if (config.isTest || (error.code && ['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT'].includes(error.code))) {
-      logger.warn({ txRef }, 'Network offline or test mode: using fallback sandbox checkout URL');
-      return {
-        success: true,
-        checkoutUrl: `https://checkout.chapa.co/checkout/pay/${txRef}`,
-        txRef,
-        rawResponse: {
-          status: 'success',
-          data: {
-            checkout_url: `https://checkout.chapa.co/checkout/pay/${txRef}`,
-            tx_ref: txRef
-          }
-        }
-      };
+
+    // In non-production / test / offline mode, fall back cleanly to sandbox checkout
+    if (!config.isProd || config.isTest || (error.code && ['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT'].includes(error.code))) {
+      logger.warn({ txRef }, 'Chapa unavailable or sandbox mode: using fallback sandbox checkout URL');
+      return buildSandboxResult(txRef, returnUrl);
     }
 
     const message = error.response?.data?.message || error.message || 'Payment provider initialization failed';
@@ -107,8 +135,13 @@ async function initializePayment({
  * Verify transaction directly with Chapa API v1
  */
 async function verifyPayment(txRef) {
+  const useLiveChapa =
+    process.env.CHAPA_USE_LIVE === 'true' &&
+    Boolean(CHAPA_SECRET_KEY) &&
+    CHAPA_SECRET_KEY !== 'replace-this';
+
   try {
-    if (CHAPA_SECRET_KEY && CHAPA_SECRET_KEY !== 'replace-this') {
+    if (useLiveChapa) {
       const response = await axios.get(`${CHAPA_API_URL}/transaction/verify/${txRef}`, {
         headers: {
           Authorization: `Bearer ${CHAPA_SECRET_KEY}`
@@ -144,8 +177,8 @@ async function verifyPayment(txRef) {
   } catch (error) {
     logger.error({ error: error.response?.data || error.message, txRef }, 'Chapa verifyPayment failed');
 
-    // In test environment or if test mock is needed
-    if (config.isTest || (error.code && ['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT'].includes(error.code))) {
+    // In non-production, test, or offline mode, fall back to sandbox verification
+    if (!config.isProd || config.isTest || (error.code && ['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT'].includes(error.code))) {
       logger.warn({ txRef }, 'Network offline or test mode: using fallback sandbox verification');
       return {
         verified: true,

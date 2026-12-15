@@ -1,6 +1,6 @@
 /**
  * Granular Role-Based Access Control (RBAC) Permissions Matrix
- * Supports all 5 platform roles: tourist, vendor, support, admin, super_admin
+ * Supports platform roles: tourist, vendor, admin
  */
 
 const rolePermissions = {
@@ -28,16 +28,12 @@ const rolePermissions = {
     'revenue:read:own',
     'vendor:profile:manage'
   ]),
-  support: new Set([
-    'profile:read:own',
-    'profile:update:own',
-    'support:tickets:manage',
-    'bookings:read:support',
-    'users:read:support',
-    'reviews:read:any'
-  ]),
   admin: new Set([
+    '*',
     'admin:access',
+    'system:admin',
+    'roles:manage:privileged',
+    'audit:logs:view',
     'users:read:any',
     'users:status:manage',
     'users:role:assign',
@@ -52,14 +48,6 @@ const rolePermissions = {
     'analytics:view',
     'announcements:send',
     'eco:compliance:manage'
-  ]),
-  super_admin: new Set([
-    '*', // Full system wildcard
-    'super_admin:access',
-    'admin:access',
-    'system:admin',
-    'roles:manage:privileged',
-    'audit:logs:view'
   ])
 };
 
@@ -71,7 +59,7 @@ const rolePermissions = {
  */
 const hasPermission = (role, permission) => {
   if (!role || !permission) return false;
-  if (role === 'super_admin') return true;
+  if (role === 'admin') return true;
   const permissions = rolePermissions[role];
   if (!permissions) return false;
   return permissions.has('*') || permissions.has(permission);

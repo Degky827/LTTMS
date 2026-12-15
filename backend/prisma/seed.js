@@ -11,6 +11,7 @@ const bcrypt = require('bcryptjs');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { config } = require('../src/config/env');
 const { prisma, connectDB, disconnectDB } = require('../src/config/database');
+const { seedProvisionalKycRequirements } = require('./seedKycRequirements');
 
 async function seedData() {
   const uri = config.DATABASE_URL;
@@ -54,28 +55,18 @@ async function seedData() {
     await prisma.vendorDocument.deleteMany();
     await prisma.commissionRule.deleteMany();
     await prisma.vendor.deleteMany();
+    await prisma.categoryDocumentRequirement.deleteMany();
     await prisma.category.deleteMany();
+    await prisma.otpVerification.deleteMany();
     await prisma.destination.deleteMany();
     await prisma.refreshToken.deleteMany();
     await prisma.user.deleteMany();
 
     // =========================================================================
-    // 1. SEED ALL 5 USER ROLES
+    // 1. SEED ALL 3 USER ROLES (admin, vendor, tourist)
     // =========================================================================
-    console.log('\n[1/10] Seeding 5 Target User Roles...');
+    console.log('\n[1/10] Seeding 3 Target User Roles...');
     const passwordHash = await bcrypt.hash('password123', 12);
-
-    const superAdmin = await prisma.user.create({
-      data: {
-        name: 'Desalegn SuperAdmin',
-        email: 'superadmin@laketana.com',
-        password: passwordHash,
-        role: 'super_admin',
-        phone: '+251918000001',
-        isVerified: true,
-        isActive: true
-      }
-    });
 
     const admin = await prisma.user.create({
       data: {
@@ -84,18 +75,6 @@ async function seedData() {
         password: passwordHash,
         role: 'admin',
         phone: '+251918000002',
-        isVerified: true,
-        isActive: true
-      }
-    });
-
-    const support = await prisma.user.create({
-      data: {
-        name: 'Customer Support Lead',
-        email: 'support@laketana.com',
-        password: passwordHash,
-        role: 'support',
-        phone: '+251918000003',
         isVerified: true,
         isActive: true
       }
@@ -250,6 +229,9 @@ async function seedData() {
     });
 
     console.log('[OK] 4 categories created.');
+
+    const kycCategoriesSeeded = await seedProvisionalKycRequirements();
+    console.log(`[OK] ${kycCategoriesSeeded} categories seeded with PROVISIONAL KYC document requirements.`);
 
     // =========================================================================
     // 4. SEED DESTINATIONS
@@ -633,7 +615,7 @@ async function seedData() {
         category: 'booking',
         priority: 'medium',
         status: 'in_progress',
-        assignedToId: support.id
+        assignedToId: admin.id
       }
     });
 
@@ -646,7 +628,7 @@ async function seedData() {
 
     await prisma.auditLog.create({
       data: {
-        actorId: superAdmin.id,
+        actorId: admin.id,
         action: 'SYSTEM_INITIALIZED',
         targetType: 'System',
         targetId: 'LTTMS_V1',

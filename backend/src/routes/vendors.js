@@ -15,6 +15,17 @@ const {
   suspendVendor,
   reactivateVendor
 } = require('../controllers/vendorController');
+const {
+  kycMulter,
+  getMyApplication,
+  upsertMyDraft,
+  uploadMyKycDocument,
+  accessMyKycDocument,
+  retireMyKycDocument,
+  submitMyApplication,
+  withdrawMyApplication
+} = require('../controllers/kycOnboardingController');
+const { kycUploadLimiter } = require('../middlewares/rateLimiters');
 
 const router = express.Router();
 const { protect, authorize, optionalAuth } = require('../middlewares/auth');
@@ -87,6 +98,15 @@ router
  *         description: Vendor profile created
  */
 router.post('/profile', protect, validate(vendorProfileSchema), registerVendor);
+
+// V1 Vendor KYC Onboarding & Versioned Documents
+router.get('/me/application', protect, getMyApplication);
+router.put('/me/draft', protect, upsertMyDraft);
+router.post('/me/documents', protect, kycUploadLimiter, kycMulter.single('document'), uploadMyKycDocument);
+router.get('/me/documents/:docId/access', protect, accessMyKycDocument);
+router.delete('/me/documents/:docId', protect, retireMyKycDocument);
+router.post('/me/submit', protect, submitMyApplication);
+router.post('/me/withdraw', protect, withdrawMyApplication);
 
 /**
  * @openapi
@@ -215,7 +235,7 @@ router.get('/:id', optionalAuth, getVendor);
  *       200:
  *         description: Vendor approved
  */
-router.patch('/:id/approve', protect, authorize('admin', 'super_admin'), approveVendor);
+router.patch('/:id/approve', protect, authorize('admin'), approveVendor);
 
 /**
  * @openapi
@@ -243,7 +263,7 @@ router.patch('/:id/approve', protect, authorize('admin', 'super_admin'), approve
  *       200:
  *         description: Vendor rejected
  */
-router.patch('/:id/reject', protect, authorize('admin', 'super_admin'), validate(vendorStatusUpdateSchema), rejectVendor);
+router.patch('/:id/reject', protect, authorize('admin'), validate(vendorStatusUpdateSchema), rejectVendor);
 
 /**
  * @openapi
@@ -271,7 +291,7 @@ router.patch('/:id/reject', protect, authorize('admin', 'super_admin'), validate
  *       200:
  *         description: Vendor suspended
  */
-router.patch('/:id/suspend', protect, authorize('admin', 'super_admin'), validate(vendorStatusUpdateSchema), suspendVendor);
+router.patch('/:id/suspend', protect, authorize('admin'), validate(vendorStatusUpdateSchema), suspendVendor);
 
 /**
  * @openapi
@@ -292,6 +312,6 @@ router.patch('/:id/suspend', protect, authorize('admin', 'super_admin'), validat
  *       200:
  *         description: Vendor reactivated
  */
-router.patch('/:id/reactivate', protect, authorize('admin', 'super_admin'), reactivateVendor);
+router.patch('/:id/reactivate', protect, authorize('admin'), reactivateVendor);
 
 module.exports = router;

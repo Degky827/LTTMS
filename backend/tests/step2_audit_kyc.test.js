@@ -40,6 +40,7 @@ test('STEP 2 KYC: admin updateVendorStatus requires non-empty reason for approve
     for (const status of ['approved', 'rejected', 'suspended']) {
       const res = await request(app)
         .put('/api/v1/admin/vendors/vendor_1/status')
+        .set('Origin', 'http://localhost:3000')
         .set('Cookie', [`accessToken=${token}`])
         .send({ status, reason: '   ' });
 
@@ -100,6 +101,7 @@ test('STEP 2 KYC: admin updateVendorStatus writes VendorVerificationHistory and 
     const token = signTestAccessToken({ id: 'admin_1', role: 'admin' });
     const res = await request(app)
       .put('/api/v1/admin/vendors/vendor_1/status')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ status: 'rejected', reason: 'Trade licence scan is expired' });
 
@@ -170,12 +172,14 @@ test('STEP 2 KYC: vendorController approve/reject/suspend require reason and wri
 
     const missingApprove = await request(app)
       .patch('/api/v1/vendors/vendor_2/approve')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({});
     assert.equal(missingApprove.status, 400);
 
     const validApprove = await request(app)
       .patch('/api/v1/vendors/vendor_2/approve')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ reason: 'Verified trade and tourism licences' });
     assert.equal(validApprove.status, 200);
@@ -247,8 +251,8 @@ test('STEP 2 AUDIT: assignRole writes AuditLog with previousState and newState',
   const auditCalls = [];
 
   prisma.user.findUnique = async ({ where }) => {
-    if (where.id === 'super_1') {
-      return { id: 'super_1', role: 'super_admin', isActive: true, isSuspended: false, passwordChangedAt: null };
+    if (where.id === 'admin_1') {
+      return { id: 'admin_1', role: 'admin', isActive: true, isSuspended: false, passwordChangedAt: null };
     }
     return { id: 'user_target', role: 'tourist', isActive: true, isSuspended: false };
   };
@@ -265,17 +269,18 @@ test('STEP 2 AUDIT: assignRole writes AuditLog with previousState and newState',
   };
 
   try {
-    const token = signTestAccessToken({ id: 'super_1', role: 'super_admin' });
+    const token = signTestAccessToken({ id: 'admin_1', role: 'admin' });
     const res = await request(app)
       .put('/api/v1/admin/users/user_target/role')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
-      .send({ role: 'support' });
+      .send({ role: 'vendor' });
 
     assert.equal(res.status, 200);
     assert.equal(auditCalls.length, 1);
     assert.equal(auditCalls[0].action, 'user.role.assign');
     assert.deepEqual(auditCalls[0].previousState, { role: 'tourist' });
-    assert.deepEqual(auditCalls[0].newState, { role: 'support' });
+    assert.deepEqual(auditCalls[0].newState, { role: 'vendor' });
   } finally {
     prisma.user.findUnique = origUserFindUnique;
     prisma.user.update = origUserUpdate;
@@ -374,6 +379,7 @@ test('STEP 2 AUDIT: changePassword writes AuditLog row', async () => {
     const token = signTestAccessToken({ id: 'user_pw_1', role: 'tourist' });
     const res = await request(app)
       .put('/api/v1/auth/change-password')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ currentPassword: 'OldPassword123!', newPassword: 'NewPassword123!' });
 

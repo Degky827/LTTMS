@@ -14,13 +14,32 @@ export interface BookingQueryParams {
   limit?: number
 }
 
+function normalizeBooking(b: any): AdminBooking {
+  if (!b || typeof b !== 'object') return b
+  return {
+    ...b,
+    _id: String(b._id || b.id || ''),
+    user: b.user ? { ...b.user, _id: String(b.user._id || b.user.id || '') } : b.user,
+    vendor: b.vendor ? { ...b.vendor, _id: String(b.vendor._id || b.vendor.id || '') } : b.vendor,
+    service: b.service ? { ...b.service, _id: String(b.service._id || b.service.id || '') } : b.service,
+  }
+}
+
 export const adminBookingService = {
   getBookings: async (params?: BookingQueryParams) => {
-    return apiClient.get<AdminApiResponse<AdminBooking[]>>(API_ENDPOINTS.ADMIN.BOOKINGS, { params })
+    const res: any = await apiClient.get<AdminApiResponse<AdminBooking[]>>(API_ENDPOINTS.ADMIN.BOOKINGS, { params })
+    return {
+      ...res,
+      data: Array.isArray(res?.data) ? res.data.map(normalizeBooking) : [],
+    } as AdminApiResponse<AdminBooking[]>
   },
 
   getBookingById: async (id: string) => {
-    return apiClient.get<AdminApiResponse<AdminBooking>>(API_ENDPOINTS.ADMIN.BOOKING_BY_ID(id))
+    const res: any = await apiClient.get<AdminApiResponse<AdminBooking>>(API_ENDPOINTS.ADMIN.BOOKING_BY_ID(id))
+    return {
+      ...res,
+      data: res?.data ? normalizeBooking(res.data) : res?.data,
+    } as AdminApiResponse<AdminBooking>
   },
 
   cancelBooking: async (id: string, reason?: string) => {

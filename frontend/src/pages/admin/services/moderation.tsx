@@ -84,7 +84,7 @@ export default function AdminServiceModerationPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Tourism Service Moderation Queue"
         subtitle="Review, approve, or reject new boat excursions, lodging offers, and island monastery tours"

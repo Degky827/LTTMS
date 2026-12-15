@@ -1,6 +1,7 @@
 const { prisma } = require('../config/database');
 const vendorLedgerService = require('../services/vendorLedgerService');
 const settlementService = require('../services/settlementService');
+const { createNotification } = require('../services/notificationService');
 
 /**
  * Helper to resolve the authenticated vendor profile
@@ -115,9 +116,14 @@ async function getCommissions(req, res, next) {
       prisma.commissionTransaction.count({ where })
     ]);
 
+    const normalized = commissions.map((c) => ({
+      ...c,
+      vendorNetAmount: Number(c.vendorEarning || 0)
+    }));
+
     res.status(200).json({
       success: true,
-      data: commissions,
+      data: normalized,
       meta: {
         page,
         limit,
@@ -172,6 +178,30 @@ async function requestSettlement(req, res, next) {
       payoutDetails: payoutDetails || {},
       notes
     });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to('admin').emit('settlement:requested', settlement);
+    }
+
+    prisma.user.findMany({ where: { role: 'admin', status: 'active' }, select: { id: true } })
+      .then((admins) =>
+        Promise.all(
+          admins.map((admin) =>
+            createNotification({
+              recipientId: admin.id,
+              type: 'portal_message',
+              title: 'Vendor Payout Request',
+              message: `${vendor.businessName || 'A vendor'} requested a payout of ${Number(amount || 0).toLocaleString()} ETB.`,
+              relatedEntityType: 'Settlement',
+              relatedEntityId: settlement.id,
+              metadata: { vendorId: vendor.id, settlementId: settlement.id, amount: Number(amount || 0) },
+              io
+            })
+          )
+        )
+      )
+      .catch(() => {});
 
     res.status(201).json({
       success: true,

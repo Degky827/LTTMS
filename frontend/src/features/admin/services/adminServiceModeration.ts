@@ -11,9 +11,30 @@ export interface ServiceQueryParams {
   limit?: number
 }
 
+function normalizeService(s: any): AdminService {
+  if (!s || typeof s !== 'object') return s
+  const status = s.status || 'draft'
+  return {
+    ...s,
+    _id: String(s._id || s.id || ''),
+    status,
+    isActive: status === 'published' || status === 'approved' || Boolean(s.isActive),
+    featured: Boolean(s.isFeatured ?? s.featured),
+    price: Number(s.price ?? s.basePrice ?? 0),
+    category:
+      typeof s.category === 'string'
+        ? { _id: s.categoryRefId || '', name: s.category }
+        : s.categoryRef || s.category,
+  }
+}
+
 export const adminServiceModeration = {
   getServices: async (params?: ServiceQueryParams) => {
-    return apiClient.get<AdminApiResponse<AdminService[]>>(API_ENDPOINTS.SERVICES.LIST, { params })
+    const res: any = await apiClient.get<AdminApiResponse<AdminService[]>>(API_ENDPOINTS.SERVICES.LIST, { params })
+    return {
+      ...res,
+      data: Array.isArray(res?.data) ? res.data.map(normalizeService) : [],
+    } as AdminApiResponse<AdminService[]>
   },
 
   approveService: async (id: string) => {

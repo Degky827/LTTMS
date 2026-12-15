@@ -38,13 +38,18 @@ export interface AdminOverviewStats {
   totalTicketsCount: number
   totalReviewsCount: number
   flaggedReviewsCount: number
+  destinationsCount?: number
+  categoriesCount?: number
+  pendingEcoBadgesCount?: number
+  pendingPrivacyRequestsCount?: number
+  suspendedUsersCount?: number
 }
 
 export interface AdminUser {
   _id: string
   name: string
   email: string
-  role: 'tourist' | 'vendor' | 'support' | 'admin' | 'super_admin'
+  role: 'tourist' | 'vendor' | 'admin'
   phone?: string
   avatar?: string
   isActive: boolean
@@ -66,7 +71,7 @@ export interface AdminUserStatusPayload {
 }
 
 export interface AdminAssignRolePayload {
-  role: 'tourist' | 'vendor' | 'support' | 'admin' | 'super_admin'
+  role: 'tourist' | 'vendor' | 'admin'
 }
 
 export interface AdminVendorDocument {
@@ -160,7 +165,7 @@ export interface AdminService {
   images?: Array<{ url: string; caption?: string; isPrimary?: boolean }>
   featured?: boolean
   isActive: boolean
-  status?: 'draft' | 'pending' | 'active' | 'archived'
+  status?: 'draft' | 'pending' | 'pending_review' | 'active' | 'published' | 'approved' | 'rejected' | 'archived'
   rejectionReason?: string
   rating?: number
   reviewsCount?: number

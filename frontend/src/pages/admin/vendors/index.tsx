@@ -5,6 +5,7 @@ import { ProtectedRoute } from '@/lib/auth/ProtectedRoute'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { adminVendorService } from '@/features/admin/services/adminVendorService'
 import { AdminVendor } from '@/features/admin/types'
 import { useToast } from '@/contexts/ToastContext'
@@ -14,6 +15,7 @@ export default function AdminVendorsPage() {
   const [vendors, setVendors] = useState<AdminVendor[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
+  const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
@@ -23,6 +25,7 @@ export default function AdminVendorsPage() {
       setLoading(true)
       const res = await adminVendorService.getVendors({
         status: statusFilter || undefined,
+        search: search.trim() || undefined,
         page,
         limit: 15,
       })
@@ -41,7 +44,7 @@ export default function AdminVendorsPage() {
 
   useEffect(() => {
     loadVendors()
-  }, [statusFilter, page])
+  }, [statusFilter, search, page])
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -61,7 +64,7 @@ export default function AdminVendorsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Vendors Directory & Compliance"
         subtitle="Manage tourism operators, boat captains, eco-lodges, and monastery guides around Lake Tana"
@@ -69,18 +72,27 @@ export default function AdminVendorsPage() {
         <div className="space-y-5">
           {/* Controls Bar */}
           <Card className="p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-text-secondary">Filter by Status:</span>
+            <div className="flex flex-1 w-full sm:w-auto items-center gap-2">
+              <Input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setPage(1)
+                }}
+                placeholder="Search vendors by business, owner, email, or location..."
+              />
               <select
                 value={statusFilter}
                 onChange={(e) => {
                   setStatusFilter(e.target.value)
                   setPage(1)
                 }}
-                className="text-xs rounded-lg border border-border p-2 bg-white text-text-primary"
+                className="text-xs rounded-lg border border-border p-2 bg-white text-text-primary shrink-0"
               >
                 <option value="">All Vendors</option>
                 <option value="pending">Pending Verification</option>
+                <option value="submitted">Submitted KYC</option>
+                <option value="under_review">Under Review</option>
                 <option value="approved">Approved</option>
                 <option value="suspended">Suspended</option>
                 <option value="rejected">Rejected</option>

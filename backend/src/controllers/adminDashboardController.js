@@ -51,7 +51,7 @@ exports.getOverview = async (req, res, next) => {
       const c = v._count?._all || 0;
       totalVendors += c;
       if (v.verificationStatus === 'approved') approvedVendors = c;
-      if (v.verificationStatus === 'pending') pendingVendors = c;
+      if (['pending', 'submitted', 'under_review'].includes(v.verificationStatus)) pendingVendors += c;
       if (v.verificationStatus === 'suspended') suspendedVendors = c;
     });
 
@@ -73,11 +73,47 @@ exports.getOverview = async (req, res, next) => {
     });
 
     let pendingReviews = 0;
+    let totalReviews = 0;
     reviewStats.forEach(r => {
+      const c = r._count?._all || 0;
+      totalReviews += c;
       if (['pending', 'flagged'].includes(r.status)) {
-        pendingReviews += r._count?._all || 0;
+        pendingReviews += c;
       }
     });
+
+    let pendingSettlementsCount = 0;
+    let pendingSettlementsAmount = 0;
+    settlementStats.forEach(s => {
+      if (['pending', 'requested'].includes(s.status)) {
+        pendingSettlementsCount += s._count?._all || 0;
+        pendingSettlementsAmount += Number(s._sum?.amount || 0);
+      }
+    });
+
+    const [destRes, catRes, ecoRes, privacyRes, suspUsersRes, activeSvcRes] = await Promise.allSettled([
+      prisma.destination?.count ? prisma.destination.count() : Promise.resolve(0),
+      prisma.category?.count ? prisma.category.count() : Promise.resolve(0),
+      prisma.ecoBadgeApplication?.count
+        ? prisma.ecoBadgeApplication.count({ where: { status: { in: ['submitted', 'pending', 'under_review'] } } })
+        : Promise.resolve(0),
+      prisma.deletionRequest?.count
+        ? prisma.deletionRequest.count({ where: { status: 'pending' } })
+        : Promise.resolve(0),
+      prisma.user?.count
+        ? prisma.user.count({ where: { isSuspended: true } })
+        : Promise.resolve(0),
+      prisma.service?.count
+        ? prisma.service.count({ where: { status: { in: ['published', 'approved'] } } })
+        : Promise.resolve(totalServices)
+    ]);
+
+    const destinationsCount = destRes.status === 'fulfilled' ? Number(destRes.value || 0) : 0;
+    const categoriesCount = catRes.status === 'fulfilled' ? Number(catRes.value || 0) : 0;
+    const pendingEcoBadges = ecoRes.status === 'fulfilled' ? Number(ecoRes.value || 0) : 0;
+    const pendingPrivacyRequests = privacyRes.status === 'fulfilled' ? Number(privacyRes.value || 0) : 0;
+    const suspendedUsersCount = suspUsersRes.status === 'fulfilled' ? Number(suspUsersRes.value || 0) : 0;
+    const activeServices = activeSvcRes.status === 'fulfilled' ? Number(activeSvcRes.value || 0) : totalServices;
 
     const grossVolume = paymentAgg._sum?.amount || 0;
     const verifiedPaymentsCount = paymentAgg._count?._all || 0;
@@ -95,7 +131,9 @@ exports.getOverview = async (req, res, next) => {
           pending: pendingVendors,
           suspended: suspendedVendors
         },
-        services: { total: totalServices },
+        services: { total: totalServices, active: activeServices },
+        destinations: { total: destinationsCount },
+        categories: { total: categoriesCount },
         bookings: {
           total: totalBookings,
           pending: pendingBookings,
@@ -108,13 +146,19 @@ exports.getOverview = async (req, res, next) => {
           verifiedPaymentsCount,
           platformCommission,
           vendorEarning,
-          settlementsCount: settlementStats.reduce((s, item) => s + (item._count?._all || 0), 0)
+          settlementsCount: settlementStats.reduce((s, item) => s + (item._count?._all || 0), 0),
+          pendingSettlementsCount,
+          pendingSettlementsAmount
         },
         actionItems: {
           pendingVendors,
           pendingRefunds: refundCount,
           openTickets,
-          pendingReviews
+          pendingReviews,
+          totalReviews,
+          pendingEcoBadges,
+          pendingPrivacyRequests,
+          suspendedUsers: suspendedUsersCount
         },
         recentActivity
       }

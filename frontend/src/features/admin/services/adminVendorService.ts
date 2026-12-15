@@ -4,17 +4,34 @@ import { AdminVendor, AdminVendorStatusPayload, AdminApiResponse } from '../type
 
 export interface VendorQueryParams {
   status?: string
+  search?: string
   page?: number
   limit?: number
 }
 
+function normalizeVendor(v: any): AdminVendor {
+  if (!v || typeof v !== 'object') return v
+  const id = String(v._id || v.id || '')
+  return {
+    ...v,
+    _id: id,
+    id,
+    status: v.status || v.verificationStatus || 'pending',
+    user: v.user ? { ...v.user, _id: String(v.user._id || v.user.id || '') } : v.user,
+  }
+}
+
 export const adminVendorService = {
   getVendors: async (params?: VendorQueryParams) => {
-    return apiClient.get<AdminApiResponse<AdminVendor[]>>(API_ENDPOINTS.ADMIN.VENDORS, { params })
+    const res: any = await apiClient.get<AdminApiResponse<AdminVendor[]>>(API_ENDPOINTS.ADMIN.VENDORS, { params })
+    return {
+      ...res,
+      data: Array.isArray(res?.data) ? res.data.map(normalizeVendor) : [],
+    } as AdminApiResponse<AdminVendor[]>
   },
 
   getVendorDetail: async (id: string) => {
-    return apiClient.get<AdminApiResponse<{
+    const res: any = await apiClient.get<AdminApiResponse<{
       vendor: AdminVendor
       services: any[]
       bookings: any[]
@@ -22,6 +39,10 @@ export const adminVendorService = {
       avgRating: number
       totalBookings: number
     }>>(API_ENDPOINTS.ADMIN.VENDOR_BY_ID(id))
+    if (res?.data?.vendor) {
+      res.data.vendor = normalizeVendor(res.data.vendor)
+    }
+    return res
   },
 
   updateVendorStatus: async (id: string, data: AdminVendorStatusPayload) => {

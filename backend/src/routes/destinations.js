@@ -77,7 +77,7 @@ const {
 router
   .route('/')
   .get(optionalAuth, validate(destinationQuerySchema), getDestinations)
-  .post(protect, authorize('admin', 'super_admin'), validate(createDestinationSchema), createDestination);
+  .post(protect, authorize('admin'), validate(createDestinationSchema), createDestination);
 
 /**
  * @openapi
@@ -136,8 +136,8 @@ router
 router
   .route('/:id')
   .get(optionalAuth, getDestination)
-  .patch(protect, authorize('admin', 'super_admin'), validate(updateDestinationSchema), updateDestination)
-  .delete(protect, authorize('admin', 'super_admin'), deleteDestination);
+  .patch(protect, authorize('admin'), validate(updateDestinationSchema), updateDestination)
+  .delete(protect, authorize('admin'), deleteDestination);
 
 /**
  * @openapi
@@ -158,7 +158,7 @@ router
  *       200:
  *         description: Destination publish status toggled
  */
-router.patch('/:id/publish', protect, authorize('admin', 'super_admin'), publishDestination);
+router.patch('/:id/publish', protect, authorize('admin'), publishDestination);
 
 /**
  * @openapi
@@ -179,6 +179,6 @@ router.patch('/:id/publish', protect, authorize('admin', 'super_admin'), publish
  *       200:
  *         description: Destination featured status toggled
  */
-router.patch('/:id/feature', protect, authorize('admin', 'super_admin'), featureDestination);
+router.patch('/:id/feature', protect, authorize('admin'), featureDestination);
 
 module.exports = router;

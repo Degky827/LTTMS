@@ -94,7 +94,7 @@ export default function AdminTouristsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Tourist Directory & User Management"
         subtitle="Search, inspect, and manage marketplace travelers and tourist accounts"

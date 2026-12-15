@@ -32,7 +32,7 @@ export default function VendorCustomersPage() {
           const map = new Map<string, CustomerRecord>()
 
           res.data.forEach((b: VendorBooking) => {
-            const userId = (b.user as any)?._id || b.user?.email || b._id
+            const userId = (b.user as any)?._id || (b.user as any)?.id || b.user?.email || (b as any).guestEmail || b._id || (b as any).id
             const existing = map.get(userId)
 
             if (existing) {
@@ -76,7 +76,7 @@ export default function VendorCustomersPage() {
   )
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Guest Directory & CRM">
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

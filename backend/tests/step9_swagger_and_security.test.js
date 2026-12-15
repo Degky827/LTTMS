@@ -209,23 +209,15 @@ test('STEP 9 RBAC: Vendor can access vendor finance, blocked from admin dashboar
   }
 });
 
-test('STEP 9 RBAC: Support role can access support tickets, blocked from super_admin role assignment', async () => {
-  prisma.supportTicket.findMany = async () => [];
-  prisma.supportTicket.count = async () => 0;
-
-  const resSupport = await request(app)
-    .get('/api/v1/support/tickets/my-tickets')
-    .set('Authorization', `Bearer ${TOKENS.support}`);
-  assert.equal(resSupport.status, 200);
-
+test('STEP 9 RBAC: Vendor role is blocked from admin role assignment', async () => {
   const resRole = await request(app)
     .put(`/api/v1/admin/users/${FIXTURE_IDS.tourist}/role`)
-    .set('Authorization', `Bearer ${TOKENS.support}`)
+    .set('Authorization', `Bearer ${TOKENS.vendor}`)
     .send({ role: 'admin' });
   assert.equal(resRole.status, 403);
 });
 
-test('STEP 9 RBAC: Admin can view admin dashboard, but cannot assign admin/super_admin roles', async () => {
+test('STEP 9 RBAC: Unified admin can view admin dashboard and assign roles', async () => {
   prisma.user.count = async () => 10;
   prisma.vendor.groupBy = async () => [];
   prisma.service.count = async () => 5;
@@ -237,6 +229,19 @@ test('STEP 9 RBAC: Admin can view admin dashboard, but cannot assign admin/super
   prisma.supportTicket.groupBy = async () => [];
   prisma.review.groupBy = async () => [];
   prisma.auditLog.findMany = async () => [];
+  const targetUser = {
+    id: FIXTURE_IDS.tourist,
+    _id: FIXTURE_IDS.tourist,
+    name: 'Target Tourist',
+    email: 'tourist@example.com',
+    role: 'tourist'
+  };
+  prisma.user.findUnique = async ({ where }) => {
+    if (where.id === FIXTURE_IDS.admin) return { ...TEST_USERS.admin };
+    if (where.id === FIXTURE_IDS.tourist) return targetUser;
+    return null;
+  };
+  prisma.user.update = async ({ data }) => ({ ...targetUser, ...data });
 
   const resDash = await request(app)
     .get('/api/v1/admin/dashboard/overview')
@@ -248,10 +253,11 @@ test('STEP 9 RBAC: Admin can view admin dashboard, but cannot assign admin/super
     .put(`/api/v1/admin/users/${FIXTURE_IDS.tourist}/role`)
     .set('Authorization', `Bearer ${TOKENS.admin}`)
     .send({ role: 'admin' });
-  assert.equal(resAssign.status, 403);
+  assert.equal(resAssign.status, 200);
+  assert.equal(resAssign.body.success, true);
 });
 
-test('STEP 9 RBAC: Super-Admin can promote user roles', async () => {
+test('STEP 9 RBAC: Admin can promote user roles', async () => {
   const targetUser = {
     id: FIXTURE_IDS.tourist,
     _id: FIXTURE_IDS.tourist,
@@ -260,7 +266,7 @@ test('STEP 9 RBAC: Super-Admin can promote user roles', async () => {
     role: 'tourist'
   };
   prisma.user.findUnique = async ({ where }) => {
-    if (where.id === FIXTURE_IDS.superAdmin) return { ...TEST_USERS.superAdmin };
+    if (where.id === FIXTURE_IDS.admin) return { ...TEST_USERS.admin };
     if (where.id === FIXTURE_IDS.tourist) return targetUser;
     return null;
   };
@@ -271,11 +277,11 @@ test('STEP 9 RBAC: Super-Admin can promote user roles', async () => {
 
   const resAssign = await request(app)
     .put(`/api/v1/admin/users/${FIXTURE_IDS.tourist}/role`)
-    .set('Authorization', `Bearer ${TOKENS.superAdmin}`)
-    .send({ role: 'support' });
+    .set('Authorization', `Bearer ${TOKENS.admin}`)
+    .send({ role: 'vendor' });
 
   assert.equal(resAssign.status, 200);
-  assert.equal(targetUser.role, 'support');
+  assert.equal(targetUser.role, 'vendor');
 });
 
 // ============================================================================

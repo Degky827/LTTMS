@@ -89,7 +89,7 @@ export default function AdminEcoBadgesPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Eco-Tourism Certification & Biosphere Compliance"
         subtitle="Lake Tana Biosphere Reserve sustainability standards, badge evaluations, and vendor certifications"
@@ -110,7 +110,7 @@ export default function AdminEcoBadgesPage() {
                 Pending Applications
               </span>
               <p className="text-2xl font-black text-amber-900 mt-1">
-                {applications.filter((a) => a.status === 'pending' || a.status === 'under_review').length}
+                {applications.filter((a) => ['pending', 'submitted', 'under_review'].includes(a.status)).length}
               </p>
               <span className="text-[10px] text-amber-800">Awaiting sustainability audit</span>
             </Card>

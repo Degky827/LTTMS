@@ -132,7 +132,7 @@ test('STEP 7: chapaService.verifyWebhookSignature accurately validates HMAC-SHA2
 // 2. COMMISSION ENGINE & FINANCIAL PRECISION TESTS
 // ============================================================================
 
-test('STEP 7: commissionService calculates default 8% platform fee with cent precision', async () => {
+test('STEP 7: commissionService calculates default 5% platform fee with cent precision', async () => {
   const mockBooking = {
     id: generateTestId(),
     totalAmount: 1850.50,
@@ -155,9 +155,9 @@ test('STEP 7: commissionService calculates default 8% platform fee with cent pre
   });
 
   assert.equal(commission.totalBookingAmount, 1850.50);
-  assert.equal(commission.commissionRate, 0.08);
-  assert.equal(commission.commissionAmount, 148.04);
-  assert.equal(commission.vendorEarning, 1702.46);
+  assert.equal(commission.commissionRate, 0.05);
+  assert.equal(commission.commissionAmount, 92.53);
+  assert.equal(commission.vendorEarning, 1757.97);
   assert.equal(commission.status, 'earned');
 });
 
@@ -192,10 +192,11 @@ test('STEP 7: commissionService.reverseCommission correctly computes proportiona
     refundAmount: 1000
   });
 
-  assert.equal(fullReversal.reversedCommission, 80);
-  assert.equal(fullReversal.reversedVendorShare, 920);
+  assert.equal(fullReversal.reversedCommission, 40);
+  assert.equal(fullReversal.reversedVendorShare, 460);
   assert.equal(fullReversal.isFullReversal, true);
   assert.equal(commState.status, 'reversed');
+  assert.equal(commState.adjustedAmount, 80);
 });
 
 // ============================================================================

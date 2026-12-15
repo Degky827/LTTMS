@@ -23,7 +23,6 @@ const otherVendorUserId = '654321000000000000000104';
 const vendorProfileId = '654321000000000000000105';
 const otherVendorProfileId = '654321000000000000000106';
 const adminId = '654321000000000000000107';
-const supportId = '654321000000000000000108';
 
 const serviceId = '654321000000000000000109';
 const otherServiceId = '654321000000000000000110';
@@ -67,7 +66,6 @@ test.beforeEach(() => {
     if (idStr === vendorUserId) return { id: vendorUserId, _id: vendorUserId, name: 'Tana Boats', email: 'vendor@example.com', role: 'vendor', vendorId: vendorProfileId, isActive: true, isSuspended: false, isVerified: true };
     if (idStr === otherVendorUserId) return { id: otherVendorUserId, _id: otherVendorUserId, name: 'Other Vendor', email: 'other_vendor@example.com', role: 'vendor', vendorId: otherVendorProfileId, isActive: true, isSuspended: false, isVerified: true };
     if (idStr === adminId) return { id: adminId, _id: adminId, name: 'Admin Manager', email: 'admin@laketana.gov.et', role: 'admin', isActive: true, isSuspended: false, isVerified: true };
-    if (idStr === supportId) return { id: supportId, _id: supportId, name: 'Support Staff', email: 'support@laketana.gov.et', role: 'support', isActive: true, isSuspended: false, isVerified: true };
     return null;
   });
 

@@ -38,7 +38,7 @@ export default function AdminComplaintsPage() {
   }, [statusFilter])
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Platform Complaints & Grievance Investigation"
         subtitle="Customer disputes, vessel safety complaints, and vendor conduct investigations"
@@ -62,11 +62,6 @@ export default function AdminComplaintsPage() {
               </select>
             </div>
             <div className="flex items-center gap-3">
-              <Link href="/admin/support">
-                <Button size="sm" variant="outline">
-                  Full Support Desk &rarr;
-                </Button>
-              </Link>
               <Button size="sm" variant="outline" onClick={loadComplaints}>
                 Refresh
               </Button>

@@ -116,7 +116,7 @@ test('S3 DRIVER: put, exists, getStream, delete, and presigned URL expiry with m
   assert.equal(afterDelete.exists, false);
 });
 
-test('S3 KYC ACCESS MATRIX: owner, admin, dpo allowed; other vendor & tourist get 403; anonymous gets 401', async () => {
+test('S3 KYC ACCESS MATRIX: owner & admin allowed; other vendor, legacy dpo & tourist get 403; anonymous gets 401', async () => {
   const origUserFindUnique = prisma.user.findUnique;
   const origDocFindUnique = prisma.vendorDocument.findUnique;
   const origDocDelete = prisma.vendorDocument.delete;
@@ -179,14 +179,20 @@ test('S3 KYC ACCESS MATRIX: owner, admin, dpo allowed; other vendor & tourist ge
       .set('Cookie', [`accessToken=${signTestToken({ id: 'other_v', role: 'vendor' })}`]);
     assert.equal(otherRes.statusCode, 403);
 
-    // DPO -> 200 streamed directly through backend (no presigned URL returned to browser)
-    const dpoStreamRes = await request(app)
+    // Admin (?mode=url) -> 200 streamed directly through backend (no presigned URL returned to browser)
+    const adminUrlModeRes = await request(app)
       .get('/api/v1/vendors/verification/documents/doc_s3_1/download?mode=url')
+      .set('Cookie', [`accessToken=${signTestToken({ id: 'admin_u', role: 'admin' })}`]);
+    assert.equal(adminUrlModeRes.statusCode, 200);
+    assert.equal(adminUrlModeRes.headers['x-content-type-options'], 'nosniff');
+    assert.equal(adminUrlModeRes.headers['content-type'], 'application/pdf');
+    assert.equal(adminUrlModeRes.body?.url, undefined);
+
+    // Legacy dpo -> 403 (only tourist, vendor, admin supported)
+    const dpoRes = await request(app)
+      .get('/api/v1/vendors/verification/documents/doc_s3_1/download')
       .set('Cookie', [`accessToken=${signTestToken({ id: 'dpo_u', role: 'dpo' })}`]);
-    assert.equal(dpoStreamRes.statusCode, 200);
-    assert.equal(dpoStreamRes.headers['x-content-type-options'], 'nosniff');
-    assert.equal(dpoStreamRes.headers['content-type'], 'application/pdf');
-    assert.equal(dpoStreamRes.body?.url, undefined);
+    assert.equal(dpoRes.statusCode, 403);
 
     // Admin -> 200 stream with security headers
     const adminStreamRes = await request(app)
@@ -198,6 +204,7 @@ test('S3 KYC ACCESS MATRIX: owner, admin, dpo allowed; other vendor & tourist ge
     // Owner vendor -> 200 & delete removes object
     const ownerDelRes = await request(app)
       .delete('/api/v1/vendors/verification/documents/doc_s3_1')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${signTestToken({ id: 'owner_v', role: 'vendor' })}`]);
     assert.equal(ownerDelRes.statusCode, 200);
     assert.equal(objects.has('kyc-doc.pdf'), false);

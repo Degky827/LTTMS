@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const app = require('../src/app');
 const { prisma } = require('../src/config/database');
 const authService = require('../src/services/authService');
+const { setKycStorageOverride, createLocalStorageDriver } = require('../src/storage');
 const { KYC_UPLOAD_DIR } = require('../src/utils/fileUploadSecurity');
 
 function signTestAccessToken(payload) {
@@ -66,6 +67,7 @@ test('STEP 5 PRIVACY: GET /api/v1/auth/me/export returns JSON export and writes 
     assert.equal(res.body.bookings.length, 1);
     assert.equal(auditCalls.some((a) => a.action === 'user.data.export'), true);
   } finally {
+    setKycStorageOverride(null);
     prisma.user.findUnique = origUserFindUnique;
     prisma.consent.findMany = origConsentFindMany;
     prisma.vendor.findUnique = origVendorFindUnique;
@@ -109,6 +111,7 @@ test('STEP 5 PRIVACY: POST /api/v1/auth/me/deletion-request creates request, log
 
     const firstRes = await request(app)
       .post('/api/v1/auth/me/deletion-request')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ reason: 'No longer travelling' });
     assert.equal(firstRes.status, 201);
@@ -116,10 +119,12 @@ test('STEP 5 PRIVACY: POST /api/v1/auth/me/deletion-request creates request, log
 
     const dupRes = await request(app)
       .post('/api/v1/auth/me/deletion-request')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ reason: 'Again' });
     assert.equal(dupRes.status, 409);
   } finally {
+    setKycStorageOverride(null);
     prisma.user.findUnique = origUserFindUnique;
     if (origDeletionRequest) {
       prisma.deletionRequest.findFirst = origDelFindFirst;
@@ -131,7 +136,8 @@ test('STEP 5 PRIVACY: POST /api/v1/auth/me/deletion-request creates request, log
   }
 });
 
-test('STEP 5 PRIVACY: DPO approves deletion request, deletes KYC object, anonymizes user, and writes AuditLog', async () => {
+test('STEP 5 PRIVACY: Admin approves deletion request, deletes KYC object, anonymizes user, and writes AuditLog', async () => {
+  setKycStorageOverride(createLocalStorageDriver());
   const origUserFindUnique = prisma.user.findUnique;
   const origUserUpdate = prisma.user.update;
   const origDeletionRequest = prisma.deletionRequest;
@@ -152,8 +158,8 @@ test('STEP 5 PRIVACY: DPO approves deletion request, deletes KYC object, anonymi
   const auditCalls = [];
 
   prisma.user.findUnique = async () => ({
-    id: 'dpo_1',
-    role: 'dpo',
+    id: 'admin_1',
+    role: 'admin',
     isActive: true,
     isSuspended: false,
     passwordChangedAt: null
@@ -182,16 +188,18 @@ test('STEP 5 PRIVACY: DPO approves deletion request, deletes KYC object, anonymi
   };
 
   try {
-    const token = signTestAccessToken({ id: 'dpo_1', role: 'dpo' });
+    const token = signTestAccessToken({ id: 'admin_1', role: 'admin' });
 
     const missingNotes = await request(app)
       .put('/api/v1/admin/privacy/deletion-requests/del_req_99')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ decision: 'approved', notes: '  ' });
     assert.equal(missingNotes.status, 400);
 
     const approveRes = await request(app)
       .put('/api/v1/admin/privacy/deletion-requests/del_req_99')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ decision: 'approved', notes: 'Verified identity and fulfilled Proclamation 1321/2024 erasure' });
     assert.equal(approveRes.status, 200);

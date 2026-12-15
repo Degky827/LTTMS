@@ -19,9 +19,16 @@ export const OfflineBanner: React.FC = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
-    // Register service worker for offline public page caching
+    // Register service worker only in production; in development unregister stale SWs to prevent Fast Refresh reload loops
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {})
+      if (process.env.NODE_ENV === 'production') {
+        navigator.serviceWorker.register('/sw.js').catch(() => {})
+      } else {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => regs.forEach((r) => r.unregister().catch(() => {})))
+          .catch(() => {})
+      }
     }
 
     const syncStatus = () => {

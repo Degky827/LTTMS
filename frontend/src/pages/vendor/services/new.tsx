@@ -164,7 +164,7 @@ export default function CreateServicePage() {
   ]
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Create Tourism Service">
         <div className="max-w-4xl mx-auto space-y-6">
           {/* Stepper Progress Bar */}

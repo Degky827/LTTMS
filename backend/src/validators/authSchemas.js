@@ -38,35 +38,7 @@ const registerSchema = z.object({
     tourismLicenseNumber: z.string().max(100).optional(),
     smsNumber: z.string().max(30).optional(),
     telegramChatId: z.string().max(64).optional()
-  }).strict().superRefine((data, ctx) => {
-    if (data.role !== 'vendor') return;
-
-    if (!data.businessType) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['businessType'],
-        message: 'Business category is required for vendor registration'
-      });
-    }
-    if (!data.tradeLicenseNumber || !data.tradeLicenseNumber.trim()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['tradeLicenseNumber'],
-        message: 'Trade licence number is required'
-      });
-    }
-    if (
-      data.businessType &&
-      TOURISM_LICENSE_REQUIRED_CATEGORIES.has(data.businessType) &&
-      (!data.tourismLicenseNumber || !data.tourismLicenseNumber.trim())
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['tourismLicenseNumber'],
-        message: 'Tourism licence number is required for this category'
-      });
-    }
-  }),
+  }).strict(),
   params: z.object({}).optional(),
   query: z.object({}).optional()
 });
@@ -164,7 +136,7 @@ const adminUserStatusSchema = z.object({
 
 const adminAssignRoleSchema = z.object({
   body: z.object({
-    role: z.enum(['tourist', 'vendor', 'support', 'admin', 'super_admin', 'dpo'], {
+    role: z.enum(['tourist', 'vendor', 'admin'], {
       errorMap: () => ({ message: 'Invalid user role specified' })
     })
   }).strict(),

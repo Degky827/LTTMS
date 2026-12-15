@@ -1,7 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useAuth } from '@/contexts/AuthContext'
+import { useLanguage } from '@/contexts/LanguageContext'
+import { notificationService } from '@/features/notifications/services/notificationService'
+import { getSocket, offSocketEvent } from '@/lib/socket'
+import { useToast } from '@/contexts/ToastContext'
 import { Logo } from '@/components/shared/Logo'
 import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher'
 import { Avatar } from '@/components/ui/Avatar'
@@ -17,11 +21,64 @@ export interface TouristLayoutProps {
 export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title }) => {
   const router = useRouter()
   const { user, logout } = useAuth()
+  const { language } = useLanguage()
+  const isAm = language === 'am'
+  const { toast } = useToast()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    if (!user) return
+    let mounted = true
+    notificationService
+      .getUnreadCount()
+      .then((res) => {
+        const count =
+          typeof res?.count === 'number'
+            ? res.count
+            : typeof (res as any)?.unreadCount === 'number'
+            ? (res as any).unreadCount
+            : typeof (res as any)?.data?.unreadCount === 'number'
+            ? (res as any).data.unreadCount
+            : 0
+        if (mounted) {
+          setUnreadCount(count)
+        }
+      })
+      .catch(() => {})
+
+    const socket = getSocket()
+    const handleNotification = (payload: any) => {
+      if (!mounted) return
+      setUnreadCount((c) => c + 1)
+      if (payload?.title) {
+        toast.info(`${payload.title}: ${payload.message || ''}`.trim())
+      }
+    }
+    const handleAnnouncement = (announcement: any) => {
+      if (!mounted) return
+      const target = String(announcement?.target || 'all').toLowerCase()
+      if (target === 'all' || target === 'tourist' || target === 'tourists') {
+        if (announcement?.title) {
+          toast.info(`📢 ${announcement.title}: ${announcement.message || ''}`.trim())
+        }
+      }
+    }
+    if (socket) {
+      socket.on('notification:new', handleNotification)
+      socket.on('announcement', handleAnnouncement)
+    }
+
+    return () => {
+      mounted = false
+      offSocketEvent('notification:new', handleNotification)
+      offSocketEvent('announcement', handleAnnouncement)
+    }
+  }, [user, router.pathname])
 
   const touristNavItems = [
     {
-      label: 'Dashboard',
+      label: isAm ? 'ዳሽቦርድ' : 'Dashboard',
       href: '/tourist',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -30,7 +87,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'Explore Marketplace',
+      label: isAm ? 'የገበያ ቦታን ያስሱ' : 'Explore Marketplace',
       href: '/tourist/marketplace',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -39,7 +96,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'Destinations',
+      label: isAm ? 'መዳረሻዎች' : 'Destinations',
       href: '/tourist/destinations',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -49,7 +106,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'My Bookings',
+      label: isAm ? 'የእኔ ቦታ ማስያዣዎች' : 'My Bookings',
       href: '/tourist/bookings',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -58,7 +115,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'Payments & Receipts',
+      label: isAm ? 'ክፍያዎች እና ደረሰኞች' : 'Payments & Receipts',
       href: '/tourist/payments',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -67,7 +124,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'Saved Experiences',
+      label: isAm ? 'የተቀመጡ ተሞክሮዎች' : 'Saved Experiences',
       href: '/tourist/saved',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -76,7 +133,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'My Reviews',
+      label: isAm ? 'የእኔ ግምገማዎች' : 'My Reviews',
       href: '/tourist/reviews',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -85,7 +142,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'Notifications',
+      label: isAm ? 'ማሳወቂያዎች' : 'Notifications',
       href: '/tourist/notifications',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -94,7 +151,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'Customer Support',
+      label: isAm ? 'የደንበኞች ድጋፍ' : 'Customer Support',
       href: '/tourist/support',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -103,7 +160,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
-      label: 'Profile Settings',
+      label: isAm ? 'የመገለጫ ቅንብሮች' : 'Profile Settings',
       href: '/tourist/profile',
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -116,7 +173,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
   const userMenuItems = [
     {
       id: 'profile',
-      label: 'Profile Settings',
+      label: isAm ? 'የመገለጫ ቅንብሮች' : 'Profile Settings',
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -126,7 +183,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
     },
     {
       id: 'logout',
-      label: 'Sign Out',
+      label: isAm ? 'ውጣ' : 'Sign Out',
       danger: true,
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -171,8 +228,8 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
           <div className="p-3 rounded-xl bg-primary-50/70 border border-primary-100 flex items-center gap-3">
             <Avatar name={user?.name || 'Tourist'} size="sm" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-text-primary truncate">{user?.name || 'Guest Tourist'}</p>
-              <Badge variant="primary" size="sm">Tourist Portal</Badge>
+              <p className="text-xs font-bold text-text-primary truncate">{user?.name || (isAm ? 'እንግዳ ቱሪስት' : 'Guest Tourist')}</p>
+              <Badge variant="primary" size="sm">{isAm ? 'የቱሪስት ፖርታል' : 'Tourist Portal'}</Badge>
             </div>
           </div>
         </div>
@@ -196,13 +253,31 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
                 )}
               >
                 <span>{item.icon}</span>
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {item.href === '/tourist/notifications' && unreadCount > 0 && (
+                  <span
+                    className={cn(
+                      'px-1.5 py-0.5 text-[10px] font-bold rounded-full leading-none',
+                      isActive ? 'bg-white text-primary-700' : 'bg-primary-600 text-white'
+                    )}
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </Link>
             )
           })}
         </nav>
 
-        <div className="p-4 border-t border-surface-border">
+        <div className="p-4 border-t border-surface-border space-y-2">
+          {(user?.role === 'admin') && (
+            <Link
+              href="/admin/dashboard"
+              className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg bg-lake-deep text-white text-xs font-semibold hover:bg-lake-teal transition-colors"
+            >
+              <span>{isAm ? 'ወደ አስተዳዳሪ ፖርታል ተመለስ' : 'Return to Admin Portal'}</span>
+            </Link>
+          )}
           <Link
             href="/"
             className="flex items-center gap-2 text-xs font-semibold text-text-secondary hover:text-primary-600 transition-colors"
@@ -210,7 +285,7 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
-            Back to Public Marketplace
+            {isAm ? 'ወደ ህዝብ ገበያ ቦታ ተመለስ' : 'Back to Public Marketplace'}
           </Link>
         </div>
       </aside>

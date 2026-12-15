@@ -67,7 +67,7 @@ export default function AdminServiceDetailPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Tourism Service Dossier"
         subtitle={`Inspection file for listing ID: ${serviceId || ''}`}

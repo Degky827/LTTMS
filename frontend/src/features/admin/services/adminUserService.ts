@@ -11,13 +11,29 @@ export interface UserQueryParams {
   sort?: string
 }
 
+function normalizeUser(u: any): AdminUser {
+  if (!u || typeof u !== 'object') return u
+  return {
+    ...u,
+    _id: String(u._id || u.id || ''),
+  }
+}
+
 export const adminUserService = {
   getUsers: async (params?: UserQueryParams) => {
-    return apiClient.get<AdminApiResponse<AdminUser[]>>(API_ENDPOINTS.ADMIN.USERS, { params })
+    const res: any = await apiClient.get<AdminApiResponse<AdminUser[]>>(API_ENDPOINTS.ADMIN.USERS, { params })
+    return {
+      ...res,
+      data: Array.isArray(res?.data) ? res.data.map(normalizeUser) : [],
+    } as AdminApiResponse<AdminUser[]>
   },
 
   getUserDetail: async (id: string) => {
-    return apiClient.get<AdminApiResponse<AdminUser>>(API_ENDPOINTS.ADMIN.USER_BY_ID(id))
+    const res: any = await apiClient.get<AdminApiResponse<AdminUser>>(API_ENDPOINTS.ADMIN.USER_BY_ID(id))
+    return {
+      ...res,
+      data: res?.data ? normalizeUser(res.data) : res?.data,
+    } as AdminApiResponse<AdminUser>
   },
 
   updateUserStatus: async (id: string, data: AdminUserStatusPayload) => {

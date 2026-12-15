@@ -25,7 +25,7 @@ async function startServer(port = config.PORT) {
     }
 
     if (config.NODE_ENV !== 'test') {
-      if ((process.env.STORAGE_DRIVER || config.STORAGE_DRIVER) === 's3') {
+      if (['s3', 'upstash'].includes(process.env.STORAGE_DRIVER || config.STORAGE_DRIVER)) {
         await getKycStorage().checkBucketReachable();
       }
       startHoldCleaner(io, 60000);

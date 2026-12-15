@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { AdminLayout } from '@/components/layouts/AdminLayout'
 import { ProtectedRoute } from '@/lib/auth/ProtectedRoute'
 import { Card } from '@/components/ui/Card'
@@ -13,18 +14,16 @@ export default function AdminAnalyticsPage() {
   const [vendorsData, setVendorsData] = useState<any>(null)
   const [touristsData, setTouristsData] = useState<any>(null)
   const [servicesData, setServicesData] = useState<any>(null)
-  const [supportData, setSupportData] = useState<any>(null)
 
   const loadAnalytics = async () => {
     try {
       setLoading(true)
-      const [bRes, rRes, vRes, tRes, sRes, supRes] = await Promise.allSettled([
+      const [bRes, rRes, vRes, tRes, sRes] = await Promise.allSettled([
         adminDashboardService.getBookingsAnalysis(),
         adminDashboardService.getRevenueAnalysis(),
         adminDashboardService.getVendorsAnalysis(),
         adminDashboardService.getTouristsAnalysis(),
         adminDashboardService.getServicesAnalysis(),
-        adminDashboardService.getSupportAnalysis(),
       ])
 
       if (bRes.status === 'fulfilled' && bRes.value.success) setBookingsData(bRes.value.data)
@@ -32,7 +31,6 @@ export default function AdminAnalyticsPage() {
       if (vRes.status === 'fulfilled' && vRes.value.success) setVendorsData(vRes.value.data)
       if (tRes.status === 'fulfilled' && tRes.value.success) setTouristsData(tRes.value.data)
       if (sRes.status === 'fulfilled' && sRes.value.success) setServicesData(sRes.value.data)
-      if (supRes.status === 'fulfilled' && supRes.value.success) setSupportData(supRes.value.data)
     } catch (err) {
       console.error('Failed to load analytics', err)
     } finally {
@@ -45,7 +43,7 @@ export default function AdminAnalyticsPage() {
   }, [timeframe])
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Platform Analytics & Business Intelligence"
         subtitle="Empirical performance indicators across bookings, marketplace revenue, and biosphere services"
@@ -56,10 +54,15 @@ export default function AdminAnalyticsPage() {
             <div>
               <h2 className="text-sm font-bold text-lake-deep">Marketplace Metrics Breakdown</h2>
               <p className="text-xs text-text-secondary">
-                Aggregated from authoritative MongoDB database transactions
+                Aggregated from authoritative database transactions
               </p>
             </div>
             <div className="flex items-center gap-2">
+              <Link href="/admin/reports">
+                <Button size="sm" variant="outline">
+                  &larr; CSV Reports
+                </Button>
+              </Link>
               <Button
                 size="sm"
                 variant={timeframe === '30d' ? 'primary' : 'outline'}
@@ -254,60 +257,6 @@ export default function AdminAnalyticsPage() {
               )}
             </Card>
           </div>
-
-          {/* Section 3: Support & Grievances Analytics */}
-          <Card className="p-5">
-            <h3 className="text-sm font-bold text-lake-deep mb-1">
-              Customer Support & Grievance Resolution
-            </h3>
-            <p className="text-xs text-text-secondary mb-4">
-              Ticket volume broken down by priority level and resolution category
-            </p>
-            {loading ? (
-              <div className="py-12 text-center text-xs text-text-muted">Loading support analytics...</div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Status */}
-                <div className="p-3 rounded-lg border border-border">
-                  <h4 className="text-xs font-bold text-text-muted uppercase mb-2">By Status</h4>
-                  <div className="space-y-1.5">
-                    {supportData?.byStatus?.map((s: any) => (
-                      <div key={s._id} className="flex items-center justify-between text-xs">
-                        <span className="capitalize text-text-secondary">{s._id}</span>
-                        <span className="font-semibold text-lake-deep">{s.count}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Priority */}
-                <div className="p-3 rounded-lg border border-border">
-                  <h4 className="text-xs font-bold text-text-muted uppercase mb-2">By Priority</h4>
-                  <div className="space-y-1.5">
-                    {supportData?.byPriority?.map((p: any) => (
-                      <div key={p._id} className="flex items-center justify-between text-xs">
-                        <span className="capitalize text-text-secondary">{p._id}</span>
-                        <span className="font-semibold text-lake-deep">{p.count}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Category */}
-                <div className="p-3 rounded-lg border border-border">
-                  <h4 className="text-xs font-bold text-text-muted uppercase mb-2">By Category</h4>
-                  <div className="space-y-1.5">
-                    {supportData?.byCategory?.map((c: any) => (
-                      <div key={c._id} className="flex items-center justify-between text-xs">
-                        <span className="capitalize text-text-secondary">{c._id}</span>
-                        <span className="font-semibold text-lake-deep">{c.count}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </Card>
         </div>
       </AdminLayout>
     </ProtectedRoute>

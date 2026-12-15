@@ -35,6 +35,7 @@ export const BookingCard: React.FC<BookingCardProps> = ({
   onRefundClick,
   onReviewClick,
 }) => {
+  const bookingId = booking._id || (booking as any).id
   const service = booking.service || {}
   const vendor = booking.vendor || {}
   const currency = booking.currency || 'ETB'
@@ -123,7 +124,7 @@ export const BookingCard: React.FC<BookingCardProps> = ({
         {/* Action Buttons */}
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0 w-full sm:w-auto">
           {canPay && (
-            <Link href={`/checkout/${booking._id}`} className="w-full sm:w-auto">
+            <Link href={`/checkout/${bookingId}`} className="w-full sm:w-auto">
               <Button variant="primary" size="sm" className="font-semibold shadow-sm w-full">
                 Pay Now
               </Button>
@@ -136,7 +137,7 @@ export const BookingCard: React.FC<BookingCardProps> = ({
             </Button>
           )}
 
-          <Link href={`/tourist/bookings/${booking._id}`} className="w-full sm:w-auto">
+          <Link href={`/tourist/bookings/${bookingId}`} className="w-full sm:w-auto">
             <Button variant="outline" size="sm" className="w-full">
               Details
             </Button>

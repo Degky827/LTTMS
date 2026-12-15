@@ -102,7 +102,7 @@ export default function AdminRefundsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Customer Refund Claims & Dispute Resolution"
         subtitle="Manage customer refund requests, authorize payment rollbacks, and release held boat capacity"

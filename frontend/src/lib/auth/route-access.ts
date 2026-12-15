@@ -9,10 +9,7 @@ export interface RouteAccessCheck {
 export const PORTAL_DASHBOARDS: Record<UserRole, string> = {
   tourist: '/tourist',
   vendor: '/vendor/dashboard',
-  support: '/admin/dashboard',
-  dpo: '/admin/dashboard',
   admin: '/admin/dashboard',
-  super_admin: '/admin/dashboard',
 }
 
 export function getPostLoginRedirect(role: UserRole): string {
@@ -67,7 +64,7 @@ export function canAccessRoute(user: User | null, pathname: string): RouteAccess
 
   // Admin Portal Routes
   if (pathname.startsWith('/admin')) {
-    if (role === 'admin' || role === 'super_admin' || role === 'support' || role === 'dpo') {
+    if (role === 'admin') {
       return { allowed: true }
     }
     return { allowed: false, redirectUrl: '/forbidden', reason: 'forbidden' }
@@ -79,7 +76,7 @@ export function canAccessRoute(user: User | null, pathname: string): RouteAccess
     if (pathname === '/vendor/login' || pathname === '/vendor/register') {
       return { allowed: true }
     }
-    if (role === 'vendor' || role === 'admin' || role === 'super_admin') {
+    if (role === 'vendor' || role === 'admin') {
       return { allowed: true }
     }
     return { allowed: false, redirectUrl: '/forbidden', reason: 'forbidden' }
@@ -87,7 +84,7 @@ export function canAccessRoute(user: User | null, pathname: string): RouteAccess
 
   // Tourist Portal Routes (remain protected)
   if (pathname.startsWith('/tourist')) {
-    if (role === 'tourist' || role === 'admin' || role === 'super_admin') {
+    if (role === 'tourist' || role === 'admin') {
       return { allowed: true }
     }
     return { allowed: false, redirectUrl: '/forbidden', reason: 'forbidden' }

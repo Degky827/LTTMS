@@ -1,4 +1,9 @@
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
+
+const { normalizeEthiopianPhone } = require('../utils/ethiopianPhone');
+
+const isProd = process.env.NODE_ENV === 'production';
 
 /**
  * Authentication rate limiter
@@ -6,7 +11,7 @@ const rateLimit = require('express-rate-limit');
  */
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 20, // Max 20 attempts per window
+  max: isProd ? 20 : 10000, // Strict in production, relaxed in local dev/test
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -22,7 +27,7 @@ const authLimiter = rateLimit({
  */
 const passwordResetLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Max 5 attempts per window
+  max: isProd ? 5 : 10000, // Strict in production, relaxed in local dev/test
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -38,7 +43,7 @@ const passwordResetLimiter = rateLimit({
  */
 const verificationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Max 10 attempts per window
+  max: isProd ? 10 : 10000, // Strict in production, relaxed in local dev/test
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -54,7 +59,7 @@ const verificationLimiter = rateLimit({
  */
 const refreshLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 60, // Max 60 refreshes per window
+  max: isProd ? 60 : 10000, // Strict in production, relaxed in local dev/test
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -69,7 +74,7 @@ const refreshLimiter = rateLimit({
  */
 const publicLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: process.env.NODE_ENV === 'test' ? 10000 : 120, // High throughput in test runner, restricted in production
+  max: isProd ? 120 : 10000, // High throughput in local dev/test, restricted in production
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -81,12 +86,61 @@ const publicLimiter = rateLimit({
 
 const guestBookingLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'test' ? 10000 : 15,
+  max: isProd ? 15 : 10000,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
     success: false,
     message: 'Too many guest booking requests. Please try again in a few minutes.',
+    code: 'RATE_LIMIT_EXCEEDED'
+  }
+});
+
+const otpIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isProd ? 30 : 10000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many OTP requests from this IP. Please try again later.',
+    code: 'RATE_LIMIT_EXCEEDED'
+  }
+});
+
+const otpPhoneLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isProd ? 5 : 10000,
+  keyGenerator: (req) => normalizeEthiopianPhone(req.body?.phone) || ipKeyGenerator(req.ip || '127.0.0.1'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many OTP requests for this phone number. Please try again later.',
+    code: 'RATE_LIMIT_EXCEEDED'
+  }
+});
+
+const kycUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isProd ? 20 : 10000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many KYC document uploads. Please try again later.',
+    code: 'RATE_LIMIT_EXCEEDED'
+  }
+});
+
+const adminDocViewLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: isProd ? 60 : 10000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many document view requests. Please slow down.',
     code: 'RATE_LIMIT_EXCEEDED'
   }
 });
@@ -97,5 +151,9 @@ module.exports = {
   verificationLimiter,
   refreshLimiter,
   publicLimiter,
-  guestBookingLimiter
+  guestBookingLimiter,
+  otpIpLimiter,
+  otpPhoneLimiter,
+  kycUploadLimiter,
+  adminDocViewLimiter
 };

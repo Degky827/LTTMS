@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import Head from 'next/head'
 import { PublicLayout } from '@/components/layouts/PublicLayout'
+import { apiClient } from '@/lib/api/client'
 
 export default function ContactPage() {
 
@@ -54,15 +55,21 @@ export default function ContactPage() {
     return Object.keys(errs).length === 0
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) return
     setSubmitting(true)
-    setTimeout(() => {
-      setSubmitting(false)
+    try {
+      await apiClient.post('/support/contact', form)
       setSubmitted(true)
       setForm({ name: '', email: '', subject: 'General Tourism Inquiry', message: '' })
-    }, 600)
+    } catch (err: any) {
+      setErrors({
+        message: err?.response?.data?.message || err?.message || 'Failed to send message. Please try again.',
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (

@@ -27,12 +27,14 @@ export default function AdminVendorVerificationQueuePage() {
   const loadPendingVendors = async () => {
     try {
       setLoading(true)
-      const [pendingRes, reviewRes] = await Promise.all([
+      const [pendingRes, submittedRes, reviewRes] = await Promise.all([
         adminVendorService.getVendors({ status: 'pending', limit: 50 }),
+        adminVendorService.getVendors({ status: 'submitted', limit: 50 }),
         adminVendorService.getVendors({ status: 'under_review', limit: 50 }),
       ])
       const combined = [
         ...(reviewRes.success && reviewRes.data ? reviewRes.data : []),
+        ...(submittedRes.success && submittedRes.data ? submittedRes.data : []),
         ...(pendingRes.success && pendingRes.data ? pendingRes.data : []),
       ]
       const seen = new Set<string>()
@@ -145,7 +147,7 @@ export default function AdminVendorVerificationQueuePage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Vendor KYC Verification Queue"
         subtitle="Review trade licenses, maritime permits, and eco-tourism dossiers for onboarding tourism providers"
@@ -180,12 +182,17 @@ export default function AdminVendorVerificationQueuePage() {
                 <Card key={vendor._id} className="p-6 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div>
-                      <div className="flex items-center gap-2 mb-1">
+                      <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <h3 className="text-base font-bold text-lake-deep">{vendor.businessName}</h3>
-                        <Badge variant="warning">Pending KYC Review</Badge>
+                        {(vendor as any).businessNameAm && (
+                          <span className="text-xs text-text-secondary">({(vendor as any).businessNameAm})</span>
+                        )}
+                        <Badge variant="warning">
+                          {((vendor as any).verificationStatus || vendor.status || 'pending').replace('_', ' ')}
+                        </Badge>
                       </div>
                       <p className="text-xs text-text-secondary">
-                        Submitted by <span className="font-semibold text-text-primary">{vendor.user?.name}</span> ({vendor.user?.email}) on {new Date(vendor.createdAt).toLocaleDateString()}
+                        Submitted by <span className="font-semibold text-text-primary">{vendor.user?.name}</span> ({vendor.user?.email}) on {new Date((vendor as any).submittedAt || vendor.createdAt).toLocaleDateString()}
                       </p>
                       {vendor.location && typeof vendor.location === 'string' && (
                         <p className="text-xs text-text-muted mt-0.5">📍 {vendor.location}</p>
@@ -222,6 +229,67 @@ export default function AdminVendorVerificationQueuePage() {
                         </Button>
                       </Link>
                     </div>
+                  </div>
+
+                  {/* Application Details Grid */}
+                  <div className="pt-3 border-t border-border grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div>
+                      <span className="text-[11px] text-text-muted block">Business Type</span>
+                      <span className="font-semibold text-text-primary capitalize">
+                        {((vendor as any).businessType || 'Not specified').replace('_', ' ')}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-text-muted block">Contact Phone</span>
+                      <span className="font-semibold text-text-primary">
+                        {(vendor as any).phone || vendor.contactPhone || vendor.user?.phone || 'Not provided'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-text-muted block">TIN (Masked)</span>
+                      <span className="font-mono font-semibold text-text-primary">
+                        {(vendor as any).tinMasked || 'Not provided'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-text-muted block">Owner ID</span>
+                      <span className="font-semibold text-text-primary uppercase">
+                        {(vendor as any).ownerIdType
+                          ? `${String((vendor as any).ownerIdType).replace('_', ' ')}${(vendor as any).ownerIdLast4 ? ` (••${(vendor as any).ownerIdLast4})` : ''}`
+                          : 'Not provided'}
+                      </span>
+                    </div>
+                    {(vendor as any).subCity && (
+                      <div>
+                        <span className="text-[11px] text-text-muted block">Sub-City / Kebele</span>
+                        <span className="font-semibold text-text-primary">
+                          {(vendor as any).subCity}
+                          {(vendor as any).kebele ? `, Kebele ${(vendor as any).kebele}` : ''}
+                        </span>
+                      </div>
+                    )}
+                    {(vendor as any).lakeArea && (
+                      <div>
+                        <span className="text-[11px] text-text-muted block">Lake Area</span>
+                        <span className="font-semibold text-text-primary">{(vendor as any).lakeArea}</span>
+                      </div>
+                    )}
+                    {(vendor as any).tradeLicenseMasked && (
+                      <div>
+                        <span className="text-[11px] text-text-muted block">Trade License</span>
+                        <span className="font-mono font-semibold text-text-primary">
+                          {(vendor as any).tradeLicenseMasked}
+                        </span>
+                      </div>
+                    )}
+                    {(vendor as any).tourismLicenseMasked && (
+                      <div>
+                        <span className="text-[11px] text-text-muted block">Tourism License</span>
+                        <span className="font-mono font-semibold text-text-primary">
+                          {(vendor as any).tourismLicenseMasked}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Documents Section */}

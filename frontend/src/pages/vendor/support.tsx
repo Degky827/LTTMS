@@ -36,7 +36,8 @@ export default function VendorSupportPage() {
       if (res.success && res.data) {
         setTickets(res.data)
         if (selectedTicket) {
-          const updated = res.data.find((t) => t._id === selectedTicket._id)
+          const selId = selectedTicket._id || (selectedTicket as any).id
+          const updated = res.data.find((t) => (t._id || (t as any).id) === selId)
           if (updated) setSelectedTicket(updated)
         }
       }
@@ -88,7 +89,7 @@ export default function VendorSupportPage() {
 
     setSendingReply(true)
     try {
-      const res = await vendorSupportService.addMessage(selectedTicket._id, replyMessage.trim())
+      const res = await vendorSupportService.addMessage(selectedTicket._id || (selectedTicket as any).id, replyMessage.trim())
       if (res.success && res.data) {
         setReplyMessage('')
         setSelectedTicket(res.data)
@@ -117,7 +118,7 @@ export default function VendorSupportPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Help & Support Desk">
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -153,10 +154,12 @@ export default function VendorSupportPage() {
                   </div>
                 ) : (
                   tickets.map((t) => {
-                    const isSelected = selectedTicket?._id === t._id
+                    const tId = t._id || (t as any).id
+                    const selId = selectedTicket?._id || (selectedTicket as any)?.id
+                    const isSelected = selId === tId
                     return (
                       <div
-                        key={t._id}
+                        key={tId}
                         onClick={() => setSelectedTicket(t)}
                         className={`p-4 cursor-pointer transition-colors ${
                           isSelected ? 'bg-primary-50/80 border-l-4 border-secondary-600' : 'hover:bg-surface-muted/50'
@@ -164,7 +167,7 @@ export default function VendorSupportPage() {
                       >
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-[11px] font-mono text-secondary-600 font-bold">
-                            {t.ticketNumber || `#${t._id.slice(-6)}`}
+                            {t.ticketNumber || `#${tId.slice(-6)}`}
                           </span>
                           {getStatusBadge(t.status)}
                         </div>
@@ -189,7 +192,7 @@ export default function VendorSupportPage() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-bold text-secondary-600">
-                          {selectedTicket.ticketNumber || `#${selectedTicket._id.slice(-6)}`}
+                          {selectedTicket.ticketNumber || `#${(selectedTicket._id || (selectedTicket as any).id || '').slice(-6)}`}
                         </span>
                         <h3 className="text-base font-bold text-text-primary truncate">
                           {selectedTicket.subject}

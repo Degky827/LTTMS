@@ -11,15 +11,29 @@ const {
 const {
   exportMyData,
   requestAccountDeletion,
-  getMyDeletionRequests
+  getMyDeletionRequests,
+  getPrivacyNotice,
+  getMyConsents,
+  recordConsent,
+  withdrawConsent
 } = require('../controllers/privacyController');
-const { protect } = require('../middlewares/auth');
+const {
+  sendPhoneOtp,
+  verifyPhoneOtp,
+  loginWithOtp,
+  resetPasswordWithOtp,
+  createTelegramLinkCode,
+  handleTelegramWebhook
+} = require('../controllers/otpAuthController');
+const { protect, cookieCsrfMiddleware } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
 const {
   authLimiter,
   passwordResetLimiter,
   verificationLimiter,
-  refreshLimiter
+  refreshLimiter,
+  otpIpLimiter,
+  otpPhoneLimiter
 } = require('../middlewares/rateLimiters');
 const {
   registerSchema, loginSchema, refreshSchema, updateProfileSchema,
@@ -36,7 +50,7 @@ const router = express.Router();
  *     tags:
  *       - Authentication
  *     summary: Register a new tourist or vendor account
- *     description: Creates a user account with secure bcrypt hashing (12 rounds). Tourists are immediately active; vendor registrations initiate a vendor profile requiring administrator approval. Public injection of admin, super_admin, or support roles is strictly forbidden.
+ *     description: Creates a user account with secure bcrypt hashing (12 rounds). Tourists are immediately active; vendor registrations initiate a vendor profile requiring administrator approval. Public injection of admin role is strictly forbidden.
  *     requestBody:
  *       required: true
  *       content:
@@ -129,7 +143,7 @@ router.post('/login', authLimiter, validate(loginSchema), login);
  *       403:
  *         description: Account inactive or suspended
  */
-router.post('/refresh', refreshLimiter, validate(refreshSchema), refresh);
+router.post('/refresh', refreshLimiter, cookieCsrfMiddleware, validate(refreshSchema), refresh);
 
 /**
  * @openapi
@@ -532,8 +546,40 @@ router.post('/disable-2fa', protect, disableTwoFactor);
 router.get('/guest-bookings/pending', protect, getPendingGuestBookings);
 router.post('/guest-bookings/link', protect, linkGuestBookings);
 
+router.get('/privacy-notice', getPrivacyNotice);
+router.get('/me/consents', protect, getMyConsents);
+router.post('/me/consents', protect, recordConsent);
+router.post('/me/consents/withdraw', protect, withdrawConsent);
 router.get('/me/export', protect, exportMyData);
 router.get('/me/deletion-request', protect, getMyDeletionRequests);
 router.post('/me/deletion-request', protect, requestAccountDeletion);
+
+// Test-only OTP retrieval hook — mounted ONLY when NODE_ENV === 'test'
+if (process.env.NODE_ENV === 'test') {
+  const { getTestLastOtp } = require('../services/otpService');
+  const { normalizeEthiopianPhone } = require('../utils/ethiopianPhone');
+  router.get('/test/last-otp', (req, res) => {
+    if (process.env.NODE_ENV !== 'test') {
+      return res.status(404).json({ success: false, message: 'Not found' });
+    }
+    try {
+      const normalized = normalizeEthiopianPhone(String(req.query.phone || ''));
+      const purpose = String(req.query.purpose || 'phone_verify');
+      const entry = getTestLastOtp(normalized, purpose);
+      if (!entry) return res.status(404).json({ success: false, message: 'No OTP found' });
+      return res.status(200).json({ success: true, data: entry });
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({ success: false, message: err.message });
+    }
+  });
+}
+
+// Phone OTP & Telegram Linking (V1 / S5)
+router.post('/otp/send', otpIpLimiter, otpPhoneLimiter, sendPhoneOtp);
+router.post('/otp/verify', otpIpLimiter, verifyPhoneOtp);
+router.post('/otp/login', otpIpLimiter, authLimiter, loginWithOtp);
+router.post('/otp/reset-password', otpIpLimiter, passwordResetLimiter, resetPasswordWithOtp);
+router.post('/telegram/link-code', protect, createTelegramLinkCode);
+router.post('/telegram/webhook', handleTelegramWebhook);
 
 module.exports = router;

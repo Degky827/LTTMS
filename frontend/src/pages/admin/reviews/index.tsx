@@ -111,7 +111,7 @@ export default function AdminReviewsModerationPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Customer Feedback & Review Moderation"
         subtitle="Ensure authentic, abuse-free ratings across Lake Tana tourism operators"

@@ -28,7 +28,7 @@ async function initializeCheckout(req, res, next) {
     }
 
     const userId = String(req.user.id || req.user._id);
-    if (booking.userId && booking.userId.toString() !== userId && !['admin', 'super_admin'].includes(req.user.role)) {
+    if (booking.userId && booking.userId.toString() !== userId && !['admin'].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: 'Not authorized to pay for this booking' });
     }
 
@@ -78,8 +78,8 @@ async function initializeCheckout(req, res, next) {
       txRef,
       callbackUrl,
       returnUrl,
-      title: `Lake Tana - ${booking.service?.title || 'Tour Reservation'}`,
-      description: `Reservation ${booking.bookingReference || booking.id} for ${booking.guests} guest(s)`
+      title: 'Lake Tana Pay',
+      description: `Reservation ${booking.bookingReference || booking.id} for ${booking.guests || 1} guests`
     });
 
     payment = await prisma.payment.update({
@@ -242,7 +242,7 @@ async function getPaymentByReference(req, res, next) {
     const userId = String(req.user.id || req.user._id);
     const isOwner = payment.userId && payment.userId.toString() === userId;
     const isVendor = payment.vendorId && req.user.vendorId && payment.vendorId.toString() === req.user.vendorId.toString();
-    const isStaff = ['admin', 'super_admin', 'support'].includes(req.user.role);
+    const isStaff = ['admin'].includes(req.user.role);
 
     if (!isOwner && !isVendor && !isStaff) {
       return res.status(403).json({ success: false, message: 'Not authorized to view this payment' });
@@ -270,7 +270,7 @@ async function getPaymentByBooking(req, res, next) {
 
     const userId = String(req.user.id || req.user._id);
     const isOwner = booking.userId.toString() === userId;
-    const isStaff = ['admin', 'super_admin', 'support'].includes(req.user.role);
+    const isStaff = ['admin'].includes(req.user.role);
 
     if (!isOwner && !isStaff) {
       return res.status(403).json({ success: false, message: 'Not authorized to view this booking payment status' });

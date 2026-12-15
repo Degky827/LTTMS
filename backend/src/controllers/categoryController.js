@@ -39,7 +39,7 @@ const wouldCreateCircularLoop = async (categoryId, candidateParentId) => {
 exports.getCategories = async (req, res) => {
   try {
     const where = {};
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
 
     if (!isAdmin) {
       where.isActive = true;

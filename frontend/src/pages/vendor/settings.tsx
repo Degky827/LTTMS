@@ -110,7 +110,7 @@ export default function VendorSettingsPage() {
 
   if (loading) {
     return (
-      <ProtectedRoute allowedRoles={['vendor']}>
+      <ProtectedRoute allowedRoles={['vendor', 'admin']}>
         <VendorLayout title="Business Settings & Payouts">
           <div className="py-20 text-center text-text-secondary">
             <div className="w-8 h-8 border-3 border-secondary-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />

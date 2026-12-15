@@ -73,7 +73,7 @@ export default function AdminBookingDetailPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Reservation File & Audit Timeline"
         subtitle={`Administrative oversight for reference: ${booking?.bookingReference || bookingId || ''}`}

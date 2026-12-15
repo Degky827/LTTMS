@@ -11,7 +11,7 @@ export default function ForbiddenPage() {
 
   const getPortalHome = () => {
     if (!user) return '/'
-    if (user.role === 'admin' || user.role === 'super_admin' || user.role === 'support') {
+    if (user.role === 'admin') {
       return '/admin/dashboard'
     }
     if (user.role === 'vendor') {

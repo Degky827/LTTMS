@@ -43,12 +43,12 @@ export default function VendorAvailabilityPage() {
         setLoadingServices(true)
         const profileRes = await vendorService.getMyProfile()
         if (profileRes.success && profileRes.data) {
-          const sRes = await vendorServiceManagement.getMyServices(profileRes.data._id)
+          const sRes = await vendorServiceManagement.getMyServices(profileRes.data._id || (profileRes.data as any).id)
           if (sRes.success && sRes.data?.length > 0) {
             setServices(sRes.data)
-            const targetId = queryServiceId && sRes.data.some((s) => s._id === queryServiceId)
+            const targetId = queryServiceId && sRes.data.some((s) => (s._id || (s as any).id) === queryServiceId)
               ? queryServiceId
-              : sRes.data[0]._id
+              : (sRes.data[0]._id || (sRes.data[0] as any).id)
             setSelectedServiceId(targetId)
           }
         }
@@ -168,7 +168,7 @@ export default function VendorAvailabilityPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Availability & Scheduling">
         <div className="space-y-6">
           {/* Service Selector Header */}
@@ -193,7 +193,7 @@ export default function VendorAvailabilityPage() {
                   className="px-3 py-2 border border-border rounded-lg bg-surface text-text-primary text-sm font-medium focus:outline-none focus:ring-2 focus:ring-secondary-500"
                 >
                   {services.map((s) => (
-                    <option key={s._id} value={s._id}>
+                    <option key={s._id || (s as any).id} value={s._id || (s as any).id}>
                       {s.title} ({s.price} {s.currency})
                     </option>
                   ))}

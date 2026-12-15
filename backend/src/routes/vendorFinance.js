@@ -8,7 +8,7 @@ const router = express.Router();
 
 // All vendor finance routes require authentication and vendor/admin authorization
 router.use(protect);
-router.use(authorize('vendor', 'admin', 'super_admin'));
+router.use(authorize('vendor', 'admin'));
 
 /**
  * @openapi

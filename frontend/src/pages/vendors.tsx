@@ -131,7 +131,7 @@ export default function VendorsDirectoryPage() {
                   {t('footer.becomeVendor', 'Become a Certified Vendor')}
                 </Button>
               </Link>
-              <Link href="/vendor/login">
+              <Link href="/login">
                 <Button variant="outline" size="md">
                   {t('footer.vendorPortal', 'Vendor Partner Portal')}
                 </Button>

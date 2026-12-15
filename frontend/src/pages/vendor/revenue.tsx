@@ -112,7 +112,7 @@ export default function VendorRevenuePage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Revenue & Settlements">
         <div className="space-y-6">
           {/* Top Balance Highlights */}
@@ -220,7 +220,7 @@ export default function VendorRevenuePage() {
                     </thead>
                     <tbody className="divide-y divide-border">
                       {transactions.map((tx) => (
-                        <tr key={tx._id} className="hover:bg-surface-muted/30 transition-colors">
+                        <tr key={tx._id || (tx as any).id} className="hover:bg-surface-muted/30 transition-colors">
                           <td className="py-3.5 px-4 text-xs text-text-secondary">
                             {new Date(tx.createdAt).toLocaleDateString()}{' '}
                             <span className="text-[10px] text-text-muted block">
@@ -314,7 +314,7 @@ export default function VendorRevenuePage() {
                     </thead>
                     <tbody className="divide-y divide-border">
                       {settlements.map((s) => (
-                        <tr key={s._id} className="hover:bg-surface-muted/30 transition-colors">
+                        <tr key={s._id || (s as any).id} className="hover:bg-surface-muted/30 transition-colors">
                           <td className="py-3.5 px-4 font-mono font-bold text-xs text-secondary-600">
                             {s.settlementReference}
                           </td>

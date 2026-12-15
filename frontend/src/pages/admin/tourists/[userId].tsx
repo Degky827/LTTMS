@@ -54,18 +54,30 @@ export default function AdminTouristDetailPage() {
     .reduce((sum, b) => sum + (b.totalAmount || 0), 0)
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Tourist Profile & Booking Records"
         subtitle={`Audit dossier for traveler account ID: ${userId || ''}`}
       >
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <Link href="/admin/tourists">
               <Button size="sm" variant="outline">
                 &larr; Back to Tourist Directory
               </Button>
             </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/admin/support">
+                <Button size="sm" variant="outline">
+                  Support &amp; Messages
+                </Button>
+              </Link>
+              <Link href="/tourist">
+                <Button size="sm" variant="primary">
+                  Open Tourist Portal
+                </Button>
+              </Link>
+            </div>
           </div>
 
           {loading ? (

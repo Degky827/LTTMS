@@ -45,7 +45,7 @@ export default function TouristReviewsPage() {
         title: 'Review Deleted',
         message: 'Your review has been removed.',
       })
-      setReviews((prev) => prev.filter((r) => r._id !== id))
+      setReviews((prev) => prev.filter((r) => (r._id || (r as any).id) !== id))
     } catch (err: any) {
       console.error('Failed to delete review:', err)
       addToast({
@@ -59,7 +59,7 @@ export default function TouristReviewsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>My Reviews & Feedback | LTTMS</title>
       </Head>
@@ -104,11 +104,12 @@ export default function TouristReviewsPage() {
         ) : (
           <div className="space-y-4">
             {reviews.map((rev) => {
+              const revId = rev._id || (rev as any).id
               const service = typeof rev.service === 'object' ? rev.service : null
               const serviceTitle = service?.title || 'Lake Tana Tour Experience'
 
               return (
-                <Card key={rev._id} bordered className="bg-white shadow-xs">
+                <Card key={revId} bordered className="bg-white shadow-xs">
                   <CardContent className="p-6">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                       <div className="space-y-2">
@@ -149,11 +150,11 @@ export default function TouristReviewsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={deletingId === rev._id}
-                          onClick={() => handleDelete(rev._id)}
+                          disabled={deletingId === revId}
+                          onClick={() => handleDelete(revId)}
                           className="text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
                         >
-                          {deletingId === rev._id ? 'Deleting...' : 'Delete Review'}
+                          {deletingId === revId ? 'Deleting...' : 'Delete Review'}
                         </Button>
                       </div>
                     </div>

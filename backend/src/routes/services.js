@@ -100,7 +100,7 @@ const {
 router
   .route('/')
   .get(optionalAuth, validate(serviceQuerySchema), getServices)
-  .post(protect, authorize('vendor', 'admin', 'super_admin'), requireApprovedVendor, validate(createServiceSchema), createService);
+  .post(protect, authorize('vendor', 'admin'), requireApprovedVendor, validate(createServiceSchema), createService);
 
 /**
  * @openapi
@@ -143,8 +143,8 @@ router
 router
   .route('/:id')
   .get(optionalAuth, getService)
-  .patch(protect, authorize('vendor', 'admin', 'super_admin'), requireApprovedVendor, validate(updateServiceSchema), updateService)
-  .delete(protect, authorize('vendor', 'admin', 'super_admin'), requireApprovedVendor, deleteService);
+  .patch(protect, authorize('vendor', 'admin'), requireApprovedVendor, validate(updateServiceSchema), updateService)
+  .delete(protect, authorize('vendor', 'admin'), requireApprovedVendor, deleteService);
 
 // ==================== WORKFLOW LIFECYCLE ====================
 
@@ -257,11 +257,11 @@ router
  *         description: Featured status updated
  */
 router.post('/:id/submit', protect, authorize('vendor'), submitService);
-router.patch('/:id/approve', protect, authorize('admin', 'super_admin'), approveService);
-router.patch('/:id/reject', protect, authorize('admin', 'super_admin'), validate(serviceModerationSchema), rejectService);
-router.patch('/:id/publish', protect, authorize('vendor', 'admin', 'super_admin'), publishService);
-router.patch('/:id/archive', protect, authorize('vendor', 'admin', 'super_admin'), archiveService);
-router.patch('/:id/feature', protect, authorize('admin', 'super_admin'), featureService);
+router.patch('/:id/approve', protect, authorize('admin'), approveService);
+router.patch('/:id/reject', protect, authorize('admin'), validate(serviceModerationSchema), rejectService);
+router.patch('/:id/publish', protect, authorize('vendor', 'admin'), publishService);
+router.patch('/:id/archive', protect, authorize('vendor', 'admin'), archiveService);
+router.patch('/:id/feature', protect, authorize('admin'), featureService);
 
 // ==================== MEDIA & GALLERY ====================
 
@@ -367,10 +367,10 @@ router.patch('/:id/feature', protect, authorize('admin', 'super_admin'), feature
  *       200:
  *         description: Image deleted
  */
-router.post('/:id/images', protect, authorize('vendor', 'admin', 'super_admin'), validate(serviceImageSchema), addServiceImage);
-router.patch('/:id/images/reorder', protect, authorize('vendor', 'admin', 'super_admin'), validate(serviceImageReorderSchema), reorderServiceImages);
-router.patch('/:id/images/:imageId', protect, authorize('vendor', 'admin', 'super_admin'), validate(serviceImageUpdateSchema), updateServiceImage);
-router.delete('/:id/images/:imageId', protect, authorize('vendor', 'admin', 'super_admin'), deleteServiceImage);
+router.post('/:id/images', protect, authorize('vendor', 'admin'), validate(serviceImageSchema), addServiceImage);
+router.patch('/:id/images/reorder', protect, authorize('vendor', 'admin'), validate(serviceImageReorderSchema), reorderServiceImages);
+router.patch('/:id/images/:imageId', protect, authorize('vendor', 'admin'), validate(serviceImageUpdateSchema), updateServiceImage);
+router.delete('/:id/images/:imageId', protect, authorize('vendor', 'admin'), deleteServiceImage);
 
 // ==================== PRICING & AVAILABILITY ====================
 
@@ -417,7 +417,7 @@ router.delete('/:id/images/:imageId', protect, authorize('vendor', 'admin', 'sup
 router
   .route('/:id/pricing')
   .get(getServicePricing)
-  .put(protect, authorize('vendor', 'admin', 'super_admin'), validate(servicePricingSchema), updateServicePricing);
+  .put(protect, authorize('vendor', 'admin'), validate(servicePricingSchema), updateServicePricing);
 
 /**
  * @openapi
@@ -489,6 +489,6 @@ router.get('/:id/availability/check', checkQuickAvailability);
 router
   .route('/:id/availability')
   .get(getServiceAvailability)
-  .put(protect, authorize('vendor', 'admin', 'super_admin'), validate(serviceAvailabilitySchema), updateServiceAvailability);
+  .put(protect, authorize('vendor', 'admin'), validate(serviceAvailabilitySchema), updateServiceAvailability);
 
 module.exports = router;

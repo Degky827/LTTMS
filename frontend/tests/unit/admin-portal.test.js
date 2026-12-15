@@ -2,40 +2,25 @@ const { describe, it } = require('node:test')
 const assert = require('node:assert')
 
 describe('LTTMS Administration Portal Unit Tests', () => {
-  describe('RBAC Hierarchy & Privilege Escalation Guards', () => {
-    it('Allows super_admin to assign administrative roles (admin, super_admin)', () => {
-      const callerRole = 'super_admin'
-      const targetNewRole = 'admin'
-
-      const isAllowed = callerRole === 'super_admin'
-      assert.strictEqual(isAllowed, true, 'Super Admin must have privilege to promote admins')
-    })
-
-    it('Forbids regular admin from modifying super_admin accounts', () => {
+  describe('RBAC Hierarchy & Single Admin Authority', () => {
+    it('Allows unified admin to assign platform roles (tourist, vendor, admin)', () => {
       const callerRole = 'admin'
-      const targetUserCurrentRole = 'super_admin'
+      const allowedRoles = ['tourist', 'vendor', 'admin']
 
-      const canModify = callerRole === 'super_admin' || targetUserCurrentRole !== 'super_admin'
-      assert.strictEqual(canModify, false, 'Regular admin must be blocked from altering super_admin accounts')
+      const isAllowed = callerRole === 'admin' && allowedRoles.includes('vendor')
+      assert.strictEqual(isAllowed, true, 'Admin must have privilege to assign platform roles')
     })
 
-    it('Forbids regular admin from promoting users to admin or super_admin', () => {
-      const callerRole = 'admin'
-      const targetNewRole = 'admin'
-
-      const canPromote = callerRole === 'super_admin' || !['admin', 'super_admin'].includes(targetNewRole)
-      assert.strictEqual(canPromote, false, 'Regular admin cannot perform privilege escalation to admin')
+    it('Rejects legacy super_admin and support roles', () => {
+      const activeRoles = ['tourist', 'vendor', 'admin']
+      assert.strictEqual(activeRoles.includes('super_admin'), false)
+      assert.strictEqual(activeRoles.includes('support'), false)
     })
 
-    it('Confines support staff to customer tickets and blocks financial operations', () => {
-      const rolePermissions = {
-        support: ['support.read', 'support.reply', 'support.internal_notes'],
-        admin: ['support.*', 'finance.*', 'vendor.verify', 'service.moderate'],
-        super_admin: ['*'],
-      }
-
-      assert.strictEqual(rolePermissions.support.includes('support.internal_notes'), true)
-      assert.strictEqual(rolePermissions.support.includes('finance.*'), false, 'Support staff must not have financial access')
+    it('Forbids non-admin roles from accessing admin operations', () => {
+      const callerRole = 'vendor'
+      const canAssign = callerRole === 'admin'
+      assert.strictEqual(canAssign, false, 'Non-admin cannot perform role assignment')
     })
   })
 
@@ -115,34 +100,31 @@ describe('LTTMS Administration Portal Unit Tests', () => {
   })
 
   describe('Administration Portal Navigation Architecture', () => {
-    it('Contains all enterprise administrative routes across 5 functional domains', () => {
+    it('Contains all organized administrative routes across 6 functional domains', () => {
       const expectedAdminRoutes = [
         '/admin/dashboard',
-        '/admin/analytics',
-        '/admin/services',
-        '/admin/services/moderation',
-        '/admin/bookings',
+        '/admin/tourists',
         '/admin/vendors',
         '/admin/vendors/verification',
-        '/admin/eco-badges',
+        '/admin/destinations',
+        '/admin/categories',
+        '/admin/services',
+        '/admin/bookings',
         '/admin/payments',
-        '/admin/commissions',
-        '/admin/commissions/configuration',
         '/admin/refunds',
-        '/admin/tourists',
+        '/admin/commissions',
+        '/admin/fraud-monitoring',
+        '/admin/eco-badges',
         '/admin/reviews',
-        '/admin/complaints',
-        '/admin/support',
-        '/admin/support-agents',
         '/admin/reports',
         '/admin/audit-logs',
-        '/admin/users',
-        '/admin/roles',
-        '/admin/permissions',
+        '/admin/notifications',
+        '/admin/privacy-requests',
         '/admin/settings',
+        '/admin/profile',
       ]
 
-      assert.ok(expectedAdminRoutes.length >= 20, 'Admin portal must contain at least 20 dedicated operational routes')
+      assert.strictEqual(expectedAdminRoutes.length, 20, 'Admin portal must contain all 20 organized navigation routes')
       expectedAdminRoutes.forEach((route) => {
         assert.ok(route.startsWith('/admin'), `Route ${route} must be under /admin hierarchy`)
       })

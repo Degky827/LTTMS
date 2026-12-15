@@ -10,8 +10,8 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import { apiClient } from '@/lib/api/client'
 import { API_ENDPOINTS } from '@/lib/api/endpoints'
 import { validateEmail, validatePassword } from '@/lib/validation/authValidation'
-import { getPostLoginRedirect } from '@/lib/auth/route-access'
-import { UserRole } from '@/types/user'
+import { canAccessRoute, getPostLoginRedirect } from '@/lib/auth/route-access'
+import { User, UserRole } from '@/types/user'
 
 export default function LoginPage() {
   const { login, refreshSession, sessionExpired, clearSessionExpired } = useAuth()
@@ -45,13 +45,24 @@ export default function LoginPage() {
     return emailOk && passwordOk
   }
 
-  const handleRoleRedirect = (userRole: string) => {
+  const handleRoleRedirect = (loggedInUser: User) => {
     clearSessionExpired()
-    if (redirect && typeof redirect === 'string') {
-      router.push(redirect)
-      return
+    if (
+      redirect &&
+      typeof redirect === 'string' &&
+      redirect.startsWith('/') &&
+      !redirect.startsWith('//')
+    ) {
+      const targetPath = redirect.split('?')[0]
+      const isCrossPortalRedirectForAdmin =
+        loggedInUser.role === 'admin' &&
+        (targetPath.startsWith('/vendor') || targetPath.startsWith('/tourist'))
+      if (!isCrossPortalRedirectForAdmin && canAccessRoute(loggedInUser, targetPath).allowed) {
+        router.push(redirect)
+        return
+      }
     }
-    router.push(getPostLoginRedirect(userRole as UserRole))
+    router.push(getPostLoginRedirect(loggedInUser.role as UserRole))
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -66,7 +77,7 @@ export default function LoginPage() {
       if (result.requiresTwoFactor) {
         setTwoFactor({ token: result.twoFactorToken || '' })
       } else if (result.user) {
-        handleRoleRedirect(result.user.role)
+        handleRoleRedirect(result.user)
       }
     } catch (err: any) {
       const isNetwork =
@@ -112,7 +123,7 @@ export default function LoginPage() {
         { headers: { 'x-cookie-auth': 'true' } }
       )
       await refreshSession()
-      handleRoleRedirect(res.user.role)
+      handleRoleRedirect(res.user)
     } catch (err: any) {
       setError(err.response?.data?.message || t('auth.invalidCredentials'))
     } finally {
@@ -253,16 +264,6 @@ export default function LoginPage() {
                   className="font-semibold text-lake hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake rounded"
                 >
                   {t('auth.createOne', 'Create one')}
-                </Link>
-              </span>
-
-              <span>
-                {t('auth.areYouVendor', 'Are you a vendor?')}{' '}
-                <Link
-                  href="/vendor/login"
-                  className="font-semibold text-eco hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-eco rounded"
-                >
-                  {t('auth.vendorPortalLink', 'Vendor Portal Login')}
                 </Link>
               </span>
             </div>

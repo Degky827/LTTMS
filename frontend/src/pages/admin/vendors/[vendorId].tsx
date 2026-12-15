@@ -8,8 +8,9 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { adminVendorService } from '@/features/admin/services/adminVendorService'
-import { AdminVendor } from '@/features/admin/types'
+import { AdminVendor, AdminVendorDocument } from '@/features/admin/types'
 import { useToast } from '@/contexts/ToastContext'
+import { apiClient } from '@/lib/api/client'
 
 export default function AdminVendorDetailPage() {
   const router = useRouter()
@@ -31,6 +32,54 @@ export default function AdminVendorDetailPage() {
   const [targetStatus, setTargetStatus] = useState<any>('approved')
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null)
+
+  const handleViewDocument = async (doc: AdminVendorDocument) => {
+    if (!doc.id) {
+      if (doc.url && doc.url.startsWith('http')) {
+        window.open(doc.url, '_blank', 'noopener,noreferrer')
+      } else {
+        toast.error('Document ID is missing for secure download')
+      }
+      return
+    }
+
+    setDownloadingDocId(doc.id)
+    try {
+      const base = apiClient.getBaseURL().replace(/\/+$/, '')
+      const response = await fetch(`${base}/vendors/verification/documents/${doc.id}/download`, {
+        method: 'GET',
+        credentials: 'include',
+      })
+      if (!response.ok) {
+        let errMsg = `Download failed (${response.status})`
+        try {
+          const errJson = await response.json()
+          if (errJson?.message) errMsg = errJson.message
+        } catch {
+          // ignore
+        }
+        throw new Error(errMsg)
+      }
+      const contentType = response.headers.get('content-type') || ''
+      if (contentType.includes('application/json')) {
+        const payload = await response.json()
+        const signedUrl = payload?.data?.url || payload?.url
+        if (signedUrl) {
+          window.open(signedUrl, '_blank', 'noopener,noreferrer')
+          return
+        }
+      }
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      window.open(objectUrl, '_blank', 'noopener,noreferrer')
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+    } catch (err: any) {
+      toast.error(err.message || 'Unable to open KYC document')
+    } finally {
+      setDownloadingDocId(null)
+    }
+  }
 
   const loadVendor = async () => {
     if (!vendorId) return
@@ -101,18 +150,35 @@ export default function AdminVendorDetailPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Vendor Business Dossier"
         subtitle={`Business verification & performance file for ID: ${vendorId || ''}`}
       >
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <Link href="/admin/vendors">
               <Button size="sm" variant="outline">
                 &larr; Back to Vendors
               </Button>
             </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/admin/vendors/verification">
+                <Button size="sm" variant="outline">
+                  KYC Verification Queue
+                </Button>
+              </Link>
+              <Link href="/admin/support">
+                <Button size="sm" variant="outline">
+                  Support &amp; Messages
+                </Button>
+              </Link>
+              <Link href="/vendor/dashboard">
+                <Button size="sm" variant="primary">
+                  Open Vendor Portal
+                </Button>
+              </Link>
+            </div>
           </div>
 
           {loading ? (
@@ -229,31 +295,136 @@ export default function AdminVendorDetailPage() {
                 </Card>
               </div>
 
-              {/* KYC Compliance Documents */}
-              <Card className="p-5">
-                <h3 className="text-sm font-bold text-lake-deep mb-3">Submitted Verification Documents</h3>
-                {!vendorData.vendor.documents || vendorData.vendor.documents.length === 0 ? (
-                  <p className="text-xs text-text-muted">No uploaded documents on record.</p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {vendorData.vendor.documents.map((doc, idx) => (
-                      <div key={idx} className="p-3 rounded-lg border border-border bg-surface-elevated">
-                        <p className="text-xs font-bold text-lake-deep">{doc.name || doc.type}</p>
-                        <span className="text-[10px] text-text-muted uppercase font-mono block mb-2">
-                          {doc.type}
-                        </span>
-                        {doc.url && (
-                          <a
-                            href={doc.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs font-semibold text-lake-teal hover:underline"
+              {/* KYC Compliance & Application Details */}
+              <Card className="p-5 space-y-4">
+                <h3 className="text-sm font-bold text-lake-deep">Application &amp; KYC Details</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+                  <div>
+                    <span className="text-text-muted block text-[11px]">Business Type</span>
+                    <span className="font-semibold text-text-primary capitalize">
+                      {((vendorData.vendor as any).businessType || 'Not specified').replace('_', ' ')}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-text-muted block text-[11px]">TIN (Masked)</span>
+                    <span className="font-mono font-semibold text-text-primary">
+                      {(vendorData.vendor as any).tinMasked || 'Not provided'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-text-muted block text-[11px]">Owner ID</span>
+                    <span className="font-semibold text-text-primary uppercase">
+                      {(vendorData.vendor as any).ownerIdType
+                        ? `${String((vendorData.vendor as any).ownerIdType).replace('_', ' ')}${(vendorData.vendor as any).ownerIdLast4 ? ` (••${(vendorData.vendor as any).ownerIdLast4})` : ''}`
+                        : 'Not provided'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-text-muted block text-[11px]">KYC Status</span>
+                    <span className="font-semibold text-lake-deep capitalize">
+                      {((vendorData.vendor as any).verificationStatus || vendorData.vendor.status || 'draft').replace('_', ' ')}
+                    </span>
+                  </div>
+                  {(vendorData.vendor as any).subCity && (
+                    <div>
+                      <span className="text-text-muted block text-[11px]">Sub-City / Kebele</span>
+                      <span className="font-semibold text-text-primary">
+                        {(vendorData.vendor as any).subCity}
+                        {(vendorData.vendor as any).kebele ? `, Kebele ${(vendorData.vendor as any).kebele}` : ''}
+                      </span>
+                    </div>
+                  )}
+                  {(vendorData.vendor as any).tradeLicenseMasked && (
+                    <div>
+                      <span className="text-text-muted block text-[11px]">Trade License</span>
+                      <span className="font-mono font-semibold text-text-primary">
+                        {(vendorData.vendor as any).tradeLicenseMasked}
+                      </span>
+                    </div>
+                  )}
+                  {(vendorData.vendor as any).tourismLicenseMasked && (
+                    <div>
+                      <span className="text-text-muted block text-[11px]">Tourism License</span>
+                      <span className="font-mono font-semibold text-text-primary">
+                        {(vendorData.vendor as any).tourismLicenseMasked}
+                      </span>
+                    </div>
+                  )}
+                  {(vendorData.vendor as any).submittedAt && (
+                    <div>
+                      <span className="text-text-muted block text-[11px]">Submitted On</span>
+                      <span className="font-semibold text-text-primary">
+                        {new Date((vendorData.vendor as any).submittedAt).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-3 border-t border-border">
+                  <h4 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-3">
+                    Submitted Verification Documents ({vendorData.vendor.documents?.length || 0})
+                  </h4>
+                  {!vendorData.vendor.documents || vendorData.vendor.documents.length === 0 ? (
+                    <p className="text-xs text-text-muted">No uploaded documents on record.</p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                      {vendorData.vendor.documents.map((doc, idx) => (
+                        <div
+                          key={doc.id || idx}
+                          className="p-3 rounded-lg border border-border bg-surface-elevated flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-lake-deep truncate">
+                              {doc.originalFilename || doc.name || doc.documentType || doc.type}
+                            </p>
+                            <span className="text-[10px] text-text-muted uppercase font-mono block">
+                              {doc.documentType || doc.type}
+                              {doc.status ? ` • ${doc.status}` : ''}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleViewDocument(doc)}
+                            disabled={downloadingDocId === doc.id}
+                            className="text-xs font-semibold text-lake-teal hover:underline shrink-0 disabled:opacity-50"
                           >
-                            View Document ↗
-                          </a>
-                        )}
-                      </div>
-                    ))}
+                            {downloadingDocId === doc.id ? 'Opening...' : 'View / Download'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {(vendorData.vendor as any).verificationHistory?.length > 0 && (
+                  <div className="pt-3 border-t border-border">
+                    <h4 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-2">
+                      KYC Decision History ({(vendorData.vendor as any).verificationHistory.length})
+                    </h4>
+                    <div className="space-y-2">
+                      {(vendorData.vendor as any).verificationHistory.map((item: any) => (
+                        <div
+                          key={item.id}
+                          className="p-2.5 rounded-lg border border-border bg-surface-elevated text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1"
+                        >
+                          <div>
+                            <span className="font-semibold text-lake-deep uppercase">{item.action}</span>
+                            {item.previousStatus && item.newStatus && (
+                              <span className="text-text-muted ml-2">
+                                ({item.previousStatus} → {item.newStatus})
+                              </span>
+                            )}
+                            {(item.reason || item.notes) && (
+                              <p className="text-text-secondary mt-0.5">{item.reason || item.notes}</p>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-text-muted shrink-0">
+                            {item.actor?.name ? `${item.actor.name} • ` : ''}
+                            {new Date(item.createdAt).toLocaleString()}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </Card>

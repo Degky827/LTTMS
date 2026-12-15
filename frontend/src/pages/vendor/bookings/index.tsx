@@ -68,9 +68,10 @@ export default function VendorBookingsListPage() {
   }, [statusFilter, page])
 
   const handleConfirm = async (booking: VendorBooking) => {
-    setActionLoadingId(booking._id)
+    const bookingId = booking._id || (booking as any).id
+    setActionLoadingId(bookingId)
     try {
-      const res = await vendorBookingService.confirm(booking._id)
+      const res = await vendorBookingService.confirm(bookingId)
       if (res.success) {
         toast.success(`Booking ${booking.bookingReference} confirmed!`)
         loadBookings()
@@ -99,7 +100,7 @@ export default function VendorBookingsListPage() {
 
     setRejecting(true)
     try {
-      const res = await vendorBookingService.reject(bookingToReject._id, rejectReason.trim())
+      const res = await vendorBookingService.reject(bookingToReject._id || (bookingToReject as any).id, rejectReason.trim())
       if (res.success) {
         toast.success(`Booking ${bookingToReject.bookingReference} rejected and capacity released.`)
         setRejectModalOpen(false)
@@ -142,7 +143,7 @@ export default function VendorBookingsListPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['vendor']}>
+    <ProtectedRoute allowedRoles={['vendor', 'admin']}>
       <VendorLayout title="Reservation Management">
         <div className="space-y-6">
           {/* Header Stats */}
@@ -251,10 +252,12 @@ export default function VendorBookingsListPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {filteredBookings.map((b) => (
-                      <tr key={b._id} className="hover:bg-surface-muted/30 transition-colors">
+                    {filteredBookings.map((b) => {
+                      const bId = b._id || (b as any).id
+                      return (
+                      <tr key={bId} className="hover:bg-surface-muted/30 transition-colors">
                         <td className="py-3.5 px-4 font-mono font-bold text-xs text-secondary-600">
-                          <Link href={`/vendor/bookings/${b._id}`} className="hover:underline">
+                          <Link href={`/vendor/bookings/${bId}`} className="hover:underline">
                             {b.bookingReference}
                           </Link>
                         </td>
@@ -264,8 +267,8 @@ export default function VendorBookingsListPage() {
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
-                          <div className="font-semibold text-text-primary text-xs">{b.user?.name || 'Guest'}</div>
-                          <div className="text-[11px] text-text-muted">{b.user?.phone || b.user?.email}</div>
+                          <div className="font-semibold text-text-primary text-xs">{b.user?.name || (b as any).guestName || 'Guest'}</div>
+                          <div className="text-[11px] text-text-muted">{b.user?.phone || b.user?.email || (b as any).guestEmail || (b as any).guestPhone}</div>
                         </td>
                         <td className="py-3.5 px-4 text-xs text-text-secondary">
                           {new Date(b.date).toLocaleDateString()}
@@ -293,7 +296,7 @@ export default function VendorBookingsListPage() {
                                   size="sm"
                                   variant="primary"
                                   onClick={() => handleConfirm(b)}
-                                  isLoading={actionLoadingId === b._id}
+                                  isLoading={actionLoadingId === bId}
                                 >
                                   Accept
                                 </Button>
@@ -306,7 +309,7 @@ export default function VendorBookingsListPage() {
                                 </Button>
                               </>
                             )}
-                            <Link href={`/vendor/bookings/${b._id}`}>
+                            <Link href={`/vendor/bookings/${bId}`}>
                               <Button size="sm" variant="ghost">
                                 Details
                               </Button>
@@ -314,7 +317,8 @@ export default function VendorBookingsListPage() {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
