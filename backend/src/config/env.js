@@ -45,8 +45,16 @@ const envSchema = z.object({
   // Logging
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
-  // Private KYC Storage Driver ('local' or 's3')
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  // Private KYC Storage Driver ('local', 's3', or 'upstash')
+  STORAGE_DRIVER: z.enum(['local', 's3', 'upstash']).default('local'),
+  UPSTASH_BLOB_TOKEN: z.string().optional().default(''),
+  DATA_ENCRYPTION_KEY: z.string().optional().default(''),
+  OTP_PEPPER: z.string().optional().default(''),
+  TELEGRAM_WEBHOOK_SECRET: z.string().optional().default(''),
+  IN_COUNTRY_HOSTING: z.preprocess(
+    (v) => (typeof v === 'string' ? ['true', '1', 'yes'].includes(v.trim().toLowerCase()) : Boolean(v)),
+    z.boolean()
+  ).default(false),
   S3_ENDPOINT: z.string().optional().default(''),
   S3_REGION: z.string().optional().default(''),
   S3_BUCKET: z.string().optional().default(''),
@@ -84,7 +92,7 @@ function loadConfig(env = process.env, throwOnError = false) {
 
   const parsed = result.data;
 
-  // In production, enforce stronger secret length
+  // In production, enforce stronger secret length & in-country hosting compliance (Proclamation 1321/2024)
   if (parsed.NODE_ENV === 'production') {
     if (!parsed.JWT_SECRET || parsed.JWT_SECRET.length < 32 || parsed.JWT_SECRET.includes('default-dev-secret')) {
       const msg = '[Config Error] Production requires a secure JWT_SECRET of at least 32 characters.';
@@ -94,6 +102,61 @@ function loadConfig(env = process.env, throwOnError = false) {
       console.error(msg);
       process.exit(1);
     }
+
+    if (!parsed.DATA_ENCRYPTION_KEY || parsed.DATA_ENCRYPTION_KEY.length < 32 || parsed.DATA_ENCRYPTION_KEY.includes('dev-only')) {
+      const msg = '[Config Error] Production requires a secure DATA_ENCRYPTION_KEY of at least 32 characters.';
+      if (throwOnError || process.env.NODE_ENV === 'test') {
+        throw new Error(msg);
+      }
+      console.error(msg);
+      process.exit(1);
+    }
+
+    if (!parsed.OTP_PEPPER || parsed.OTP_PEPPER.length < 32) {
+      const msg = '[Config Error] Production requires OTP_PEPPER (at least 32 characters, no code default).';
+      if (throwOnError || process.env.NODE_ENV === 'test') {
+        throw new Error(msg);
+      }
+      console.error(msg);
+      process.exit(1);
+    }
+
+    if (!parsed.TELEGRAM_WEBHOOK_SECRET || parsed.TELEGRAM_WEBHOOK_SECRET.length < 32) {
+      const msg = '[Config Error] Production requires TELEGRAM_WEBHOOK_SECRET (at least 32 characters, no code default).';
+      if (throwOnError || process.env.NODE_ENV === 'test') {
+        throw new Error(msg);
+      }
+      console.error(msg);
+      process.exit(1);
+    }
+
+    const dbHost = String(parsed.DATABASE_URL || '').toLowerCase();
+    const s3Host = String(parsed.S3_ENDPOINT || '').toLowerCase();
+    const usesForeignDevProvider =
+      parsed.STORAGE_DRIVER === 'upstash' ||
+      dbHost.includes('neon.tech') ||
+      dbHost.includes('upstash.io') ||
+      s3Host.includes('upstash.io');
+
+    if (!parsed.IN_COUNTRY_HOSTING || usesForeignDevProvider) {
+      const msg =
+        '[Config Error] Production refuses to start without IN_COUNTRY_HOSTING=true and in-country DB/storage (Neon/Upstash are dev-only).';
+      if (throwOnError || process.env.NODE_ENV === 'test') {
+        throw new Error(msg);
+      }
+      console.error(msg);
+      process.exit(1);
+    }
+  }
+
+  // Fail fast at startup if STORAGE_DRIVER=upstash and UPSTASH_BLOB_TOKEN is missing
+  if (parsed.STORAGE_DRIVER === 'upstash' && (!parsed.UPSTASH_BLOB_TOKEN || String(parsed.UPSTASH_BLOB_TOKEN).trim() === '')) {
+    const msg = '[Config Error] STORAGE_DRIVER=upstash requires UPSTASH_BLOB_TOKEN.';
+    if (throwOnError || process.env.NODE_ENV === 'test' || env.NODE_ENV === 'test') {
+      throw new Error(msg);
+    }
+    console.error(msg);
+    process.exit(1);
   }
 
   // Fail fast at startup if STORAGE_DRIVER=s3 and required S3 vars are missing (never log secrets)
