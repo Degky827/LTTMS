@@ -1,5 +1,6 @@
 const { prisma } = require('../config/database');
 const { transitionBookingStatus } = require('../services/bookingStateMachine');
+const { createNotification } = require('../services/notificationService');
 
 /**
  * Helper to resolve authenticated vendor profile
@@ -124,6 +125,19 @@ exports.confirmVendorBooking = async (req, res) => {
       io.to('admin').emit('booking:update', updatedBooking);
     }
 
+    if (booking.userId) {
+      createNotification({
+        recipientId: booking.userId,
+        type: 'booking_confirmed',
+        title: 'Reservation Confirmed',
+        message: `${vendor.businessName || 'Your tour operator'} confirmed booking #${booking.bookingReference}.`,
+        relatedEntityType: 'Booking',
+        relatedEntityId: booking.id,
+        metadata: { bookingId: booking.id, bookingReference: booking.bookingReference },
+        io
+      }).catch(() => {});
+    }
+
     res.status(200).json({
       success: true,
       message: 'Booking successfully confirmed',
@@ -168,6 +182,19 @@ exports.rejectVendorBooking = async (req, res) => {
     if (io) {
       io.to(`user:${booking.userId}`).emit('booking:update', updatedBooking);
       io.to('admin').emit('booking:update', updatedBooking);
+    }
+
+    if (booking.userId) {
+      createNotification({
+        recipientId: booking.userId,
+        type: 'booking_rejected',
+        title: 'Reservation Declined',
+        message: `${vendor.businessName || 'The operator'} declined booking #${booking.bookingReference}: ${rejectionReason}`,
+        relatedEntityType: 'Booking',
+        relatedEntityId: booking.id,
+        metadata: { bookingId: booking.id, bookingReference: booking.bookingReference, reason: rejectionReason },
+        io
+      }).catch(() => {});
     }
 
     res.status(200).json({
