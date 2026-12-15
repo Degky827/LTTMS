@@ -83,6 +83,8 @@ test('HOSTING GUARD: refuses production startup without IN_COUNTRY_HOSTING=true 
     NODE_ENV: 'production',
     JWT_SECRET: 'prod-jwt-secret-key-at-least-32-characters-long',
     DATA_ENCRYPTION_KEY: 'prod-aes-encryption-key-at-least-32-chars!',
+    OTP_PEPPER: 'prod-otp-pepper-key-at-least-32-characters-long',
+    TELEGRAM_WEBHOOK_SECRET: 'prod-telegram-webhook-secret-at-least-32-chars!',
     DATABASE_URL: 'postgresql://lttms:pass@db.ethiopia.local:5432/lttms',
     STORAGE_DRIVER: 'local',
     IN_COUNTRY_HOSTING: 'true'
