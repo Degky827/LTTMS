@@ -81,10 +81,10 @@ router.post('/guest/:id/cancel', guestBookingLimiter, validate(guestCancelBookin
 
 router
   .route('/')
-  .get(protect, authorize('admin', 'super_admin'), getBookings)
+  .get(protect, authorize('admin'), getBookings)
   .post(
     protect,
-    authorize('tourist', 'admin', 'super_admin'),
+    authorize('tourist', 'admin'),
     requirePermission('bookings:create:own'),
     validate(createBookingSchema),
     createBooking
@@ -111,8 +111,8 @@ router
  *       200:
  *         description: Tourist reservation history
  */
-router.get('/user', protect, authorize('tourist', 'admin', 'super_admin'), getUserBookings);
-router.get('/my', protect, authorize('tourist', 'admin', 'super_admin'), getUserBookings);
+router.get('/user', protect, authorize('tourist', 'admin'), getUserBookings);
+router.get('/my', protect, authorize('tourist', 'admin'), getUserBookings);
 
 /**
  * @openapi
@@ -135,7 +135,7 @@ router.get('/my', protect, authorize('tourist', 'admin', 'super_admin'), getUser
  *       404:
  *         description: Booking not found
  */
-router.get('/my/:id', protect, authorize('tourist', 'admin', 'super_admin'), getMyBookingById);
+router.get('/my/:id', protect, authorize('tourist', 'admin'), getMyBookingById);
 
 /**
  * @openapi
@@ -188,7 +188,7 @@ router.get('/reference/:reference', protect, getBookingByReference);
  *       400:
  *         description: Cancellation not permitted under current booking state
  */
-router.post('/:id/cancel', protect, authorize('tourist', 'admin', 'super_admin'), validate(cancelBookingSchema), cancelBooking);
+router.post('/:id/cancel', protect, authorize('tourist', 'admin'), validate(cancelBookingSchema), cancelBooking);
 
 /**
  * @openapi
@@ -241,12 +241,12 @@ router.get('/:id/history', protect, getBookingHistory);
  *       201:
  *         description: Refund request created and queued for administrative review
  */
-router.post('/:id/refund-requests', protect, authorize('tourist', 'admin', 'super_admin'), validate(refundRequestSchema), createBookingRefundRequest);
+router.post('/:id/refund-requests', protect, authorize('tourist', 'admin'), validate(refundRequestSchema), createBookingRefundRequest);
 
 // Backward-compatible individual booking routes
 router
   .route('/:id')
   .get(protect, getMyBookingById)
-  .put(protect, authorize('vendor', 'admin', 'super_admin'), validate(updateBookingSchema), updateBooking);
+  .put(protect, authorize('vendor', 'admin'), validate(updateBookingSchema), updateBooking);
 
 module.exports = router;

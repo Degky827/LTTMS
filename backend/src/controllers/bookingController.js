@@ -475,7 +475,7 @@ exports.lookupGuestBooking = async (req, res) => {
     res.status(200).json({
       success: true,
       data: safeBooking,
-      guestAccessToken: token ? guestAccessToken : undefined
+      guestAccessToken: guestAccessToken || undefined
     });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -584,7 +584,7 @@ exports.getBookingByReference = async (req, res) => {
 
     const userId = String(req.user.id || req.user._id);
     const isOwner = Boolean(booking.userId && booking.userId.toString() === userId);
-    const isAdmin = ['admin', 'super_admin', 'support'].includes(req.user.role);
+    const isAdmin = ['admin'].includes(req.user.role);
     let isVendorOwner = false;
 
     if (req.user.role === 'vendor') {
@@ -619,7 +619,7 @@ exports.cancelBooking = async (req, res) => {
 
     const userId = String(req.user.id || req.user._id);
     const isOwner = Boolean(booking.userId && booking.userId.toString() === userId);
-    const isAdmin = ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = ['admin'].includes(req.user.role);
 
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ success: false, message: 'Not authorized to cancel this booking' });
@@ -660,7 +660,7 @@ exports.getBookingHistory = async (req, res) => {
 
     const userId = String(req.user.id || req.user._id);
     const isOwner = Boolean(booking.userId && booking.userId.toString() === userId);
-    const isAdmin = ['admin', 'super_admin', 'support'].includes(req.user.role);
+    const isAdmin = ['admin'].includes(req.user.role);
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ success: false, message: 'Not authorized to access history' });
     }
