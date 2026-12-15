@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useAuth } from '@/contexts/AuthContext'
+import { useLanguage } from '@/contexts/LanguageContext'
 import { Logo } from '@/components/shared/Logo'
 import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher'
 import { Avatar } from '@/components/ui/Avatar'
@@ -12,6 +13,8 @@ import { vendorService } from '@/features/vendors/services/vendorService'
 import { Vendor } from '@/features/vendors/types'
 import { apiClient } from '@/lib/api/client'
 import { API_ENDPOINTS } from '@/lib/api/endpoints'
+import { getSocket, offSocketEvent } from '@/lib/socket'
+import { useToast } from '@/contexts/ToastContext'
 
 export interface VendorLayoutProps {
   children: React.ReactNode
@@ -21,6 +24,9 @@ export interface VendorLayoutProps {
 export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) => {
   const router = useRouter()
   const { user, logout } = useAuth()
+  const { language } = useLanguage()
+  const isAm = language === 'am'
+  const { toast } = useToast()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [vendor, setVendor] = useState<Vendor | null>(null)
   const [unreadCount, setUnreadCount] = useState<number>(0)
@@ -56,17 +62,41 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
       loadNotificationsCount()
     }
 
+    const socket = getSocket()
+    const handleNotification = (payload: any) => {
+      if (!mounted) return
+      setUnreadCount((c) => c + 1)
+      if (payload?.title) {
+        toast.info(`${payload.title}: ${payload.message || ''}`.trim())
+      }
+    }
+    const handleAnnouncement = (announcement: any) => {
+      if (!mounted) return
+      const target = String(announcement?.target || 'all').toLowerCase()
+      if (target === 'all' || target === 'vendor' || target === 'vendors') {
+        if (announcement?.title) {
+          toast.info(`📢 ${announcement.title}: ${announcement.message || ''}`.trim())
+        }
+      }
+    }
+    if (user && socket) {
+      socket.on('notification:new', handleNotification)
+      socket.on('announcement', handleAnnouncement)
+    }
+
     return () => {
       mounted = false
+      offSocketEvent('notification:new', handleNotification)
+      offSocketEvent('announcement', handleAnnouncement)
     }
-  }, [user])
+  }, [user, router.pathname])
 
   const navigationSections = [
     {
-      title: 'Operations',
+      title: isAm ? 'ኦፕሬሽኖች' : 'Operations',
       items: [
         {
-          label: 'Overview',
+          label: isAm ? 'አጠቃላይ እይታ' : 'Overview',
           href: '/vendor/dashboard',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -75,7 +105,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Reservations',
+          label: isAm ? 'ቦታ ማስያዣዎች' : 'Reservations',
           href: '/vendor/bookings',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -84,7 +114,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Services & Tours',
+          label: isAm ? 'አገልግሎቶች እና ጉብኝቶች' : 'Services & Tours',
           href: '/vendor/services',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -93,7 +123,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Availability Calendar',
+          label: isAm ? 'የተገኝነት ቀን መቁጠሪያ' : 'Availability Calendar',
           href: '/vendor/availability',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -102,7 +132,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Pricing & Tiers',
+          label: isAm ? 'ዋጋ እና ደረጃዎች' : 'Pricing & Tiers',
           href: '/vendor/pricing',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -111,7 +141,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Guest Directory',
+          label: isAm ? 'የእንግዶች ማውጫ' : 'Guest Directory',
           href: '/vendor/customers',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -122,10 +152,10 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
       ],
     },
     {
-      title: 'Finance & Ledger',
+      title: isAm ? 'ፋይናንስ እና መዝገብ' : 'Finance & Ledger',
       items: [
         {
-          label: 'Revenue & Payouts',
+          label: isAm ? 'ገቢ እና ክፍያዎች' : 'Revenue & Payouts',
           href: '/vendor/revenue',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -134,7 +164,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Commission Reports',
+          label: isAm ? 'የኮሚሽን ሪፖርቶች' : 'Commission Reports',
           href: '/vendor/commissions',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -145,10 +175,10 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
       ],
     },
     {
-      title: 'Reputation & Quality',
+      title: isAm ? 'ስም እና ጥራት' : 'Reputation & Quality',
       items: [
         {
-          label: 'Customer Reviews',
+          label: isAm ? 'የደንበኞች ግምገማዎች' : 'Customer Reviews',
           href: '/vendor/reviews',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -157,7 +187,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Eco-Tourism Badges',
+          label: isAm ? 'የኢኮ-ቱሪዝም ባጆች' : 'Eco-Tourism Badges',
           href: '/vendor/eco-badge',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -168,10 +198,10 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
       ],
     },
     {
-      title: 'Business & Compliance',
+      title: isAm ? 'ንግድ እና ተገዢነት' : 'Business & Compliance',
       items: [
         {
-          label: 'KYC Verification',
+          label: isAm ? 'የKYC ማረጋገጫ' : 'KYC Verification',
           href: '/vendor/verification',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -180,7 +210,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Business Profile',
+          label: isAm ? 'የንግድ መገለጫ' : 'Business Profile',
           href: '/vendor/profile',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -189,7 +219,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Support Tickets',
+          label: isAm ? 'የድጋፍ ትኬቶች' : 'Support Tickets',
           href: '/vendor/support',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -198,7 +228,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ),
         },
         {
-          label: 'Settings',
+          label: isAm ? 'ቅንብሮች' : 'Settings',
           href: '/vendor/settings',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -214,7 +244,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
   const userMenuItems = [
     {
       id: 'profile',
-      label: 'Business Profile',
+      label: isAm ? 'የንግድ መገለጫ' : 'Business Profile',
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -224,7 +254,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
     },
     {
       id: 'settings',
-      label: 'Settings & Security',
+      label: isAm ? 'ቅንብሮች እና ደህንነት' : 'Settings & Security',
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -235,7 +265,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
     },
     {
       id: 'logout',
-      label: 'Sign Out',
+      label: isAm ? 'ውጣ' : 'Sign Out',
       danger: true,
       icon: (
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -350,14 +380,22 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
           ))}
         </nav>
 
-        {/* Public Marketplace Quick Link */}
-        <div className="p-4 border-t border-primary-900">
+        {/* Public Marketplace & Admin Return Quick Links */}
+        <div className="p-4 border-t border-primary-900 space-y-2">
+          {(user?.role === 'admin') && (
+            <Link
+              href="/admin/dashboard"
+              className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg bg-amber-warm/20 hover:bg-amber-warm/30 text-amber-warm text-xs font-semibold border border-amber-warm/40 transition-colors"
+            >
+              <span>{isAm ? 'ወደ አስተዳዳሪ ፖርታል ተመለስ' : 'Return to Admin Portal'}</span>
+            </Link>
+          )}
           <Link
             href="/services"
             target="_blank"
             className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg bg-primary-900/70 hover:bg-primary-900 text-primary-200 text-xs font-medium transition-colors"
           >
-            <span>View Public Marketplace</span>
+            <span>{isAm ? 'የህዝብ ገበያ ቦታን ይመልከቱ' : 'View Public Marketplace'}</span>
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
             </svg>
@@ -380,7 +418,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
               </svg>
             </button>
             <h1 className="text-xl font-bold text-text-primary tracking-tight truncate">
-              {title || 'Vendor Portal'}
+              {title || (isAm ? 'የአቅራቢ ፖርታል' : 'Vendor Portal')}
             </h1>
           </div>
 
