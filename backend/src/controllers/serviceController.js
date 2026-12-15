@@ -58,7 +58,7 @@ function extractServiceData(body) {
 // @access  Public
 exports.getServices = async (req, res) => {
   try {
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 8, 1), 50);
     const skip = (page - 1) * limit;
@@ -76,7 +76,16 @@ exports.getServices = async (req, res) => {
       });
       where.vendorId = { in: approvedVendors.map(v => v.id) };
     } else {
-      if (req.query.status) where.status = req.query.status;
+      if (req.query.status) {
+        const st = String(req.query.status);
+        if (st === 'active') {
+          where.status = { in: ['published', 'approved'] };
+        } else if (st === 'pending') {
+          where.status = { in: ['pending', 'pending_review'] };
+        } else {
+          where.status = st;
+        }
+      }
       if (req.query.vendor) where.vendorId = String(req.query.vendor);
     }
 
@@ -194,7 +203,15 @@ exports.getServices = async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -225,7 +242,7 @@ exports.getService = async (req, res) => {
     }
 
     const userId = req.user ? String(req.user.id || req.user._id) : null;
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const isOwner = Boolean(userId && service.vendor?.userId === userId);
 
     if (!isAdmin && !isOwner) {
@@ -239,7 +256,15 @@ exports.getService = async (req, res) => {
       data: service
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -254,7 +279,7 @@ exports.createService = async (req, res) => {
       vendor = await prisma.vendor.findUnique({ where: { userId } });
     }
 
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
 
     if (!vendor && !isAdmin) {
       return res.status(401).json({ success: false, message: 'Only vendors can create services' });
@@ -306,7 +331,15 @@ exports.createService = async (req, res) => {
       data: service
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -322,7 +355,7 @@ exports.updateService = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -360,7 +393,15 @@ exports.updateService = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -376,7 +417,7 @@ exports.deleteService = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -397,7 +438,15 @@ exports.deleteService = async (req, res) => {
       data: {}
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -430,7 +479,15 @@ exports.submitService = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -478,7 +535,15 @@ exports.approveService = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -517,7 +582,15 @@ exports.rejectService = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -536,7 +609,7 @@ exports.publishService = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -563,7 +636,15 @@ exports.publishService = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -579,7 +660,7 @@ exports.archiveService = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -598,7 +679,15 @@ exports.archiveService = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -626,7 +715,15 @@ exports.featureService = async (req, res) => {
       data: updated
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -641,7 +738,7 @@ exports.addServiceImage = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -682,7 +779,15 @@ exports.addServiceImage = async (req, res) => {
       data: updated.gallery
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -695,7 +800,7 @@ exports.updateServiceImage = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -728,7 +833,15 @@ exports.updateServiceImage = async (req, res) => {
       data: updated.gallery
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -741,7 +854,7 @@ exports.deleteServiceImage = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -772,7 +885,15 @@ exports.deleteServiceImage = async (req, res) => {
       data: updated.gallery
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -785,7 +906,7 @@ exports.reorderServiceImages = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -811,7 +932,15 @@ exports.reorderServiceImages = async (req, res) => {
       data: updated.gallery
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -848,7 +977,15 @@ exports.getServicePricing = async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -861,7 +998,7 @@ exports.updateServicePricing = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -898,7 +1035,15 @@ exports.updateServicePricing = async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -945,7 +1090,15 @@ exports.getServiceAvailability = async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -961,7 +1114,15 @@ exports.getServiceAvailabilityCalendar = async (req, res) => {
       data: calendar
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -973,7 +1134,15 @@ exports.checkQuickAvailability = async (req, res) => {
       data: availability
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };
 
@@ -986,7 +1155,7 @@ exports.updateServiceAvailability = async (req, res) => {
     }
 
     const userId = String(req.user.id || req.user._id);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const vendor = await prisma.vendor.findUnique({ where: { userId } });
 
     if (!isAdmin && (!vendor || service.vendorId !== vendor.id)) {
@@ -1032,6 +1201,14 @@ exports.updateServiceAvailability = async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
+    const isConnErr =
+      ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+      String(err?.message || '').includes("Can't reach database server");
+    res.status(isConnErr ? 503 : 400).json({
+      success: false,
+      message: isConnErr
+        ? 'Database connection is temporarily unavailable. Please try again in a moment.'
+        : err.message
+    });
   }
 };

@@ -20,7 +20,7 @@ exports.getDestinations = async (req, res) => {
     const skip = (page - 1) * limit;
 
     const where = {};
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     if (!isAdmin) {
       where.status = 'published';
     } else if (req.query.status) {
@@ -97,7 +97,7 @@ exports.getDestination = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Destination not found' });
     }
 
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     if (!isAdmin && destination.status !== 'published') {
       return res.status(404).json({ success: false, message: 'Destination not found' });
     }
