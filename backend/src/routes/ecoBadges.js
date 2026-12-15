@@ -43,7 +43,7 @@ const {
 router
   .route('/')
   .get(optionalAuth, getEcoBadges)
-  .post(protect, authorize('admin', 'super_admin'), validate(createBadgeSchema), createEcoBadge);
+  .post(protect, authorize('admin'), validate(createBadgeSchema), createEcoBadge);
 
 /**
  * @openapi
@@ -91,7 +91,7 @@ router.get('/vendor/:id', getVendorEcoBadges);
  */
 router
   .route('/applications')
-  .get(protect, authorize('admin', 'super_admin'), getAdminBadgeApplications)
+  .get(protect, authorize('admin'), getAdminBadgeApplications)
   .post(protect, authorize('vendor'), validate(applyBadgeSchema), applyForEcoBadge);
 
 /**
@@ -129,7 +129,7 @@ router.get('/applications/me', protect, authorize('vendor'), getMyBadgeApplicati
  *       200:
  *         description: Badge awarded
  */
-router.patch('/applications/:id/approve', protect, authorize('admin', 'super_admin'), validate(reviewBadgeApplicationSchema), approveBadgeApplication);
+router.patch('/applications/:id/approve', protect, authorize('admin'), validate(reviewBadgeApplicationSchema), approveBadgeApplication);
 
 /**
  * @openapi
@@ -150,6 +150,6 @@ router.patch('/applications/:id/approve', protect, authorize('admin', 'super_adm
  *       200:
  *         description: Application rejected
  */
-router.patch('/applications/:id/reject', protect, authorize('admin', 'super_admin'), validate(reviewBadgeApplicationSchema), rejectBadgeApplication);
+router.patch('/applications/:id/reject', protect, authorize('admin'), validate(reviewBadgeApplicationSchema), rejectBadgeApplication);
 
 module.exports = router;

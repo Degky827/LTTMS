@@ -68,7 +68,7 @@ router.get('/requirements', getCategoryRequirements);
 router
   .route('/')
   .get(optionalAuth, validate(categoryQuerySchema), getCategories)
-  .post(protect, authorize('admin', 'super_admin'), validate(createCategorySchema), createCategory);
+  .post(protect, authorize('admin'), validate(createCategorySchema), createCategory);
 
 /**
  * @openapi
@@ -125,8 +125,8 @@ router
 router
   .route('/:id')
   .get(getCategory)
-  .patch(protect, authorize('admin', 'super_admin'), validate(updateCategorySchema), updateCategory)
-  .delete(protect, authorize('admin', 'super_admin'), deleteCategory);
+  .patch(protect, authorize('admin'), validate(updateCategorySchema), updateCategory)
+  .delete(protect, authorize('admin'), deleteCategory);
 
 /**
  * @openapi
@@ -147,6 +147,6 @@ router
  *       200:
  *         description: Category status toggled
  */
-router.patch('/:id/status', protect, authorize('admin', 'super_admin'), toggleCategoryStatus);
+router.patch('/:id/status', protect, authorize('admin'), toggleCategoryStatus);
 
 module.exports = router;

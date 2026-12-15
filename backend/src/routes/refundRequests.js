@@ -27,7 +27,7 @@ router.use(protect);
  *       200:
  *         description: List of submitted refund requests
  */
-router.get('/my', authorize('tourist', 'admin', 'super_admin'), getMyRefundRequests);
+router.get('/my', authorize('tourist', 'admin'), getMyRefundRequests);
 
 /**
  * @openapi
@@ -47,7 +47,7 @@ router.get('/my', authorize('tourist', 'admin', 'super_admin'), getMyRefundReque
  *       200:
  *         description: Platform refund requests queue
  */
-router.get('/', authorize('admin', 'super_admin'), getAdminRefundRequests);
+router.get('/', authorize('admin'), getAdminRefundRequests);
 
 /**
  * @openapi
@@ -75,7 +75,7 @@ router.get('/', authorize('admin', 'super_admin'), getAdminRefundRequests);
  *       200:
  *         description: Refund request approved
  */
-router.patch('/:id/approve', authorize('admin', 'super_admin'), validate(reviewRefundRequestSchema), approveRefundRequest);
+router.patch('/:id/approve', authorize('admin'), validate(reviewRefundRequestSchema), approveRefundRequest);
 
 /**
  * @openapi
@@ -104,6 +104,6 @@ router.patch('/:id/approve', authorize('admin', 'super_admin'), validate(reviewR
  *       200:
  *         description: Refund request rejected
  */
-router.patch('/:id/reject', authorize('admin', 'super_admin'), validate(reviewRefundRequestSchema), rejectRefundRequest);
+router.patch('/:id/reject', authorize('admin'), validate(reviewRefundRequestSchema), rejectRefundRequest);
 
 module.exports = router;

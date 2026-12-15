@@ -14,7 +14,7 @@ const validate = require('../middlewares/validate');
 const { rejectBookingSchema } = require('../validators/bookingSchemas');
 
 router.use(protect);
-router.use(authorize('vendor', 'admin', 'super_admin'));
+router.use(authorize('vendor', 'admin'));
 
 /**
  * @openapi

@@ -235,7 +235,7 @@ router.get('/:id', optionalAuth, getVendor);
  *       200:
  *         description: Vendor approved
  */
-router.patch('/:id/approve', protect, authorize('admin', 'super_admin'), approveVendor);
+router.patch('/:id/approve', protect, authorize('admin'), approveVendor);
 
 /**
  * @openapi
@@ -263,7 +263,7 @@ router.patch('/:id/approve', protect, authorize('admin', 'super_admin'), approve
  *       200:
  *         description: Vendor rejected
  */
-router.patch('/:id/reject', protect, authorize('admin', 'super_admin'), validate(vendorStatusUpdateSchema), rejectVendor);
+router.patch('/:id/reject', protect, authorize('admin'), validate(vendorStatusUpdateSchema), rejectVendor);
 
 /**
  * @openapi
@@ -291,7 +291,7 @@ router.patch('/:id/reject', protect, authorize('admin', 'super_admin'), validate
  *       200:
  *         description: Vendor suspended
  */
-router.patch('/:id/suspend', protect, authorize('admin', 'super_admin'), validate(vendorStatusUpdateSchema), suspendVendor);
+router.patch('/:id/suspend', protect, authorize('admin'), validate(vendorStatusUpdateSchema), suspendVendor);
 
 /**
  * @openapi
@@ -312,6 +312,6 @@ router.patch('/:id/suspend', protect, authorize('admin', 'super_admin'), validat
  *       200:
  *         description: Vendor reactivated
  */
-router.patch('/:id/reactivate', protect, authorize('admin', 'super_admin'), reactivateVendor);
+router.patch('/:id/reactivate', protect, authorize('admin'), reactivateVendor);
 
 module.exports = router;
