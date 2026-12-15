@@ -22,7 +22,7 @@ const upload = multer({
 /**
  * Public image upload (service photos / profile avatars): JPG, PNG, WebP up to 5MB
  */
-router.post('/image', protect, authorize('vendor', 'admin', 'super_admin'), upload.single('image'), async (req, res) => {
+router.post('/image', protect, authorize('vendor', 'admin'), upload.single('image'), async (req, res) => {
   try {
     if (!req.file || !req.file.buffer) {
       return res.status(400).json({ success: false, message: 'No image file uploaded' });
@@ -42,13 +42,24 @@ router.post('/image', protect, authorize('vendor', 'admin', 'super_admin'), uplo
     }
 
     const filename = generateSafeRandomFilename(detected.ext);
-    await fs.promises.writeFile(path.join(PUBLIC_UPLOAD_DIR, filename), req.file.buffer);
+    const storage = getKycStorage();
+    let publicUrl = `/uploads/${filename}`;
+
+    if (typeof storage.putPublic === 'function') {
+      const stored = await storage.putPublic(filename, req.file.buffer, { contentType: detected.mime });
+      if (stored?.url) {
+        publicUrl = stored.url;
+      }
+    } else {
+      await fs.promises.writeFile(path.join(PUBLIC_UPLOAD_DIR, filename), req.file.buffer);
+    }
 
     return res.status(201).json({
       success: true,
       data: {
         filename,
-        url: `/uploads/${filename}`,
+        url: publicUrl,
+        storage: storage.driver || 'local',
         mimeType: detected.mime,
         fileSize: req.file.size
       }
