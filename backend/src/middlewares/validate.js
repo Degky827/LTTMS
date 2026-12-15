@@ -24,9 +24,13 @@ const validate = (schema) => (req, res, next) => {
       };
     });
 
+    const summary = formattedErrors
+      .map((e) => (e.field && e.field !== 'root' ? `${e.field}: ${e.message}` : e.message))
+      .join('; ');
+
     return res.status(400).json({
       success: false,
-      message: 'Validation failed',
+      message: summary || 'Validation failed',
       errors: formattedErrors,
       requestId: req.requestId || req.id
     });

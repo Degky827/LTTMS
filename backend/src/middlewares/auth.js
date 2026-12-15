@@ -180,7 +180,7 @@ const authorize = (...roles) => {
     }
 
     // Super admin inherits authorization unless a route specifically restricts to other non-admin scopes
-    const isAuthorized = roles.includes(req.user.role) || (req.user.role === 'super_admin' && roles.includes('admin'));
+    const isAuthorized = roles.includes(req.user.role);
 
     if (!isAuthorized) {
       return res.status(403).json({
@@ -217,8 +217,8 @@ const requireApprovedVendor = async (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Authentication required' });
   }
 
-  // Admins and super_admins bypass vendor-specific approval checks
-  if (req.user.role === 'admin' || req.user.role === 'super_admin') {
+  // Admins bypass vendor-specific approval checks
+  if (req.user.role === 'admin') {
     return next();
   }
 
@@ -263,8 +263,8 @@ const requireOwnership = (getOwnerIdFn) => async (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Authentication required' });
   }
 
-  // Administrative roles bypass ownership restrictions
-  if (req.user.role === 'admin' || req.user.role === 'super_admin') {
+  // Administrative role bypasses ownership restrictions
+  if (req.user.role === 'admin') {
     return next();
   }
 
