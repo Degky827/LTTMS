@@ -45,6 +45,7 @@ describe('Module 4b Vendor KYC & Privacy Unit Tests', () => {
   it('UPLOAD STATE MACHINE: maps server + queue state to one clear UI state', async () => {
     const { resolveDocumentUiState } = await importTs('src/lib/vendor/kycHelpers.ts');
 
+    assert.equal(resolveDocumentUiState(null, null), 'not_uploaded');
     assert.equal(resolveDocumentUiState(null, { status: 'queued' }), 'queued');
     assert.equal(resolveDocumentUiState(null, { status: 'failed' }), 'queued');
     assert.equal(resolveDocumentUiState(null, { status: 'uploading' }), 'uploading');

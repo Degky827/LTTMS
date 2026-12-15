@@ -45,26 +45,7 @@ const ROLE_PERMISSIONS = {
     PERMISSIONS.FINANCE_REQUEST_PAYOUT,
     PERMISSIONS.SUPPORT_CREATE_TICKET,
   ],
-  support: [
-    PERMISSIONS.SUPPORT_HANDLE_TICKETS,
-    PERMISSIONS.BOOKINGS_MANAGE_ALL,
-    PERMISSIONS.REVIEWS_MODERATE,
-    PERMISSIONS.AUDIT_LOGS_VIEW,
-  ],
-  admin: [
-    PERMISSIONS.SERVICES_CREATE,
-    PERMISSIONS.SERVICES_UPDATE,
-    PERMISSIONS.SERVICES_DELETE,
-    PERMISSIONS.BOOKINGS_MANAGE_ALL,
-    PERMISSIONS.REVIEWS_MODERATE,
-    PERMISSIONS.FINANCE_MANAGE_ALL,
-    PERMISSIONS.VENDORS_APPROVE,
-    PERMISSIONS.VENDORS_MANAGE,
-    PERMISSIONS.USERS_MANAGE,
-    PERMISSIONS.AUDIT_LOGS_VIEW,
-    PERMISSIONS.SUPPORT_HANDLE_TICKETS,
-  ],
-  super_admin: Object.values(PERMISSIONS),
+  admin: Object.values(PERMISSIONS),
 }
 
 function hasPermission(user, permission) {
@@ -90,18 +71,18 @@ function canAccessRoute(user, pathname) {
 
   const role = user.role
   if (pathname.startsWith('/admin')) {
-    if (role === 'admin' || role === 'super_admin' || role === 'support') return { allowed: true }
+    if (role === 'admin') return { allowed: true }
     return { allowed: false, redirectUrl: '/forbidden' }
   }
 
   if (pathname.startsWith('/vendor')) {
     if (pathname === '/vendor/login' || pathname === '/vendor/register') return { allowed: true }
-    if (role === 'vendor' || role === 'admin' || role === 'super_admin') return { allowed: true }
+    if (role === 'vendor' || role === 'admin') return { allowed: true }
     return { allowed: false, redirectUrl: '/forbidden' }
   }
 
   if (pathname.startsWith('/tourist')) {
-    if (role === 'tourist' || role === 'admin' || role === 'super_admin') return { allowed: true }
+    if (role === 'tourist' || role === 'admin') return { allowed: true }
     return { allowed: false, redirectUrl: '/forbidden' }
   }
 
@@ -124,19 +105,12 @@ describe('LTTMS Authorization & RBAC Foundation Tests', () => {
     assert.equal(hasPermission(vendor, PERMISSIONS.USERS_MANAGE), false)
   })
 
-  it('Admin and Super Admin have elevated management permissions', () => {
+  it('Admin has full elevated management permissions', () => {
     const admin = { role: 'admin' }
-    const superAdmin = { role: 'super_admin' }
     assert.equal(hasPermission(admin, PERMISSIONS.USERS_MANAGE), true)
     assert.equal(hasPermission(admin, PERMISSIONS.VENDORS_APPROVE), true)
-    assert.equal(hasPermission(superAdmin, PERMISSIONS.ROLES_ASSIGN), true)
-    assert.equal(hasPermission(superAdmin, PERMISSIONS.SYSTEM_CONFIG), true)
-  })
-
-  it('Support role has support and ticket moderation permissions but not finance', () => {
-    const support = { role: 'support' }
-    assert.equal(hasPermission(support, PERMISSIONS.SUPPORT_HANDLE_TICKETS), true)
-    assert.equal(hasPermission(support, PERMISSIONS.FINANCE_MANAGE_ALL), false)
+    assert.equal(hasPermission(admin, PERMISSIONS.ROLES_ASSIGN), true)
+    assert.equal(hasPermission(admin, PERMISSIONS.SYSTEM_CONFIG), true)
   })
 
   it('Protects portal routes: tourist cannot access /admin or /vendor', () => {

@@ -41,9 +41,9 @@ describe('LTTMS Public Navbar Unit Tests', () => {
 
   describe('Logged-Out vs Logged-In Navbar States', () => {
     const getAccountMenu = (role) => {
-      const isVendorOrAdmin = ['vendor', 'admin', 'super_admin', 'support'].includes(role)
+      const isVendorOrAdmin = ['vendor', 'admin'].includes(role)
       const getDashboardPath = (r) => {
-        if (['admin', 'super_admin', 'support'].includes(r)) return '/admin/dashboard'
+        if (r === 'admin') return '/admin/dashboard'
         if (r === 'vendor') return '/vendor/dashboard'
         return '/tourist'
       }
@@ -75,11 +75,9 @@ describe('LTTMS Public Navbar Unit Tests', () => {
     it('Routes Dashboard by role for vendor and admin users', () => {
       const vendorItems = getAccountMenu('vendor')
       const adminItems = getAccountMenu('admin')
-      const superAdminItems = getAccountMenu('super_admin')
 
       assert.strictEqual(vendorItems[0].href, '/vendor/dashboard')
       assert.strictEqual(adminItems[0].href, '/admin/dashboard')
-      assert.strictEqual(superAdminItems[0].href, '/admin/dashboard')
     })
   })
 
