@@ -82,7 +82,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (currentUser.role === 'vendor' && currentUser.vendorProfileId) {
         joinVendorRoom(currentUser.vendorProfileId)
       }
-      if (currentUser.role === 'admin' || currentUser.role === 'super_admin') {
+      if (currentUser.role === 'admin') {
         joinAdminRoom()
       }
     } catch (err) {
