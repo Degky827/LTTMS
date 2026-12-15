@@ -80,10 +80,26 @@ function createPrismaClient() {
     log: config.isDevelopment ? ['warn', 'error'] : ['error']
   });
 
+  const READ_ACTIONS = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy']);
+
   if (typeof client.$use === 'function') {
     client.$use(async (params, next) => {
-      const result = await next(params);
-      return attachLegacyId(result);
+      try {
+        const result = await next(params);
+        return attachLegacyId(result);
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const isTransient =
+          ['P1001', 'P1002', 'P1017', 'P2024'].includes(err?.code) ||
+          msg.includes("Can't reach database server") ||
+          msg.includes('Server has closed the connection');
+        if (isTransient && READ_ACTIONS.has(params.action)) {
+          await new Promise((r) => setTimeout(r, 400));
+          const retried = await next(params);
+          return attachLegacyId(retried);
+        }
+        throw err;
+      }
     });
   }
 

@@ -11,7 +11,7 @@ const swaggerDefinition = {
 
 ### Features Covered:
 - **Authentication & JWT Sessions**: Access token issuance, HTTP-only refresh token rotation, automatic reuse detection, and session revocation.
-- **Role-Based Access Control (RBAC)**: Enforces permissions across \`tourist\`, \`vendor\`, \`support\`, \`admin\`, and \`super_admin\`.
+- **Role-Based Access Control (RBAC)**: Enforces permissions across \`tourist\`, \`vendor\`, and \`admin\`.
 - **User & Session Management**: Profile inspection/mutation, diagnostic account state, active session listing and selective termination.
 - **Email Workflows**: Single-use cryptographic SHA-256 token verification, password recovery with zero user enumeration, and automated security alerts.
 - **Administrative Governance**: User exploration with full-text search, role hierarchy defense, account suspension/lockout, and vendor approvals.
@@ -144,7 +144,7 @@ const swaggerDefinition = {
           email: { type: 'string', format: 'email', example: 'abebe@example.com' },
           role: {
             type: 'string',
-            enum: ['tourist', 'vendor', 'support', 'admin', 'super_admin'],
+            enum: ['tourist', 'vendor', 'admin'],
             example: 'tourist'
           },
           phone: { type: 'string', example: '+251911223344' },
@@ -172,7 +172,7 @@ const swaggerDefinition = {
             type: 'string',
             enum: ['tourist', 'vendor'],
             default: 'tourist',
-            description: 'Public role requested. Privileged roles (admin, super_admin, support) are strictly rejected.'
+            description: 'Public role requested. Privileged roles (admin) are strictly rejected.'
           }
         }
       },
@@ -240,9 +240,9 @@ const swaggerDefinition = {
         properties: {
           role: {
             type: 'string',
-            enum: ['tourist', 'vendor', 'support', 'admin', 'super_admin'],
-            example: 'support',
-            description: 'Target role to assign. Assigning admin or super_admin requires super_admin privilege.'
+            enum: ['tourist', 'vendor', 'admin'],
+            example: 'vendor',
+            description: 'Target role to assign. Only admin can assign roles.'
           }
         }
       },
