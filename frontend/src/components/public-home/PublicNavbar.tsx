@@ -21,7 +21,7 @@ export const MAIN_NAV_ITEMS: NavLinkItem[] = [
 ]
 
 export function getRoleDashboardPath(role?: string): string {
-  if (role === 'admin' || role === 'super_admin' || role === 'support') {
+  if (role === 'admin') {
     return '/admin/dashboard'
   }
   if (role === 'vendor') {
@@ -115,31 +115,49 @@ export const PublicNavbar: React.FC = () => {
 
   const isVendorOrAdmin =
     user?.role === 'vendor' ||
-    user?.role === 'admin' ||
-    user?.role === 'super_admin' ||
-    user?.role === 'support'
+    user?.role === 'admin'
 
   const userInitial = (user?.name || user?.email || 'U').charAt(0).toUpperCase()
 
-  const accountItems = isVendorOrAdmin
-    ? [
-        {
-          href: getRoleDashboardPath(user?.role),
-          label: t('account.dashboard', 'Dashboard'),
-        },
-        {
-          href: user?.role === 'vendor' ? '/vendor/profile' : '/admin/settings',
-          label: t('account.profile', 'Profile'),
-        },
-      ]
-    : [
-        { href: '/tourist', label: t('account.dashboard', 'Dashboard') },
-        { href: '/tourist/bookings', label: t('account.myBookings', 'My Bookings') },
-        { href: '/tourist/payments', label: t('account.paymentHistory', 'Payment History') },
-        { href: '/tourist/notifications', label: t('account.notifications', 'Notifications') },
-        { href: '/tourist/profile', label: t('account.profile', 'Profile') },
-        { href: '/eco-tourism', label: t('account.carbonFootprint', 'Carbon Footprint') },
-      ]
+  const accountItems =
+    user?.role === 'admin'
+      ? [
+          {
+            href: '/admin/dashboard',
+            label: t('account.dashboard', 'Dashboard'),
+          },
+          {
+            href: '/vendor/dashboard',
+            label: 'Vendor Portal',
+          },
+          {
+            href: '/tourist',
+            label: 'Tourist Portal',
+          },
+          {
+            href: '/admin/settings',
+            label: t('account.profile', 'Profile'),
+          },
+        ]
+      : isVendorOrAdmin
+      ? [
+          {
+            href: getRoleDashboardPath(user?.role),
+            label: t('account.dashboard', 'Dashboard'),
+          },
+          {
+            href: '/vendor/profile',
+            label: t('account.profile', 'Profile'),
+          },
+        ]
+      : [
+          { href: '/tourist', label: t('account.dashboard', 'Dashboard') },
+          { href: '/tourist/bookings', label: t('account.myBookings', 'My Bookings') },
+          { href: '/tourist/payments', label: t('account.paymentHistory', 'Payment History') },
+          { href: '/tourist/notifications', label: t('account.notifications', 'Notifications') },
+          { href: '/tourist/profile', label: t('account.profile', 'Profile') },
+          { href: '/eco-tourism', label: t('account.carbonFootprint', 'Carbon Footprint') },
+        ]
 
   return (
     <header
@@ -200,7 +218,7 @@ export const PublicNavbar: React.FC = () => {
                 key={item.id}
                 href={item.href}
                 className={cn(
-                  'relative py-2 text-sm font-medium transition-colors duration-200 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake whitespace-nowrap',
+                  'relative py-2 text-[15px] font-medium transition-colors duration-200 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake whitespace-nowrap',
                   isActive
                     ? 'text-lake font-semibold'
                     : 'text-text-secondary hover:text-lake'
@@ -290,13 +308,13 @@ export const PublicNavbar: React.FC = () => {
       <div className="hidden sm:inline-flex items-center gap-2">
         <Link
           href="/login"
-          className="inline-flex items-center justify-center min-h-[44px] px-3.5 py-2 rounded-full border border-surface-border hover:bg-lake-light/50 text-text-primary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+          className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-full border border-surface-border hover:bg-lake-light/50 text-text-primary text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
         >
           {t('nav.login', 'Log in')}
         </Link>
         <Link
           href="/register"
-          className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-full bg-lake hover:bg-lake-dark text-white text-xs font-semibold transition-all shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-lake"
+          className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-full bg-lake hover:bg-lake-dark text-white text-sm font-semibold transition-all shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-lake"
         >
           {t('nav.signUp', 'Sign up')}
         </Link>

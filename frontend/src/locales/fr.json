@@ -377,9 +377,11 @@
     "docNumberLabel": "Numéro de licence",
     "issuingAuthorityLabel": "Autorité émettrice",
     "stateQueued": "En file",
+    "stateNotUploaded": "Non envoyé",
     "stateUploading": "Envoi...",
     "stateUploaded": "Envoyé",
     "stateNeedsReupload": "Renvoi requis",
+    "selectToUploadBtn": "Envoyer",
     "telegramTitle": "Lier Telegram",
     "telegramGenerateBtn": "Générer un code",
     "telegramInstruction": "Envoyez `/start {code}` au bot dans les 10 minutes.",
@@ -389,6 +391,14 @@
     "withdrawConsentBtn": "Retirer le consentement KYC",
     "grantConsentBtn": "Accorder le consentement KYC",
     "requestDeletionBtn": "Demander la suppression",
-    "deletionReasonLabel": "Raison de la demande"
+    "deletionReasonLabel": "Raison de la demande",
+    "verifyMethodLabel": "Méthode de vérification",
+    "verifyViaSms": "Code SMS (OTP)",
+    "verifyViaEmail": "Lien de vérification par e-mail",
+    "emailRequiredForLink": "Une adresse e-mail est requise pour la vérification par lien.",
+    "emailLinkSentNotice": "Nous avons envoyé un lien de vérification à votre e-mail.",
+    "resendEmailLinkBtn": "Renvoyer le lien",
+    "emailLinkConfirmedBtn": "J'ai cliqué sur le lien — Continuer",
+    "emailNotYetVerified": "Votre e-mail n'est pas encore vérifié."
   }
 }

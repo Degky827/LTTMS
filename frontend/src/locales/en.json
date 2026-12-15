@@ -414,9 +414,11 @@
     "docNumberLabel": "Licence / Document Number",
     "issuingAuthorityLabel": "Issuing Authority",
     "stateQueued": "Queued",
+    "stateNotUploaded": "Not Uploaded",
     "stateUploading": "Uploading...",
     "stateUploaded": "Uploaded",
     "stateNeedsReupload": "Needs Re-upload",
+    "selectToUploadBtn": "Upload",
     "telegramTitle": "Link Telegram for Bilingual Status Alerts",
     "telegramGenerateBtn": "Generate One-Time Link Code",
     "telegramInstruction": "Send `/start {code}` to our Telegram bot within 10 minutes.",
@@ -426,6 +428,14 @@
     "withdrawConsentBtn": "Withdraw KYC Consent",
     "grantConsentBtn": "Grant KYC Consent",
     "requestDeletionBtn": "Request Account Deletion",
-    "deletionReasonLabel": "Reason for deletion request"
+    "deletionReasonLabel": "Reason for deletion request",
+    "verifyMethodLabel": "Verification Method",
+    "verifyViaSms": "SMS Code (OTP)",
+    "verifyViaEmail": "Email Verification Link",
+    "emailRequiredForLink": "Email address is required when verifying via email link.",
+    "emailLinkSentNotice": "We sent a verification link to your email. Click the link, then tap Continue below.",
+    "resendEmailLinkBtn": "Resend Verification Link",
+    "emailLinkConfirmedBtn": "I Clicked the Link — Continue",
+    "emailNotYetVerified": "Your email is not verified yet. Please click the verification link in your inbox."
   }
 }

@@ -414,9 +414,11 @@
     "docNumberLabel": "የፈቃድ / የሰነድ ቁጥር",
     "issuingAuthorityLabel": "ሰጪ መሥሪያ ቤት",
     "stateQueued": "ተሰልፏል",
+    "stateNotUploaded": "አልተጫነም",
     "stateUploading": "በመጫን ላይ...",
     "stateUploaded": "ተጭኗል",
     "stateNeedsReupload": "እንደገና መጫን ያስፈልጋል",
+    "selectToUploadBtn": "ጫን",
     "telegramTitle": "ለሁለት ቋንቋ ማሳወቂያዎች ቴሌግራምን ያገናኙ",
     "telegramGenerateBtn": "የአንድ ጊዜ ማገናኛ ኮድ ፍጠር",
     "telegramInstruction": "በ10 ደቂቃ ውስጥ `/start {code}` ወደ ቴሌግራም ቦታችን ይላኩ።",
@@ -426,6 +428,14 @@
     "withdrawConsentBtn": "የKYC ፈቃድን አንሳ",
     "grantConsentBtn": "የKYC ፈቃድ ስጥ",
     "requestDeletionBtn": "የመለያ ስረዛ ጠይቅ",
-    "deletionReasonLabel": "የመሰረዝ ጥያቄ ምክንያት"
+    "deletionReasonLabel": "የመሰረዝ ጥያቄ ምክንያት",
+    "verifyMethodLabel": "የማረጋገጫ ዘዴ",
+    "verifyViaSms": "የSMS ኮድ (OTP)",
+    "verifyViaEmail": "የኢሜይል ማረጋገጫ ሊንክ",
+    "emailRequiredForLink": "በኢሜይል ሊንክ ለማረጋገጥ የኢሜይል አድራሻ ያስፈልጋል።",
+    "emailLinkSentNotice": "ወደ ኢሜይልዎ የማረጋገጫ ሊንክ ልከናል። ሊንኩን ከነኩ በኋላ ከታች ቀጥል የሚለውን ይጫኑ።",
+    "resendEmailLinkBtn": "የማረጋገጫ ሊንክ እንደገና ላክ",
+    "emailLinkConfirmedBtn": "ሊንኩን ነክቻለሁ — ቀጥል",
+    "emailNotYetVerified": "ኢሜይልዎ ገና አልተረጋገጠም። እባክዎ በኢሜይልዎ ውስጥ ያለውን ሊንክ ይንኩ።"
   }
 }
