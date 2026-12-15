@@ -323,7 +323,7 @@ async function releaseVendorApplication(req, res) {
   try {
     const vendorId = String(req.params.id);
     const adminId = String(req.user.id || req.user._id);
-    const isSuperAdmin = req.user.role === 'super_admin';
+    const isAdmin = req.user.role === 'admin';
 
     const result = await transitionVendorStatus({
       vendorId,
@@ -335,8 +335,8 @@ async function releaseVendorApplication(req, res) {
       userAgent: req.headers['user-agent'],
       extraVendorData: { reviewedById: null, claimedAt: null },
       beforeValidate: async (_tx, vendor) => {
-        if (vendor.reviewedById && String(vendor.reviewedById) !== adminId && !isSuperAdmin) {
-          const err = new Error('Only the claiming reviewer or a super_admin can release this claim');
+        if (vendor.reviewedById && String(vendor.reviewedById) !== adminId && !isAdmin) {
+          const err = new Error('Only the claiming reviewer or an admin can release this claim');
           err.statusCode = 403;
           throw err;
         }

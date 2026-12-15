@@ -4,6 +4,36 @@ const sendEmail = require('../utils/email');
 const authService = require('../services/authService');
 const { recordAuditLog } = require('../utils/auditLogger');
 const { notifyVendorDecision } = require('../services/notifications/vendorNotifier');
+const { notifyUser, broadcastAnnouncement } = require('../utils/socket');
+const { decryptField } = require('../utils/cryptoField');
+
+function safeMaskKyc(encryptedVal, legacyPlain = null) {
+  let plain = null;
+  try {
+    plain = encryptedVal ? decryptField(encryptedVal) : legacyPlain;
+  } catch {
+    plain = legacyPlain || null;
+  }
+  if (!plain) return null;
+  const s = String(plain);
+  return s.length <= 4 ? s : `${'*'.repeat(s.length - 4)}${s.slice(-4)}`;
+}
+
+function attachMaskedKyc(vendor) {
+  if (!vendor) return vendor;
+  const {
+    tinNumberEncrypted,
+    tradeLicenseEncrypted,
+    tourismLicenseEncrypted,
+    ...rest
+  } = vendor;
+  return {
+    ...rest,
+    tinMasked: safeMaskKyc(tinNumberEncrypted, vendor.taxId),
+    tradeLicenseMasked: safeMaskKyc(tradeLicenseEncrypted, vendor.tradeLicense),
+    tourismLicenseMasked: safeMaskKyc(tourismLicenseEncrypted, vendor.tourismLicense)
+  };
+}
 
 const audit = (action, adminId, details = {}) => {
   logger.info({ action, adminId, ...details, timestamp: new Date().toISOString() }, 'ADMIN_AUDIT');
@@ -17,7 +47,27 @@ exports.getVendors = async (req, res) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const where = req.query.status ? { status: req.query.status } : {};
+    const where = {};
+    if (req.query.status) {
+      const st = String(req.query.status);
+      where.OR = [{ status: st }, { verificationStatus: st }];
+    }
+    if (req.query.search) {
+      const q = String(req.query.search).trim();
+      if (q) {
+        where.AND = [
+          {
+            OR: [
+              { businessName: { contains: q, mode: 'insensitive' } },
+              { businessType: { contains: q, mode: 'insensitive' } },
+              { location: { contains: q, mode: 'insensitive' } },
+              { user: { name: { contains: q, mode: 'insensitive' } } },
+              { user: { email: { contains: q, mode: 'insensitive' } } }
+            ]
+          }
+        ];
+      }
+    }
     const [vendors, total] = await Promise.all([
       prisma.vendor.findMany({
         where,
@@ -36,7 +86,7 @@ exports.getVendors = async (req, res) => {
       prisma.vendor.count({ where })
     ]);
 
-    res.json({ success: true, data: vendors, total, page, pages: Math.ceil(total / limit) });
+    res.json({ success: true, data: vendors.map(attachMaskedKyc), total, page, pages: Math.ceil(total / limit) });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -46,7 +96,14 @@ exports.getVendorDetail = async (req, res) => {
   try {
     const vendor = await prisma.vendor.findUnique({
       where: { id: String(req.params.id) },
-      include: { user: { select: { id: true, name: true, email: true, phone: true } } }
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true, createdAt: true } },
+        documents: { orderBy: { createdAt: 'desc' } },
+        verificationHistory: {
+          include: { actor: { select: { id: true, name: true, role: true } } },
+          orderBy: { createdAt: 'desc' }
+        }
+      }
     });
     if (!vendor) return res.status(404).json({ success: false, message: 'Vendor not found' });
 
@@ -62,7 +119,7 @@ exports.getVendorDetail = async (req, res) => {
     const totalRevenue = bookings.filter(b => b.paymentStatus === 'paid').reduce((s, b) => s + b.totalAmount, 0);
     const avgRating = services.reduce((s, sv) => s + (sv.rating || 0), 0) / (services.length || 1);
 
-    res.json({ success: true, data: { vendor, services, bookings, totalRevenue, avgRating, totalBookings: bookings.length } });
+    res.json({ success: true, data: { vendor: attachMaskedKyc(vendor), services, bookings, totalRevenue, avgRating, totalBookings: bookings.length } });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -206,7 +263,7 @@ exports.getUsers = async (req, res) => {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const where = {};
 
-    if (role && ['tourist', 'vendor', 'support', 'admin', 'super_admin'].includes(role)) {
+    if (role && ['tourist', 'vendor', 'admin'].includes(role)) {
       where.role = role;
     }
 
@@ -292,10 +349,10 @@ exports.updateUserStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    if (user.role === 'super_admin' && req.user.role !== 'super_admin') {
+    if (user.role === 'admin' && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
-        message: 'Forbidden: Only super administrators can modify super administrator accounts'
+        message: 'Forbidden: Only administrators can modify administrator accounts'
       });
     }
 
@@ -377,7 +434,7 @@ exports.updateUserStatus = async (req, res) => {
 exports.assignRole = async (req, res) => {
   try {
     const { role } = req.body;
-    const allowedRoles = ['tourist', 'vendor', 'support', 'admin', 'super_admin'];
+    const allowedRoles = ['tourist', 'vendor', 'admin'];
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({ success: false, message: 'Invalid role specified' });
     }
@@ -388,24 +445,10 @@ exports.assignRole = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    if (user.role === 'super_admin' && req.user.role !== 'super_admin') {
+    if (req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
-        message: 'Forbidden: Only super administrators can modify a super administrator account'
-      });
-    }
-
-    if (['admin', 'super_admin'].includes(role) && req.user.role !== 'super_admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'Forbidden: Only super administrators can assign admin or super_admin roles'
-      });
-    }
-
-    if (user.role === 'admin' && req.user.role !== 'super_admin') {
-      return res.status(403).json({
-        success: false,
-        message: 'Forbidden: Only super administrators can alter administrator roles'
+        message: 'Forbidden: Only administrators can assign roles'
       });
     }
 
@@ -444,7 +487,27 @@ exports.getAllBookings = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
-    const where = req.query.status ? { status: req.query.status } : {};
+    const where = {};
+    if (req.query.status) {
+      const st = String(req.query.status);
+      where.OR = [{ status: st }, { verificationStatus: st }];
+    }
+    if (req.query.search) {
+      const q = String(req.query.search).trim();
+      if (q) {
+        where.AND = [
+          {
+            OR: [
+              { businessName: { contains: q, mode: 'insensitive' } },
+              { businessType: { contains: q, mode: 'insensitive' } },
+              { location: { contains: q, mode: 'insensitive' } },
+              { user: { name: { contains: q, mode: 'insensitive' } } },
+              { user: { email: { contains: q, mode: 'insensitive' } } }
+            ]
+          }
+        ];
+      }
+    }
 
     const [bookings, total] = await Promise.all([
       prisma.booking.findMany({
@@ -660,7 +723,19 @@ exports.getAnalytics = async (req, res) => {
 
 exports.getAllReviews = async (req, res) => {
   try {
+    const where = {};
+    if (req.query.status) {
+      where.status = String(req.query.status);
+    }
+    if (req.query.flagged === 'true') {
+      where.flagged = true;
+    } else if (req.query.flagged === 'false') {
+      where.flagged = false;
+    }
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+
     const reviews = await prisma.review.findMany({
+      where,
       include: {
         user: { select: { id: true, name: true, email: true } },
         service: {
@@ -671,7 +746,8 @@ exports.getAllReviews = async (req, res) => {
           }
         }
       },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
+      take: limit
     });
     res.json({ success: true, data: reviews });
   } catch (err) {
@@ -681,16 +757,41 @@ exports.getAllReviews = async (req, res) => {
 
 exports.moderateReview = async (req, res) => {
   try {
-    const { action } = req.body;
-    if (!['remove', 'flag'].includes(action)) return res.status(400).json({ success: false, message: 'Action must be remove or flag' });
+    const { action, reason } = req.body;
+    const allowedActions = ['approve', 'reject', 'hide', 'restore', 'flag', 'remove'];
+    if (!allowedActions.includes(action)) {
+      return res.status(400).json({ success: false, message: 'Invalid moderation action' });
+    }
+
+    const id = String(req.params.id);
+    const adminId = String(req.user.id || req.user._id);
+
     if (action === 'remove') {
-      await prisma.review.delete({ where: { id: String(req.params.id) } });
-      audit('review.remove', req.user.id || req.user._id, { reviewId: req.params.id });
+      await prisma.review.delete({ where: { id } });
+      audit('review.remove', adminId, { reviewId: id });
       return res.json({ success: true, message: 'Review removed' });
     }
-    await prisma.review.update({ where: { id: String(req.params.id) }, data: { flagged: true, status: 'flagged' } });
-    audit('review.flag', req.user.id || req.user._id, { reviewId: req.params.id });
-    res.json({ success: true, message: 'Review flagged for review' });
+
+    const updateData = {};
+    if (action === 'approve' || action === 'restore') {
+      updateData.status = 'approved';
+      updateData.flagged = false;
+    } else if (action === 'reject') {
+      updateData.status = 'rejected';
+    } else if (action === 'hide') {
+      updateData.status = 'hidden';
+    } else if (action === 'flag') {
+      updateData.status = 'flagged';
+      updateData.flagged = true;
+    }
+
+    const updated = await prisma.review.update({
+      where: { id },
+      data: updateData
+    });
+
+    audit(`review.${action}`, adminId, { reviewId: id, reason: reason || undefined });
+    res.json({ success: true, message: `Review ${action}d`, data: updated });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -700,10 +801,55 @@ exports.moderateReview = async (req, res) => {
 
 exports.sendAnnouncement = async (req, res) => {
   try {
-    const { title, message, target } = req.body;
+    const { title, message, target, targetRole } = req.body;
     if (!title || !message) return res.status(400).json({ success: false, message: 'Title and message required' });
-    audit('announcement.send', req.user.id || req.user._id, { title, target: target || 'all' });
-    res.json({ success: true, message: 'Announcement sent' });
+
+    const audience = target || targetRole || 'all';
+    const roleFilter =
+      audience === 'vendors' || audience === 'vendor'
+        ? { role: 'vendor' }
+        : audience === 'tourists' || audience === 'tourist'
+        ? { role: 'tourist' }
+        : { role: { in: ['tourist', 'vendor'] } };
+
+    const recipients = await prisma.user.findMany({
+      where: { ...roleFilter, isActive: true },
+      select: { id: true, role: true }
+    });
+
+    const senderId = String(req.user.id || req.user._id);
+    if (recipients.length > 0 && prisma.notification?.createMany) {
+      await prisma.notification.createMany({
+        data: recipients.map((u) => ({
+          recipientId: u.id,
+          recipientRole: u.role,
+          senderId,
+          type: 'admin_announcement',
+          title: String(title).trim(),
+          message: String(message).trim(),
+          priority: 'high',
+          channel: 'in_app',
+          deliveryStatus: 'delivered',
+          sentAt: new Date()
+        }))
+      });
+    }
+
+    recipients.forEach((u) =>
+      notifyUser(u.id, 'notification:new', {
+        type: 'admin_announcement',
+        title: String(title).trim(),
+        message: String(message).trim()
+      })
+    );
+    broadcastAnnouncement({
+      title: String(title).trim(),
+      message: String(message).trim(),
+      target: audience
+    });
+
+    audit('announcement.send', senderId, { title, target: audience, recipientCount: recipients.length });
+    res.json({ success: true, message: 'Announcement sent', data: { recipientCount: recipients.length } });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
