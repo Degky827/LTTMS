@@ -138,6 +138,7 @@ test('STEP 3 VENDOR: rejected vendor can resubmit dossier for review', async () 
     const token = signTestAccessToken({ id: 'user_v_rej', role: 'vendor' });
     const res = await request(app)
       .post('/api/v1/vendors/verification/submit')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({});
 

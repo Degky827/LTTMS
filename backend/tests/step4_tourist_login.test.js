@@ -175,12 +175,14 @@ test('STEP 4 GUEST LINKING: requires explicit confirmation and links bookings on
 
     const noConfirmRes = await request(app)
       .post('/api/v1/auth/guest-bookings/link')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ confirm: false });
     assert.equal(noConfirmRes.status, 400);
 
     const confirmRes = await request(app)
       .post('/api/v1/auth/guest-bookings/link')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .send({ confirm: true });
     assert.equal(confirmRes.status, 200);
@@ -194,7 +196,7 @@ test('STEP 4 GUEST LINKING: requires explicit confirmation and links bookings on
   }
 });
 
-test('STEP 4 DPO RBAC: dpo role can access /api/v1/admin/vendors while tourist gets 403', async () => {
+test('STEP 4 ADMIN RBAC: admin role can access /api/v1/admin/vendors while tourist gets 403', async () => {
   const origUserFindUnique = prisma.user.findUnique;
   const origVendorFindMany = prisma.vendor.findMany;
   const origVendorCount = prisma.vendor.count;
@@ -204,17 +206,17 @@ test('STEP 4 DPO RBAC: dpo role can access /api/v1/admin/vendors while tourist g
 
   try {
     prisma.user.findUnique = async () => ({
-      id: 'dpo_1',
-      role: 'dpo',
+      id: 'admin_1',
+      role: 'admin',
       isActive: true,
       isSuspended: false,
       passwordChangedAt: null
     });
-    const dpoToken = signTestAccessToken({ id: 'dpo_1', role: 'dpo' });
-    const dpoRes = await request(app)
+    const adminToken = signTestAccessToken({ id: 'admin_1', role: 'admin' });
+    const adminRes = await request(app)
       .get('/api/v1/admin/vendors')
-      .set('Cookie', [`accessToken=${dpoToken}`]);
-    assert.equal(dpoRes.status, 200);
+      .set('Cookie', [`accessToken=${adminToken}`]);
+    assert.equal(adminRes.status, 200);
 
     prisma.user.findUnique = async () => ({
       id: 'tourist_1',

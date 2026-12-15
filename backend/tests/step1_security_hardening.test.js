@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs');
 
 const app = require('../src/app');
 const { prisma } = require('../src/config/database');
+const { setKycStorageOverride, createLocalStorageDriver } = require('../src/storage');
 const {
   detectFileTypeByMagicBytes,
   scanBufferForViruses,
@@ -38,6 +39,7 @@ test('UPLOAD SECURITY: magic bytes detect real PDF/JPG/PNG and reject spoofed fi
 });
 
 test('UPLOAD SECURITY: /uploads/kyc rejects spoofed MIME and stores valid PDF outside web root', async () => {
+  setKycStorageOverride(createLocalStorageDriver());
   const origFindUnique = prisma.user.findUnique;
   prisma.user.findUnique = async () => ({
     id: 'user_vendor_1',
@@ -53,6 +55,7 @@ test('UPLOAD SECURITY: /uploads/kyc rejects spoofed MIME and stores valid PDF ou
     // Spoofed file claiming to be image/png
     const spoofRes = await request(app)
       .post('/api/v1/uploads/kyc')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .attach('document', Buffer.from('not-actually-a-png-file-content'), {
         filename: 'fake.png',
@@ -64,6 +67,7 @@ test('UPLOAD SECURITY: /uploads/kyc rejects spoofed MIME and stores valid PDF ou
     const validPdf = Buffer.from('%PDF-1.4\n%LakeTanaTest\n1 0 obj\n<<>>\nendobj\n');
     const okRes = await request(app)
       .post('/api/v1/uploads/kyc')
+      .set('Origin', 'http://localhost:3000')
       .set('Cookie', [`accessToken=${token}`])
       .attach('document', validPdf, {
         filename: 'trade-license.pdf',
@@ -83,11 +87,13 @@ test('UPLOAD SECURITY: /uploads/kyc rejects spoofed MIME and stores valid PDF ou
     // Cleanup test file
     if (fs.existsSync(storedPath)) fs.unlinkSync(storedPath);
   } finally {
+    setKycStorageOverride(null);
     prisma.user.findUnique = origFindUnique;
   }
 });
 
 test('KYC ACCESS CONTROL: owner vendor & admin can download; other vendor & tourist get 403', async () => {
+  setKycStorageOverride(createLocalStorageDriver());
   const origUserFindUnique = prisma.user.findUnique;
   const origDocFindUnique = prisma.vendorDocument.findUnique;
 
@@ -137,6 +143,7 @@ test('KYC ACCESS CONTROL: owner vendor & admin can download; other vendor & tour
       .set('Cookie', [`accessToken=${signTestAccessToken({ id: 'admin_user', role: 'admin' })}`]);
     assert.equal(adminRes.statusCode, 200);
   } finally {
+    setKycStorageOverride(null);
     prisma.user.findUnique = origUserFindUnique;
     prisma.vendorDocument.findUnique = origDocFindUnique;
     if (fs.existsSync(testFilePath)) fs.unlinkSync(testFilePath);
