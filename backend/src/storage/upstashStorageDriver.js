@@ -89,6 +89,44 @@ function createUpstashStorageDriver(options = {}) {
         downloadAs: safeName
       });
       return url;
+    },
+
+    async putPublic(filename, buffer, meta = {}) {
+      const clean = path.posix.basename(String(filename || '').replace(/\\/g, '/'));
+      const objectKey = `public/${clean}`;
+      const blob = await bucket.put(objectKey, buffer, {
+        contentType: meta.contentType || 'application/octet-stream',
+        cache: 'public, max-age=31536000, immutable'
+      });
+      return {
+        key: clean,
+        objectKey,
+        url: blob?.url || null,
+        size: buffer.length
+      };
+    },
+
+    async getPublicStream(filename) {
+      const clean = path.posix.basename(String(filename || '').replace(/\\/g, '/'));
+      const objectKey = `public/${clean}`;
+      try {
+        const result = await bucket.get(objectKey);
+        const stream = result?.body && typeof result.body.pipe === 'function'
+          ? result.body
+          : Readable.fromWeb(result.body);
+        return {
+          stream,
+          contentType: result?.contentType || 'application/octet-stream'
+        };
+      } catch (err) {
+        if (isNotFoundError(err)) {
+          const notFound = new Error('Public file not found in Upstash storage');
+          notFound.statusCode = 404;
+          notFound.cause = err;
+          throw notFound;
+        }
+        throw err;
+      }
     }
   };
 }
