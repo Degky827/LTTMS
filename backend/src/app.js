@@ -185,6 +185,15 @@ const v1Router = express.Router();
 v1Router.get('/health', healthHandler);
 v1Router.get('/ready', readinessHandler);
 v1Router.get('/metrics', metricsHandler);
+v1Router.post(
+  '/security/csp-report',
+  express.json({ type: ['application/csp-report', 'application/json'], limit: '16kb' }),
+  (req, res) => {
+    const logger = require('./utils/logger');
+    logger.warn({ cspReport: req.body?.['csp-report'] || req.body }, 'CSP report-only violation');
+    return res.status(204).end();
+  }
+);
 
 v1Router.use('/auth', authRoutes);
 v1Router.use('/services', servicesRoutes);

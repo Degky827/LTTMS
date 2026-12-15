@@ -31,6 +31,44 @@ function normalizeUserRecord(user) {
   return user;
 }
 
+function isTrustedCsrfOrigin(req) {
+  const rawOrigin = req.headers.origin || req.headers.referer;
+  if (!rawOrigin) {
+    // Allow header-flagged dev tools only in non-production when no Origin/Referer is sent;
+    // in production, Origin or Referer is strictly required for cookie-auth mutations.
+    return !config.isProduction && (
+      req.headers['x-cookie-auth'] === 'true' ||
+      req.headers['x-requested-with'] === 'XMLHttpRequest'
+    );
+  }
+  if (rawOrigin === 'null') return false;
+  let originHost = '';
+  try {
+    originHost = new URL(rawOrigin).origin;
+  } catch {
+    return false;
+  }
+  return (
+    config.ALLOWED_ORIGINS.includes(originHost) ||
+    (!config.isProduction && (originHost.includes('localhost') || originHost.includes('127.0.0.1')))
+  );
+}
+
+function cookieCsrfMiddleware(req, res, next) {
+  const hasBearer = req.headers.authorization && req.headers.authorization.startsWith('Bearer');
+  const usesCookie = !hasBearer && Boolean(req.cookies?.accessToken || req.cookies?.refreshToken);
+  if (usesCookie && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    if (!isTrustedCsrfOrigin(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'CSRF_ORIGIN_MISMATCH',
+        message: 'Cross-origin request blocked by CSRF policy'
+      });
+    }
+  }
+  return next();
+}
+
 function hasPasswordChangedAfter(user, jwtTimestamp) {
   if (typeof user?.changedPasswordAfter === 'function') {
     return user.changedPasswordAfter(jwtTimestamp);
@@ -67,23 +105,12 @@ const protect = async (req, res, next) => {
 
   // CSRF protection for cookie-only authenticated state-changing requests
   if (isCookieAuth && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    const origin = req.headers.origin || req.headers.referer;
-    if (origin) {
-      let originHost = origin;
-      try {
-        originHost = new URL(origin).origin;
-      } catch {
-        // keep raw value
-      }
-      const isAllowed =
-        config.ALLOWED_ORIGINS.includes(originHost) ||
-        (!config.isProduction && (originHost.includes('localhost') || originHost.includes('127.0.0.1')));
-      if (!isAllowed) {
-        return res.status(403).json({
-          success: false,
-          message: 'Cross-origin request blocked by CSRF policy'
-        });
-      }
+    if (!isTrustedCsrfOrigin(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'CSRF_ORIGIN_MISMATCH',
+        message: 'Cross-origin request blocked by CSRF policy'
+      });
     }
   }
 
@@ -324,5 +351,7 @@ module.exports = {
   requireOwnership,
   blacklistToken,
   getBlacklistSize,
-  clearBlacklist
+  clearBlacklist,
+  isTrustedCsrfOrigin,
+  cookieCsrfMiddleware
 };
