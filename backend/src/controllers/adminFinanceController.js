@@ -1,6 +1,9 @@
 const { prisma } = require('../config/database');
 const settlementService = require('../services/settlementService');
+const commissionService = require('../services/commissionService');
 const { processRefundExecution: executeRefund } = require('../services/paymentRefundService');
+const { recordAuditLog } = require('../utils/auditLogger');
+const { convertToCSV, sendCSVResponse } = require('../utils/csvExportUtil');
 
 /**
  * Get comprehensive platform-wide financial overview
@@ -121,16 +124,38 @@ async function getAllCommissions(req, res, next) {
     const skip = (page - 1) * limit;
 
     const where = {};
-    if (req.query.status) where.status = req.query.status;
+    if (req.query.status) where.status = String(req.query.status);
+    if (req.query.settlementStatus) where.settlementStatus = String(req.query.settlementStatus);
     if (req.query.vendorId) where.vendorId = String(req.query.vendorId);
+    if (req.query.bookingId) where.bookingId = String(req.query.bookingId);
+    if (req.query.startDate || req.query.endDate) {
+      where.createdAt = {};
+      if (req.query.startDate) where.createdAt.gte = new Date(String(req.query.startDate));
+      if (req.query.endDate) {
+        const end = new Date(String(req.query.endDate));
+        end.setHours(23, 59, 59, 999);
+        where.createdAt.lte = end;
+      }
+    }
+    if (req.query.search) {
+      const q = String(req.query.search).trim();
+      if (q) {
+        where.OR = [
+          { booking: { bookingReference: { contains: q, mode: 'insensitive' } } },
+          { bookingId: { contains: q, mode: 'insensitive' } },
+          { vendor: { businessName: { contains: q, mode: 'insensitive' } } }
+        ];
+      }
+    }
 
     const [commissions, total] = await Promise.all([
       prisma.commissionTransaction.findMany({
         where,
         include: {
           vendor: { select: { id: true, businessName: true, businessEmail: true } },
-          booking: { select: { id: true, bookingReference: true, totalAmount: true } },
-          payment: { select: { id: true, txRef: true, paymentMethod: true } }
+          booking: { select: { id: true, bookingReference: true, totalAmount: true, status: true, date: true } },
+          payment: { select: { id: true, txRef: true, paymentMethod: true } },
+          invoice: { select: { id: true, invoiceNumber: true, status: true, billingMonth: true } }
         },
         orderBy: { createdAt: 'desc' },
         skip,
@@ -188,12 +213,21 @@ async function createCommissionRule(req, res, next) {
         description: description || null,
         serviceCategoryId: serviceCategoryId || serviceCategory || null,
         vendorId: vendorId || vendor || null,
-        rate: rate !== undefined ? Number(rate) : 0.08,
+        rate: rate !== undefined ? Number(rate) : 0.05,
         effectiveStartDate: effectiveStartDate ? new Date(effectiveStartDate) : new Date(),
         effectiveEndDate: effectiveEndDate ? new Date(effectiveEndDate) : null,
         isActive: isActive !== undefined ? Boolean(isActive) : true,
         createdById: String(req.user.id || req.user._id)
       }
+    });
+
+    await recordAuditLog({
+      actorId: String(req.user.id || req.user._id),
+      action: 'commission.rule.create',
+      targetType: 'CommissionRule',
+      targetId: rule.id,
+      newState: { name: rule.name, rate: rule.rate, vendorId: rule.vendorId, serviceCategoryId: rule.serviceCategoryId },
+      req
     });
 
     res.status(201).json({
@@ -234,6 +268,16 @@ async function updateCommissionRule(req, res, next) {
     const rule = await prisma.commissionRule.update({
       where: { id },
       data: updateData
+    });
+
+    await recordAuditLog({
+      actorId: String(req.user.id || req.user._id),
+      action: 'commission.rule.update',
+      targetType: 'CommissionRule',
+      targetId: rule.id,
+      previousState: { name: existing.name, rate: existing.rate, isActive: existing.isActive },
+      newState: updateData,
+      req
     });
 
     res.status(200).json({
@@ -338,6 +382,227 @@ async function processRefund(req, res, next) {
   }
 }
 
+/**
+ * Get & Update global commission settings (default 5%, 0-10% range, onboarding 0%, settlement mode)
+ */
+async function getCommissionSettings(req, res, next) {
+  try {
+    const settings = await commissionService.getCommissionSettings();
+    res.status(200).json({ success: true, data: settings });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function updateCommissionSettings(req, res, next) {
+  try {
+    const updated = await commissionService.updateCommissionSettings(req.body, req.user);
+    res.status(200).json({
+      success: true,
+      message: 'Commission settings updated successfully',
+      data: updated
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Platform Revenue Summary (earned vs collected vs pending/outstanding + daily/monthly/yearly)
+ */
+async function getRevenueSummary(req, res, next) {
+  try {
+    const period = ['daily', 'monthly', 'yearly'].includes(req.query.period) ? req.query.period : 'monthly';
+    const summary = await commissionService.getPlatformRevenueSummary({ period });
+    res.status(200).json({ success: true, data: summary });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Vendor Commission Summary + Monthly Invoices
+ */
+async function getCommissionInvoices(req, res, next) {
+  try {
+    const where = {};
+    if (req.query.status) where.status = String(req.query.status);
+    if (req.query.vendorId) where.vendorId = String(req.query.vendorId);
+    if (req.query.billingMonth) where.billingMonth = String(req.query.billingMonth);
+
+    const [invoices, vendorAgg] = await Promise.all([
+      prisma.commissionInvoice.findMany({
+        where,
+        include: {
+          vendor: { select: { id: true, businessName: true, businessEmail: true, phone: true } }
+        },
+        orderBy: [{ billingMonth: 'desc' }, { createdAt: 'desc' }]
+      }),
+      prisma.commissionTransaction.groupBy({
+        by: ['vendorId'],
+        where: { status: { in: ['earned', 'adjusted'] } },
+        _sum: { totalBookingAmount: true, commissionAmount: true, collectedAmount: true },
+        _count: { _all: true }
+      })
+    ]);
+
+    const vendorIds = vendorAgg.map((v) => v.vendorId);
+    const vendors = vendorIds.length
+      ? await prisma.vendor.findMany({
+          where: { id: { in: vendorIds } },
+          select: { id: true, businessName: true, businessEmail: true, onboardingZeroCommissionUntil: true }
+        })
+      : [];
+    const vendorMap = new Map(vendors.map((v) => [v.id, v]));
+
+    const vendorBalances = vendorAgg.map((g) => {
+      const v = vendorMap.get(g.vendorId);
+      const earned = Number(g._sum?.commissionAmount || 0);
+      const collected = Number(g._sum?.collectedAmount || 0);
+      return {
+        vendorId: g.vendorId,
+        businessName: v?.businessName || 'Vendor',
+        businessEmail: v?.businessEmail || '',
+        bookingsCount: g._count?._all || 0,
+        totalBookingAmount: Math.round(Number(g._sum?.totalBookingAmount || 0) * 100) / 100,
+        totalCommissionEarned: Math.round(earned * 100) / 100,
+        totalCommissionCollected: Math.round(collected * 100) / 100,
+        commissionOwed: Math.round(Math.max(0, earned - collected) * 100) / 100
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        invoices,
+        vendorBalances
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function generateMonthlyInvoices(req, res, next) {
+  try {
+    const invoices = await commissionService.generateMonthlyInvoices({
+      billingMonth: req.body?.billingMonth,
+      adminUser: req.user
+    });
+    res.status(201).json({
+      success: true,
+      message: `Generated/updated ${invoices.length} monthly commission invoice(s)`,
+      data: invoices
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Platform Commission Settlements Received (aggregator_split / monthly_vendor_payment)
+ */
+async function getCommissionSettlements(req, res, next) {
+  try {
+    const where = {};
+    if (req.query.settlementMethod) where.settlementMethod = String(req.query.settlementMethod);
+    if (req.query.vendorId) where.vendorId = String(req.query.vendorId);
+    if (req.query.status) where.status = String(req.query.status);
+
+    const settlements = await prisma.commissionSettlement.findMany({
+      where,
+      include: {
+        vendor: { select: { id: true, businessName: true, businessEmail: true } },
+        invoice: { select: { id: true, invoiceNumber: true, billingMonth: true } }
+      },
+      orderBy: { settlementDate: 'desc' }
+    });
+
+    res.status(200).json({ success: true, data: settlements });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function createCommissionSettlement(req, res, next) {
+  try {
+    const settlement = await commissionService.recordCommissionSettlement(req.body, req.user);
+    res.status(201).json({
+      success: true,
+      message: 'Commission settlement recorded successfully',
+      data: settlement
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Filterable Commission Financial Report CSV Export (Excel-compatible UTF-8)
+ */
+async function exportCommissionReport(req, res, next) {
+  try {
+    const where = {};
+    if (req.query.vendorId) where.vendorId = String(req.query.vendorId);
+    if (req.query.bookingId) where.bookingId = String(req.query.bookingId);
+    if (req.query.settlementStatus) where.settlementStatus = String(req.query.settlementStatus);
+    if (req.query.status) where.status = String(req.query.status);
+    if (req.query.startDate || req.query.endDate) {
+      where.createdAt = {};
+      if (req.query.startDate) where.createdAt.gte = new Date(String(req.query.startDate));
+      if (req.query.endDate) {
+        const end = new Date(String(req.query.endDate));
+        end.setHours(23, 59, 59, 999);
+        where.createdAt.lte = end;
+      }
+    }
+
+    const rows = await prisma.commissionTransaction.findMany({
+      where,
+      include: {
+        vendor: { select: { businessName: true } },
+        booking: { select: { bookingReference: true, status: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const records = rows.map((r) => ({
+      bookingReference: r.booking?.bookingReference || r.bookingId,
+      vendor: r.vendor?.businessName || r.vendorId,
+      bookingAmount: r.totalBookingAmount,
+      commissionRatePct: `${Math.round(Number(r.commissionRate || 0) * 10000) / 100}%`,
+      commissionAmount: r.commissionAmount,
+      collectedAmount: r.collectedAmount || 0,
+      outstandingAmount: Math.max(0, Math.round((Number(r.commissionAmount || 0) - Number(r.collectedAmount || 0)) * 100) / 100),
+      adjustedAmount: r.adjustedAmount || 0,
+      vendorEarning: r.vendorEarning,
+      status: r.status,
+      settlementStatus: r.settlementStatus || 'pending',
+      createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : ''
+    }));
+
+    const fields = [
+      { label: 'Booking Ref', value: 'bookingReference' },
+      { label: 'Vendor', value: 'vendor' },
+      { label: 'Booking Amount (ETB)', value: 'bookingAmount' },
+      { label: 'Commission Rate', value: 'commissionRatePct' },
+      { label: 'Commission Earned (ETB)', value: 'commissionAmount' },
+      { label: 'Collected (ETB)', value: 'collectedAmount' },
+      { label: 'Outstanding (ETB)', value: 'outstandingAmount' },
+      { label: 'Refund Adjusted (ETB)', value: 'adjustedAmount' },
+      { label: 'Vendor Earnings (ETB)', value: 'vendorEarning' },
+      { label: 'Status', value: 'status' },
+      { label: 'Settlement Status', value: 'settlementStatus' },
+      { label: 'Date', value: 'createdAt' }
+    ];
+
+    const csv = convertToCSV(records, fields);
+    return sendCSVResponse(res, `lttms-commission-report-${Date.now()}`, csv);
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   getPlatformFinancialOverview,
   getAllPayments,
@@ -345,6 +610,14 @@ module.exports = {
   getCommissionRules,
   createCommissionRule,
   updateCommissionRule,
+  getCommissionSettings,
+  updateCommissionSettings,
+  getRevenueSummary,
+  getCommissionInvoices,
+  generateMonthlyInvoices,
+  getCommissionSettlements,
+  createCommissionSettlement,
+  exportCommissionReport,
   getAllSettlements,
   reviewSettlement,
   completeSettlement,

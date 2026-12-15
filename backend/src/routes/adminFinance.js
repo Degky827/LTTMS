@@ -4,7 +4,10 @@ const validate = require('../middlewares/validate');
 const {
   reviewSettlementSchema,
   completeSettlementSchema,
-  commissionRuleSchema
+  commissionRuleSchema,
+  commissionSettingsSchema,
+  generateInvoicesSchema,
+  recordCommissionSettlementSchema
 } = require('../validators/paymentSchemas');
 const adminFinanceController = require('../controllers/adminFinanceController');
 
@@ -12,7 +15,7 @@ const router = express.Router();
 
 // All admin finance routes require authentication and admin privileges
 router.use(protect);
-router.use(authorize('admin', 'super_admin'));
+router.use(authorize('admin'));
 
 /**
  * @openapi
@@ -74,6 +77,26 @@ router.get('/payments', adminFinanceController.getAllPayments);
  *         description: Commission ledger entries
  */
 router.get('/commissions', adminFinanceController.getAllCommissions);
+router.get('/commission-settings', adminFinanceController.getCommissionSettings);
+router.put(
+  '/commission-settings',
+  validate(commissionSettingsSchema),
+  adminFinanceController.updateCommissionSettings
+);
+router.get('/revenue-summary', adminFinanceController.getRevenueSummary);
+router.get('/commission-invoices', adminFinanceController.getCommissionInvoices);
+router.post(
+  '/commission-invoices/generate',
+  validate(generateInvoicesSchema),
+  adminFinanceController.generateMonthlyInvoices
+);
+router.get('/commission-settlements', adminFinanceController.getCommissionSettlements);
+router.post(
+  '/commission-settlements',
+  validate(recordCommissionSettlementSchema),
+  adminFinanceController.createCommissionSettlement
+);
+router.get('/reports/export', adminFinanceController.exportCommissionReport);
 
 /**
  * @openapi
