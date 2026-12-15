@@ -52,7 +52,7 @@ export default function AdminServicesCatalogPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Tourism Services Catalog"
         subtitle="Full inventory of boat tours, monastery excursions, and eco-lodges on Lake Tana"
@@ -74,9 +74,10 @@ export default function AdminServicesCatalogPage() {
                 className="text-xs rounded-lg border border-border p-2 bg-white text-text-primary"
               >
                 <option value="">All Services</option>
-                <option value="active">Active & Published</option>
-                <option value="draft">Drafts</option>
+                <option value="published">Published</option>
                 <option value="pending">Pending Moderation</option>
+                <option value="draft">Drafts</option>
+                <option value="rejected">Rejected</option>
                 <option value="archived">Archived</option>
               </select>
               <Link href="/admin/services/moderation">
@@ -136,8 +137,18 @@ export default function AdminServicesCatalogPage() {
                           {svc.price?.toLocaleString()} ETB
                         </td>
                         <td className="py-3 px-4">
-                          <Badge variant={svc.isActive ? 'success' : 'secondary'}>
-                            {svc.isActive ? 'Active' : 'Draft / Off'}
+                          <Badge
+                            variant={
+                              svc.status === 'published' || svc.isActive
+                                ? 'success'
+                                : svc.status === 'pending' || svc.status === 'pending_review'
+                                ? 'warning'
+                                : svc.status === 'rejected'
+                                ? 'danger'
+                                : 'secondary'
+                            }
+                          >
+                            {(svc.status || (svc.isActive ? 'published' : 'draft')).replace(/_/g, ' ')}
                           </Badge>
                         </td>
                         <td className="py-3 px-4">
