@@ -111,71 +111,69 @@ test('RBAC: 3. Approved vendor is permitted through requireApprovedVendor', asyn
   }
 });
 
-test('RBAC: 4. Admin and super_admin bypass vendor approval check', async () => {
-  for (const role of ['admin', 'super_admin']) {
-    const req = {
-      user: { id: `65432100000000000000000${role === 'admin' ? '4' : '5'}`, role, isActive: true }
-    };
-    const res = createMockRes();
-    let nextCalled = false;
-
-    await authMiddleware.requireApprovedVendor(req, res, () => { nextCalled = true; });
-    assert.equal(nextCalled, true);
-  }
-});
-
-test('RBAC: 5. Support role cannot access unrestricted admin routes', () => {
-  const req = { user: { id: '654321000000000000000006', role: 'support', isActive: true } };
+test('RBAC: 4. Admin bypasses vendor approval check', async () => {
+  const req = {
+    user: { id: '654321000000000000000004', role: 'admin', isActive: true }
+  };
   const res = createMockRes();
   let nextCalled = false;
 
-  authMiddleware.authorize('admin', 'super_admin')(req, res, () => { nextCalled = true; });
+  await authMiddleware.requireApprovedVendor(req, res, () => { nextCalled = true; });
+  assert.equal(nextCalled, true);
+});
+
+test('RBAC: 5. Vendor role cannot access admin routes', () => {
+  const req = { user: { id: '654321000000000000000006', role: 'vendor', isActive: true } };
+  const res = createMockRes();
+  let nextCalled = false;
+
+  authMiddleware.authorize('admin')(req, res, () => { nextCalled = true; });
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 403);
 
-  assert.equal(permissions.hasPermission('support', 'users:role:assign'), false);
-  assert.equal(permissions.hasPermission('support', 'support:tickets:manage'), true);
-  assert.equal(permissions.hasPermission('support', 'bookings:read:support'), true);
+  assert.equal(permissions.hasPermission('vendor', 'users:role:assign'), false);
+  assert.equal(permissions.hasPermission('admin', 'users:role:assign'), true);
 });
 
-test('RBAC: 6. Admin cannot assign admin or super_admin roles, nor modify existing admins', async () => {
+test('RBAC: 6. Non-admin cannot assign roles, while unified admin can assign roles', async () => {
   const origFindUnique = prisma.user.findUnique;
+  const origUpdate = prisma.user.update;
 
   try {
     prisma.user.findUnique = async () => ({ id: 'user_target_01', role: 'tourist' });
+    prisma.user.update = async ({ data }) => ({
+      id: 'user_target_01',
+      email: 'target@example.com',
+      name: 'Target User',
+      role: data.role,
+      isActive: true,
+      isSuspended: false
+    });
 
-    const res1 = createMockRes();
+    const resNonAdmin = createMockRes();
+    await adminController.assignRole({
+      user: { id: 'tourist_01', role: 'tourist' },
+      params: { id: 'user_target_01' },
+      body: { role: 'admin' }
+    }, resNonAdmin);
+    assert.equal(resNonAdmin.statusCode, 403);
+    assert.match(resNonAdmin.body.message, /Only administrators can assign roles/i);
+
+    const resAdmin = createMockRes();
     await adminController.assignRole({
       user: { id: 'admin_01', role: 'admin' },
       params: { id: 'user_target_01' },
       body: { role: 'admin' }
-    }, res1);
-    assert.equal(res1.statusCode, 403);
-    assert.match(res1.body.message, /Only super administrators can assign admin or super_admin/i);
-
-    const res2 = createMockRes();
-    await adminController.assignRole({
-      user: { id: 'admin_01', role: 'admin' },
-      params: { id: 'user_target_01' },
-      body: { role: 'super_admin' }
-    }, res2);
-    assert.equal(res2.statusCode, 403);
-
-    prisma.user.findUnique = async () => ({ id: 'admin_02', role: 'admin' });
-    const res3 = createMockRes();
-    await adminController.assignRole({
-      user: { id: 'admin_01', role: 'admin' },
-      params: { id: 'admin_02' },
-      body: { role: 'tourist' }
-    }, res3);
-    assert.equal(res3.statusCode, 403);
-    assert.match(res3.body.message, /Only super administrators can alter administrator roles/i);
+    }, resAdmin);
+    assert.equal(resAdmin.statusCode, 200);
+    assert.equal(resAdmin.body.success, true);
   } finally {
     prisma.user.findUnique = origFindUnique;
+    prisma.user.update = origUpdate;
   }
 });
 
-test('RBAC: 7. Super admin can assign admin role and invalidates user sessions', async () => {
+test('RBAC: 7. Admin can assign admin role and invalidates user sessions', async () => {
   const origFindUnique = prisma.user.findUnique;
   const origUpdate = prisma.user.update;
   let targetUpdated = false;
@@ -200,7 +198,7 @@ test('RBAC: 7. Super admin can assign admin role and invalidates user sessions',
   try {
     const res = createMockRes();
     await adminController.assignRole({
-      user: { id: 'super_admin_01', role: 'super_admin' },
+      user: { id: 'admin_01', role: 'admin' },
       params: { id: targetUser.id },
       body: { role: 'admin' }
     }, res);

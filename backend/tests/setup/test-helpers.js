@@ -16,9 +16,7 @@ const FIXTURE_IDS = {
   vendorProfile: '654321000000000000000204',
   otherVendorUser: '654321000000000000000205',
   otherVendorProfile: '654321000000000000000206',
-  support: '654321000000000000000207',
   admin: '654321000000000000000208',
-  superAdmin: '654321000000000000000209',
   service: '654321000000000000000210',
   booking: '654321000000000000000211',
   payment: '654321000000000000000212',
@@ -36,9 +34,7 @@ const TOKENS = {
   otherTourist: createTestToken({ id: FIXTURE_IDS.otherTourist, role: 'tourist' }),
   vendor: createTestToken({ id: FIXTURE_IDS.vendorUser, role: 'vendor', vendorId: FIXTURE_IDS.vendorProfile }),
   otherVendor: createTestToken({ id: FIXTURE_IDS.otherVendorUser, role: 'vendor', vendorId: FIXTURE_IDS.otherVendorProfile }),
-  support: createTestToken({ id: FIXTURE_IDS.support, role: 'support' }),
   admin: createTestToken({ id: FIXTURE_IDS.admin, role: 'admin' }),
-  superAdmin: createTestToken({ id: FIXTURE_IDS.superAdmin, role: 'super_admin' }),
   expired: createTestToken({ id: FIXTURE_IDS.tourist, role: 'tourist' }, { expiresIn: '-10s' }),
   invalid: 'invalid.jwt.token.structure',
   tampered: jwt.sign({ id: FIXTURE_IDS.tourist, role: 'tourist' }, 'wrong-secret-key-signature')
@@ -66,32 +62,12 @@ const TEST_USERS = {
     isSuspended: false,
     isVerified: true
   },
-  support: {
-    _id: FIXTURE_IDS.support,
-    id: FIXTURE_IDS.support,
-    name: 'Lake Tana Support Staff',
-    email: 'support@laketana.gov.et',
-    role: 'support',
-    isActive: true,
-    isSuspended: false,
-    isVerified: true
-  },
   admin: {
     _id: FIXTURE_IDS.admin,
     id: FIXTURE_IDS.admin,
     name: 'Administrator',
     email: 'admin@laketana.gov.et',
     role: 'admin',
-    isActive: true,
-    isSuspended: false,
-    isVerified: true
-  },
-  superAdmin: {
-    _id: FIXTURE_IDS.superAdmin,
-    id: FIXTURE_IDS.superAdmin,
-    name: 'Super Administrator',
-    email: 'superadmin@laketana.gov.et',
-    role: 'super_admin',
     isActive: true,
     isSuspended: false,
     isVerified: true
