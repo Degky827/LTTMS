@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import Link from 'next/link'
 import { AdminLayout } from '@/components/layouts/AdminLayout'
 import { ProtectedRoute } from '@/lib/auth/ProtectedRoute'
 import { Card } from '@/components/ui/Card'
@@ -60,13 +61,6 @@ export default function AdminReportsExportPage() {
       filename: 'lttms_reviews_export.csv',
       icon: '⭐',
     },
-    {
-      id: 'support',
-      title: 'Support Tickets & Inquiries',
-      desc: 'Customer help desk inquiries, ticket numbers, priorities, assigned staff, and resolution states.',
-      filename: 'lttms_support_tickets_export.csv',
-      icon: '🎧',
-    },
   ]
 
   const handleDownload = async (id: string, filename: string) => {
@@ -86,17 +80,24 @@ export default function AdminReportsExportPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Reports & RFC 4180 CSV Data Export"
         subtitle="Download auditable platform datasets formatted for external accounting, audits, and Ethiopian regulatory reporting"
       >
         <div className="space-y-6">
-          <Card className="p-4 bg-lake-deep/5 border-lake-teal/30 text-xs text-lake-deep space-y-1">
-            <p className="font-bold">Compliance & Data Portability Standard:</p>
-            <p>
-              Exports are generated directly by the backend controller adhering strictly to RFC 4180 standard CSV format. Data fields containing private passwords, token hashes, and internal server secrets are strictly excluded.
-            </p>
+          <Card className="p-4 bg-lake-deep/5 border-lake-teal/30 text-xs text-lake-deep flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-bold">Compliance &amp; Data Portability Standard:</p>
+              <p>
+                Exports are generated directly by the backend controller adhering strictly to RFC 4180 standard CSV format. Data fields containing private passwords, token hashes, and internal server secrets are strictly excluded.
+              </p>
+            </div>
+            <Link href="/admin/analytics" className="shrink-0">
+              <Button size="sm" variant="primary">
+                View Live Analytics &rarr;
+              </Button>
+            </Link>
           </Card>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

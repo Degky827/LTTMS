@@ -113,7 +113,7 @@ export default function AdminSettingsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Platform & Marketplace Configuration"
         subtitle="Manage tourism service categories, destination regions, and core operational parameters"
@@ -163,10 +163,12 @@ export default function AdminSettingsPage() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 {categories.map((c) => (
-                  <div key={c._id} className="p-3.5 rounded-lg border border-border bg-surface-elevated">
+                  <div key={c._id || c.id} className="p-3.5 rounded-lg border border-border bg-surface-elevated">
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-bold text-xs text-lake-deep">{c.name}</span>
-                      <Badge variant="secondary">Active</Badge>
+                      <Badge variant={c.isActive !== false ? 'success' : 'secondary'}>
+                        {c.isActive !== false ? 'Active' : 'Inactive'}
+                      </Badge>
                     </div>
                     {c.description && (
                       <p className="text-[11px] text-text-secondary line-clamp-2">{c.description}</p>
@@ -200,7 +202,7 @@ export default function AdminSettingsPage() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 {destinations.map((d) => (
-                  <div key={d._id} className="p-3.5 rounded-lg border border-border bg-surface-elevated">
+                  <div key={d._id || d.id} className="p-3.5 rounded-lg border border-border bg-surface-elevated">
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-bold text-xs text-lake-deep">{d.name}</span>
                       <Badge variant="primary">{d.region || 'Lake Tana'}</Badge>

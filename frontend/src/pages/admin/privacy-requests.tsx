@@ -89,7 +89,7 @@ export default function AdminPrivacyRequestsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin', 'dpo']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Privacy & Data Deletion Queue"
         subtitle="Proclamation 1321/2024 — Review user data deletion requests, remove stored KYC objects, and anonymize accounts"
