@@ -8,11 +8,9 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { adminUserService } from '@/features/admin/services/adminUserService'
 import { AdminUser } from '@/features/admin/types'
-import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
 
 export default function AdminSystemUsersPage() {
-  const { user: currentUser } = useAuth()
   const { toast } = useToast()
   const [users, setUsers] = useState<AdminUser[]>([])
   const [loading, setLoading] = useState(true)
@@ -23,13 +21,11 @@ export default function AdminSystemUsersPage() {
   const [totalPages, setTotalPages] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
 
-  // Role Assignment Modal State (Super Admin Only)
+  // Role Assignment Modal State
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null)
   const [roleModalOpen, setRoleModalOpen] = useState(false)
-  const [targetRole, setTargetRole] = useState<'tourist' | 'vendor' | 'support' | 'admin' | 'super_admin'>('tourist')
+  const [targetRole, setTargetRole] = useState<'tourist' | 'vendor' | 'admin'>('tourist')
   const [submittingRole, setSubmittingRole] = useState(false)
-
-  const isSuperAdmin = currentUser?.role === 'super_admin'
 
   const loadUsers = async () => {
     try {
@@ -60,7 +56,7 @@ export default function AdminSystemUsersPage() {
 
   const openRoleModal = (u: AdminUser) => {
     setSelectedUser(u)
-    setTargetRole(u.role)
+    setTargetRole(u.role as 'tourist' | 'vendor' | 'admin')
     setRoleModalOpen(true)
   }
 
@@ -84,7 +80,7 @@ export default function AdminSystemUsersPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['admin']}>
       <AdminLayout
         title="Platform Users & Identity Management"
         subtitle="Manage all user identities, account states, and role-based permissions"
@@ -114,9 +110,7 @@ export default function AdminSystemUsersPage() {
                 <option value="">All Roles</option>
                 <option value="tourist">Tourists</option>
                 <option value="vendor">Vendors</option>
-                <option value="support">Support Agents</option>
                 <option value="admin">Administrators</option>
-                <option value="super_admin">Super Admins</option>
               </select>
 
               <select
@@ -179,9 +173,7 @@ export default function AdminSystemUsersPage() {
                         <td className="py-3 px-4">
                           <Badge
                             variant={
-                              u.role === 'super_admin'
-                                ? 'danger'
-                                : u.role === 'admin'
+                              u.role === 'admin'
                                 ? 'primary'
                                 : u.role === 'vendor'
                                 ? 'warning'
@@ -211,11 +203,9 @@ export default function AdminSystemUsersPage() {
                           {new Date(u.createdAt).toLocaleDateString()}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          {isSuperAdmin && (
-                            <Button size="sm" variant="outline" onClick={() => openRoleModal(u)}>
-                              Assign Role
-                            </Button>
-                          )}
+                          <Button size="sm" variant="outline" onClick={() => openRoleModal(u)}>
+                            Assign Role
+                          </Button>
                         </td>
                       </tr>
                     ))}
@@ -256,7 +246,7 @@ export default function AdminSystemUsersPage() {
           isOpen={roleModalOpen}
           onClose={() => setRoleModalOpen(false)}
           title={`Assign Platform Role: ${selectedUser?.name}`}
-          description="Super Administrator privilege elevation. Changing a user's role immediately invalidates all active sessions."
+          description="Administrator privilege management. Changing a user's role immediately invalidates all active sessions."
         >
           <div className="space-y-4">
             <div>
@@ -270,15 +260,13 @@ export default function AdminSystemUsersPage() {
               >
                 <option value="tourist">Tourist (Standard Marketplace User)</option>
                 <option value="vendor">Vendor (Tourism Operator / Boat Captain)</option>
-                <option value="support">Support Agent (Help Desk Staff)</option>
                 <option value="admin">Administrator (Full Operational Access)</option>
-                <option value="super_admin">Super Administrator (Platform Root)</option>
               </select>
             </div>
 
             <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
               <p className="font-bold">Security Notice:</p>
-              <p>• Only active Super Administrators can assign `admin` or `super_admin` roles.</p>
+              <p>• Only active Administrators can assign or modify user roles.</p>
               <p>• All JWT refresh tokens belonging to {selectedUser?.email} will be immediately revoked.</p>
             </div>
 
