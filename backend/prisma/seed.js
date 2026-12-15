@@ -11,6 +11,7 @@ const bcrypt = require('bcryptjs');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { config } = require('../src/config/env');
 const { prisma, connectDB, disconnectDB } = require('../src/config/database');
+const { seedProvisionalKycRequirements } = require('./seedKycRequirements');
 
 async function seedData() {
   const uri = config.DATABASE_URL;
@@ -54,7 +55,9 @@ async function seedData() {
     await prisma.vendorDocument.deleteMany();
     await prisma.commissionRule.deleteMany();
     await prisma.vendor.deleteMany();
+    await prisma.categoryDocumentRequirement.deleteMany();
     await prisma.category.deleteMany();
+    await prisma.otpVerification.deleteMany();
     await prisma.destination.deleteMany();
     await prisma.refreshToken.deleteMany();
     await prisma.user.deleteMany();
@@ -250,6 +253,9 @@ async function seedData() {
     });
 
     console.log('[OK] 4 categories created.');
+
+    const kycCategoriesSeeded = await seedProvisionalKycRequirements();
+    console.log(`[OK] ${kycCategoriesSeeded} categories seeded with PROVISIONAL KYC document requirements.`);
 
     // =========================================================================
     // 4. SEED DESTINATIONS
