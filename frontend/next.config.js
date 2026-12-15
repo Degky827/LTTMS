@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  devIndicators: {
+    buildActivity: false,
+  },
   output: process.env.NEXT_STANDALONE === '1' ? 'standalone' : undefined,
   images: {
     remotePatterns: [
