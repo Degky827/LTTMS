@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { apiClient } from '@/lib/api/client';
+import { formatApiErrorMessage } from '@/lib/api/api-error';
 import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -24,7 +25,8 @@ export default function VendorRegisterKycFlow() {
   const { register, login, refreshSession } = useAuth();
   const { language, t } = useLanguage();
 
-  const [phase, setPhase] = useState<'account' | 'otp' | 'consent'>('account');
+  const [phase, setPhase] = useState<'account' | 'otp' | 'email_link' | 'consent'>('account');
+  const [verifyMethod, setVerifyMethod] = useState<'sms' | 'email'>('sms');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
@@ -64,6 +66,10 @@ export default function VendorRegisterKycFlow() {
       setErrorMsg(t('kyc.phonePlaceholder'));
       return;
     }
+    if (verifyMethod === 'email' && !email.trim()) {
+      setErrorMsg(t('kyc.emailRequiredForLink'));
+      return;
+    }
     if (!consentTerms) {
       setErrorMsg(t('kyc.consentRequiredError'));
       return;
@@ -76,23 +82,31 @@ export default function VendorRegisterKycFlow() {
         email: resolvedEmail,
         password,
         phone: phoneState.normalized,
+        role: 'vendor',
         consentAccepted: true,
         consentNoticeVersion: notice?.version || '2026-12-v1-draft'
       } as Parameters<typeof register>[0]);
-      await apiClient.post(API_ENDPOINTS.AUTH.OTP_SEND, {
-        phone: phoneState.normalized,
-        purpose: 'register'
-      });
-      setResendSeconds(60);
-      setStatusMsg(t('kyc.otpGenericSent'));
-      setPhase('otp');
+      if (verifyMethod === 'sms') {
+        await apiClient.post(API_ENDPOINTS.AUTH.OTP_SEND, {
+          phone: phoneState.normalized,
+          purpose: 'register'
+        });
+        setResendSeconds(60);
+        setStatusMsg(t('kyc.otpGenericSent'));
+        setPhase('otp');
+      } else {
+        setResendSeconds(60);
+        setStatusMsg(t('kyc.emailLinkSentNotice'));
+        setPhase('email_link');
+      }
     } catch (err: unknown) {
-      const apiErr = err as { status?: number; code?: string; message?: string };
+      const apiErr = err as { status?: number; code?: string };
+      const detailedMsg = formatApiErrorMessage(err);
       setErrorMsg(
         getEnumerationSafeOtpMessage(apiErr?.status, apiErr?.code, {
           genericSent: t('kyc.otpGenericSent'),
           rateLimited: t('kyc.otpLockoutGeneric'),
-          invalidOrExpired: apiErr?.message || t('kyc.otpInvalidGeneric')
+          invalidOrExpired: detailedMsg || t('kyc.otpInvalidGeneric')
         })
       );
     } finally {
@@ -148,6 +162,36 @@ export default function VendorRegisterKycFlow() {
           invalidOrExpired: t('kyc.otpInvalidGeneric')
         })
       );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendEmailLink = async () => {
+    if (resendSeconds > 0) return;
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      await apiClient.post(API_ENDPOINTS.AUTH.RESEND_VERIFICATION, { email: email.trim() });
+      setResendSeconds(60);
+      setStatusMsg(t('kyc.emailLinkSentNotice'));
+    } catch (err: unknown) {
+      const apiErr = err as { message?: string };
+      setErrorMsg(apiErr?.message || t('kyc.emailNotYetVerified'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirmEmailLink = async () => {
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      await login({ email: email.trim(), password });
+      await refreshSession().catch(() => {});
+      setPhase('consent');
+    } catch {
+      setErrorMsg(t('kyc.emailNotYetVerified'));
     } finally {
       setLoading(false);
     }
@@ -245,15 +289,44 @@ export default function VendorRegisterKycFlow() {
 
           <div>
             <label htmlFor="reg-email" className="block text-sm font-medium mb-1">
-              Email (Optional)
+              {verifyMethod === 'email' ? 'Email *' : 'Email (Optional)'}
             </label>
             <input
               id="reg-email"
               type="email"
+              required={verifyMethod === 'email'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             />
+          </div>
+
+          <div>
+            <span className="block text-sm font-medium mb-1">{t('kyc.verifyMethodLabel')}</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setVerifyMethod('sms')}
+                className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold ${
+                  verifyMethod === 'sms'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {t('kyc.verifyViaSms')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setVerifyMethod('email')}
+                className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold ${
+                  verifyMethod === 'email'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white dark:bg-slate-950 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {t('kyc.verifyViaEmail')}
+              </button>
+            </div>
           </div>
 
           <div>
@@ -289,9 +362,33 @@ export default function VendorRegisterKycFlow() {
             disabled={loading}
             className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-600 disabled:opacity-50"
           >
-            {loading ? '...' : t('kyc.sendOtpBtn')}
+            {loading ? '...' : verifyMethod === 'sms' ? t('kyc.sendOtpBtn') : t('kyc.verifyViaEmail')}
           </button>
         </form>
+      )}
+
+      {phase === 'email_link' && (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-700 dark:text-slate-200">{t('kyc.emailLinkSentNotice')}</p>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={handleConfirmEmailLink}
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+          >
+            {t('kyc.emailLinkConfirmedBtn')}
+          </button>
+          <button
+            type="button"
+            disabled={resendSeconds > 0 || loading}
+            onClick={handleResendEmailLink}
+            className="w-full min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-50"
+          >
+            {resendSeconds > 0
+              ? t('kyc.otpResendCountdown').replace('{seconds}', String(resendSeconds))
+              : t('kyc.resendEmailLinkBtn')}
+          </button>
+        </div>
       )}
 
       {phase === 'otp' && (

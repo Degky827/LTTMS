@@ -63,6 +63,7 @@ export default function VendorKycOnboardingWizard() {
   const [conflict409, setConflict409] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
   const [errorBanner, setErrorBanner] = useState('');
+  const [tinError, setTinError] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Profile fields (no autocomplete on sensitive tax/ID fields)
@@ -375,9 +376,35 @@ export default function VendorKycOnboardingWizard() {
 
   const handleSubmitApplication = async () => {
     if (!userId) return;
+    const cleanTin = tin.trim();
+    if (!/^\d{10}$/.test(cleanTin)) {
+      const msg = 'A valid 10-digit TIN is required before submitting';
+      setTinError(msg);
+      setErrorBanner(msg);
+      setStep('profile');
+      setTimeout(() => document.getElementById('kyc-tin')?.focus(), 50);
+      return;
+    }
+
     setLoading(true);
     setErrorBanner('');
+    setTinError('');
     try {
+      if (businessName.trim() && location.trim()) {
+        await apiClient.put<{ success: boolean; data: ServerVendor }>(
+          API_ENDPOINTS.VENDORS.KYC_DRAFT,
+          {
+            businessName: businessName.trim(),
+            businessNameAm: businessNameAm.trim() || undefined,
+            businessType,
+            location: location.trim(),
+            tinNumber: cleanTin,
+            ownerIdType,
+            ownerIdLast4: ownerIdLast4.trim() || undefined
+          }
+        );
+      }
+
       const submitRes = await apiClient.post<{ success: boolean; data?: ServerVendor }>(API_ENDPOINTS.VENDORS.KYC_SUBMIT, {});
       if (submitRes?.data) {
         setVendor((prev) => ({ ...(prev || {}), ...submitRes.data! }));
@@ -386,8 +413,14 @@ export default function VendorKycOnboardingWizard() {
       await loadServerVendor();
       setStatusBanner(t('kyc.submitApplicationBtn'));
     } catch (err: unknown) {
-      const apiErr = err as { message?: string };
-      setErrorBanner(apiErr?.message || 'Submission check failed');
+      const apiErr = err as { message?: string; response?: { data?: { message?: string } } };
+      const msg = apiErr?.response?.data?.message || apiErr?.message || 'Submission check failed';
+      setErrorBanner(msg);
+      if (/tin/i.test(msg)) {
+        setTinError(msg);
+        setStep('profile');
+        setTimeout(() => document.getElementById('kyc-tin')?.focus(), 50);
+      }
     } finally {
       setLoading(false);
     }
@@ -579,9 +612,29 @@ export default function VendorKycOnboardingWizard() {
                 autoComplete="off"
                 disabled={isReadOnlyLocked}
                 value={tin}
-                onChange={(e) => setTin(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                onChange={(e) => {
+                  const next = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  setTin(next);
+                  if (tinError && /^\d{10}$/.test(next)) {
+                    setTinError('');
+                  }
+                }}
+                aria-invalid={Boolean(tinError)}
+                className={`w-full min-h-[44px] px-3 py-2 rounded-lg border bg-white dark:bg-slate-950 ${
+                  tinError
+                    ? 'border-red-500 focus:outline-none focus:ring-2 focus:ring-red-500'
+                    : 'border-slate-300 dark:border-slate-700'
+                }`}
               />
+              {tinError ? (
+                <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                  {tinError}
+                </p>
+              ) : (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {tin.length}/10 digits
+                </p>
+              )}
             </div>
 
             <div>
@@ -629,7 +682,47 @@ export default function VendorKycOnboardingWizard() {
             </button>
             <button
               type="button"
-              onClick={() => goStep('documents')}
+              onClick={async () => {
+                if (!isReadOnlyLocked) {
+                  const cleanTin = tin.trim();
+                  if (!/^\d{10}$/.test(cleanTin)) {
+                    setTinError('A valid 10-digit TIN is required');
+                    document.getElementById('kyc-tin')?.focus();
+                    return;
+                  }
+                  setTinError('');
+                  if (!isOffline && businessName.trim() && location.trim()) {
+                    try {
+                      const res = await apiClient.put<{ success: boolean; data: ServerVendor }>(
+                        API_ENDPOINTS.VENDORS.KYC_DRAFT,
+                        {
+                          businessName: businessName.trim(),
+                          businessNameAm: businessNameAm.trim() || undefined,
+                          businessType,
+                          location: location.trim(),
+                          tinNumber: cleanTin,
+                          ownerIdType,
+                          ownerIdLast4: ownerIdLast4.trim() || undefined
+                        }
+                      );
+                      if (res?.data) {
+                        setVendor(res.data);
+                        setLastSyncedAt(Date.now());
+                      }
+                    } catch (err: unknown) {
+                      const apiErr = err as { status?: number; message?: string; response?: { status?: number; data?: { message?: string } } };
+                      const status = apiErr?.status || apiErr?.response?.status;
+                      const msg = apiErr?.response?.data?.message || apiErr?.message;
+                      if (status && status < 500 && msg) {
+                        setErrorBanner(msg);
+                        return;
+                      }
+                      // allow offline/local progression if server sync fails transiently
+                    }
+                  }
+                }
+                await goStep('documents');
+              }}
               className="min-h-[44px] px-5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 font-medium"
             >
               {t('kyc.stepDocuments')} →
@@ -644,15 +737,23 @@ export default function VendorKycOnboardingWizard() {
           <div className="space-y-2">
             {requirements.map((req) => {
               const info = docStateMap.get(req.documentType);
-              const state = info?.state || 'queued';
+              const state = info?.state || 'not_uploaded';
               const serverDoc = info?.doc;
+              const badgeClass =
+                state === 'uploaded'
+                  ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                  : state === 'needs_reupload'
+                  ? 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200'
+                  : state === 'uploading' || state === 'queued'
+                  ? 'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200'
+                  : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200';
               return (
                 <div
                   key={req.id}
                   className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2"
                 >
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold">
                         {language === 'am' ? req.labelAm : req.labelEn}
                       </span>
@@ -665,23 +766,37 @@ export default function VendorKycOnboardingWizard() {
                     {serverDoc?.maskedNumber && (
                       <p className="text-xs text-slate-500 font-mono">{serverDoc.maskedNumber}</p>
                     )}
+                    {serverDoc?.expiryDateEt && (
+                      <p className="text-xs text-slate-500">EC: {serverDoc.expiryDateEt}</p>
+                    )}
                     {state === 'needs_reupload' && serverDoc?.rejectionReason && (
                       <p className="text-xs text-red-700 dark:text-red-300 mt-1">
                         {serverDoc.rejectionReason}
                       </p>
                     )}
                   </div>
-                  <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800">
-                    {state === 'uploading'
-                      ? t('kyc.stateUploading')
-                      : state === 'queued'
-                      ? serverDoc
-                        ? t('kyc.stateUploaded')
-                        : t('kyc.stateQueued')
-                      : state === 'needs_reupload'
-                      ? t('kyc.stateNeedsReupload')
-                      : t('kyc.stateUploaded')}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${badgeClass}`}>
+                      {state === 'uploading'
+                        ? t('kyc.stateUploading')
+                        : state === 'queued'
+                        ? t('kyc.stateQueued')
+                        : state === 'needs_reupload'
+                        ? t('kyc.stateNeedsReupload')
+                        : state === 'uploaded'
+                        ? `${t('kyc.stateUploaded')}${serverDoc?.version ? ` (v${serverDoc.version})` : ''}`
+                        : t('kyc.stateNotUploaded')}
+                    </span>
+                    {!isReadOnlyLocked && state !== 'uploaded' && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDocType(req.documentType)}
+                        className="min-h-[36px] px-3 py-1 rounded-lg border border-emerald-700 text-emerald-800 dark:text-emerald-200 text-xs font-semibold hover:bg-emerald-50"
+                      >
+                        {t('kyc.selectToUploadBtn')}
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

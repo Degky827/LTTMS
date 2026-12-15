@@ -44,7 +44,7 @@ export function getEnumerationSafeOtpMessage(
   return messages.genericSent;
 }
 
-export type DocumentUiState = 'queued' | 'uploading' | 'uploaded' | 'needs_reupload';
+export type DocumentUiState = 'not_uploaded' | 'queued' | 'uploading' | 'uploaded' | 'needs_reupload';
 
 export function resolveDocumentUiState(
   serverDoc?: { status?: string; rejectionReason?: string | null } | null,
@@ -52,6 +52,7 @@ export function resolveDocumentUiState(
 ): DocumentUiState {
   if (queueItem?.status === 'uploading') return 'uploading';
   if (queueItem?.status === 'queued' || queueItem?.status === 'failed') return 'queued';
+  if (!serverDoc) return 'not_uploaded';
   const s = String(serverDoc?.status || '').toLowerCase();
   if (s === 'rejected' || s === 'needs_info' || s === 'needs_reupload') {
     return 'needs_reupload';
