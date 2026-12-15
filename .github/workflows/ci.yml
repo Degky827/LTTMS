@@ -10,6 +10,19 @@ jobs:
     name: Backend Tests & Coverage
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: lttms_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d lttms_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
       mongodb:
         image: mongo:7.0
         ports:
@@ -29,6 +42,8 @@ jobs:
       MONGODB_URI: mongodb://localhost:27017/lttms_ci
       JWT_SECRET: test-secret-key-for-testing-only-at-least-32-chars
       JWT_REFRESH_SECRET: test-refresh-secret-key-for-testing-only-32chars
+      OTP_PEPPER: test-otp-pepper-key-for-testing-at-least-32-chars
+      DATA_ENCRYPTION_KEY: test-data-encryption-key-for-testing-32-chars!
       FRONTEND_ORIGIN: http://localhost:3000,http://localhost:8080
       LOG_LEVEL: fatal
     steps:
@@ -51,6 +66,7 @@ jobs:
         run: |
           npx prisma generate
           npx prisma validate
+          npx prisma db push --skip-generate
 
       - name: Run Full Test Suite
         run: npm test
