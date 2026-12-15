@@ -36,7 +36,7 @@ const { adminUserStatusSchema, adminAssignRoleSchema } = require('../validators/
 
 // Require authentication and administrative role (super_admin, admin, or dpo)
 router.use(protect);
-router.use(authorize('admin', 'super_admin', 'dpo'));
+router.use(authorize('admin'));
 
 /**
  * @openapi
