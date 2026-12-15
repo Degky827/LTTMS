@@ -41,7 +41,8 @@ export const RefundRequestModal: React.FC<RefundRequestModalProps> = ({
     try {
       setLoading(true)
       setError('')
-      await bookingService.submitRefundRequest(booking._id, {
+      const bookingId = booking._id || (booking as any).id
+      await bookingService.submitRefundRequest(bookingId, {
         reason: reason.trim(),
         preferredMethod,
       })

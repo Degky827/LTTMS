@@ -60,7 +60,7 @@ export default function TouristBookingDetailPage() {
   const canReview = booking?.status === 'completed'
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>{booking ? `Reservation #${booking.bookingReference} | LTTMS` : 'Booking Details | LTTMS'}</title>
       </Head>
@@ -266,8 +266,10 @@ export default function TouristBookingDetailPage() {
 
                   {/* Actions */}
                   <div className="space-y-3 pt-3">
-                    {booking.paymentStatus === 'pending' && (
-                      <Link href={`/checkout/${booking._id}`} className="block">
+                    {(booking.paymentStatus === 'pending' || booking.paymentStatus === 'unpaid') &&
+                      booking.status !== 'cancelled' &&
+                      booking.status !== 'rejected' && (
+                      <Link href={`/checkout/${booking._id || (booking as any).id}`} className="block">
                         <Button variant="accent" size="lg" className="w-full justify-center font-bold">
                           Pay Now via Chapa →
                         </Button>
@@ -345,9 +347,9 @@ export default function TouristBookingDetailPage() {
           <ReviewFormModal
             isOpen={reviewModalOpen}
             onClose={() => setReviewModalOpen(false)}
-            serviceId={service._id}
+            serviceId={service._id || (service as any).id}
             serviceTitle={service.title}
-            bookingId={booking?._id}
+            bookingId={booking?._id || (booking as any)?.id}
             onSuccess={loadBooking}
           />
         )}

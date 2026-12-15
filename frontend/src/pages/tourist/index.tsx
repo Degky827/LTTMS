@@ -90,7 +90,7 @@ export default function TouristOverviewDashboard() {
     .reduce((sum, b) => sum + (b.totalAmount || b.totalPrice || 0), 0)
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>{isAm ? 'የቱሪስት ዳሽቦርድ | ጣና ቱሪዝም' : 'Tourist Dashboard | LTTMS'}</title>
       </Head>
@@ -287,7 +287,7 @@ export default function TouristOverviewDashboard() {
             <div className="space-y-4">
               {bookings.slice(0, 5).map((b) => (
                 <BookingCard
-                  key={b._id}
+                  key={b._id || (b as any).id}
                   booking={b}
                   onCancelClick={(booking) => setSelectedBookingForCancel(booking)}
                   onRefundClick={(booking) => setSelectedBookingForRefund(booking)}

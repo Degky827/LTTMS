@@ -36,7 +36,8 @@ export const CancelBookingModal: React.FC<CancelBookingModalProps> = ({
     try {
       setLoading(true)
       setError('')
-      await bookingService.cancel(booking._id, reason.trim())
+      const bookingId = booking._id || (booking as any).id
+      await bookingService.cancel(bookingId, reason.trim())
       addToast({
         type: 'success',
         title: 'Booking Cancelled',

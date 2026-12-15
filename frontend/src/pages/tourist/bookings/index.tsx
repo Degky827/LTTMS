@@ -54,7 +54,7 @@ export default function TouristBookingsListPage() {
   }, [loadBookings])
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>My Tour Reservations | LTTMS</title>
       </Head>
@@ -124,7 +124,7 @@ export default function TouristBookingsListPage() {
           <div className="space-y-4">
             {bookings.map((b) => (
               <BookingCard
-                key={b._id}
+                key={b._id || (b as any).id}
                 booking={b}
                 onCancelClick={(booking) => setCancelTarget(booking)}
                 onRefundClick={(booking) => setRefundTarget(booking)}
