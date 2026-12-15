@@ -69,7 +69,7 @@ jobs:
           npx prisma db push --skip-generate
 
       - name: Run Full Test Suite
-        run: npm test
+        run: node --test --test-concurrency=1
 
       - name: Run Jest Test Coverage
         run: npm run test:coverage -- --passWithNoTests || true
