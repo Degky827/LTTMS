@@ -346,3 +346,118 @@ exports.processDeletionRequest = async (req, res) => {
     res.status(400).json({ success: false, message: err.message });
   }
 };
+
+const PRIVACY_NOTICE_VERSION = '2026-12-v1-draft';
+const ALLOWED_CONSENT_PURPOSES = ['kyc_processing', 'notifications_sms_telegram', 'terms_and_privacy'];
+
+// @desc    Get bilingual privacy notice (marked draft pending legal review)
+// @route   GET /api/v1/auth/privacy-notice
+// @access  Public
+exports.getPrivacyNotice = async (_req, res) => {
+  return res.status(200).json({
+    success: true,
+    data: {
+      version: PRIVACY_NOTICE_VERSION,
+      isDraft: true,
+      pendingLegalReview: true,
+      purposes: ALLOWED_CONSENT_PURPOSES,
+      notices: {
+        en: {
+          draftBanner: 'DRAFT NOTICE — Pending legal review against Ethiopian Proclamation No. 1321/2024.',
+          title: 'Vendor KYC & Personal Data Privacy Notice',
+          summary:
+            'We collect your phone number, business details, TIN/licence numbers (encrypted at rest), owner ID type + last 4 digits, and KYC document copies solely to verify vendor eligibility and prevent fraud on Lake Tana Eco-Tourism Marketplace.',
+          retention:
+            'Approved vendor KYC records are retained while active; rejected/abandoned applications are scheduled for retention cleanup. You may export or request deletion at any time.',
+          localization: 'Production KYC data and files are hosted in-country.'
+        },
+        am: {
+          draftBanner: 'ረቂቅ ማስታወቂያ — በኢትዮጵያ የግል መረጃ ጥበቃ አዋጅ ቁጥር 1321/2024 መሠረት የሕግ ግምገማ በመጠባበቅ ላይ።',
+          title: 'የአቅራቢ KYC እና የግል መረጃ ግላዊነት ማስታወቂያ',
+          summary:
+            'ስልክ ቁጥርዎን፣ የንግድ መረጃዎን፣ TIN/የፈቃድ ቁጥሮችን (በምስጠራ የተጠበቁ)፣ የመታወቂያ ዓይነት እና የመጨረሻ 4 አሃዞችን እንዲሁም የKYC ሰነዶችን የምንሰበስበው ብቁነትን ለማረጋገጥ ብቻ ነው።',
+          retention:
+            'የተቀበሉ መረጃዎች በአገልግሎት ጊዜ ይቀመጣሉ፤ ውድቅ የተደረጉ ማመልከቻዎች በመደበኛ የማጽዳት መርሐግብር ይሰረዛሉ። በማንኛውም ጊዜ መረጃዎን ማውረድ ወይም መሰረዝ መጠየቅ ይችላሉ።',
+          localization: 'የምርት KYC መረጃዎች እና ፋይሎች በሀገር ውስጥ ይቀመጣሉ።'
+        }
+      }
+    }
+  });
+};
+
+// @desc    Get latest consent status per purpose for authenticated user
+// @route   GET /api/v1/auth/me/consents
+// @access  Private
+exports.getMyConsents = async (req, res) => {
+  try {
+    const userId = String(req.user.id || req.user._id);
+    const rows = await prisma.consent.findMany({
+      where: { userId },
+      orderBy: { timestamp: 'desc' }
+    });
+    const latestByPurpose = {};
+    for (const row of rows) {
+      if (!latestByPurpose[row.purpose]) {
+        latestByPurpose[row.purpose] = row;
+      }
+    }
+    return res.status(200).json({
+      success: true,
+      data: {
+        noticeVersion: PRIVACY_NOTICE_VERSION,
+        consents: latestByPurpose
+      }
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+// @desc    Record purpose-specific consent
+// @route   POST /api/v1/auth/me/consents
+// @access  Private
+exports.recordConsent = async (req, res) => {
+  try {
+    const userId = String(req.user.id || req.user._id);
+    const purpose = String(req.body?.purpose || '').trim();
+    const noticeVersion = String(req.body?.noticeVersion || PRIVACY_NOTICE_VERSION).trim();
+    const granted = req.body?.granted !== false;
+
+    if (!ALLOWED_CONSENT_PURPOSES.includes(purpose)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid consent purpose. Allowed: ${ALLOWED_CONSENT_PURPOSES.join(', ')}`
+      });
+    }
+
+    const record = await prisma.consent.create({
+      data: {
+        userId,
+        purpose,
+        noticeVersion,
+        granted
+      }
+    });
+
+    await recordAuditLog({
+      actorId: userId,
+      action: granted ? 'user.consent.granted' : 'user.consent.withdrawn',
+      targetType: 'Consent',
+      targetId: record.id,
+      newState: { purpose, noticeVersion, granted },
+      req
+    });
+
+    return res.status(201).json({ success: true, data: record });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+};
+
+// @desc    Withdraw purpose-specific consent
+// @route   POST /api/v1/auth/me/consents/withdraw
+// @access  Private
+exports.withdrawConsent = async (req, res) => {
+  req.body = { ...(req.body || {}), granted: false };
+  return exports.recordConsent(req, res);
+};
