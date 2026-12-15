@@ -60,8 +60,8 @@ async function requireVerifiedPhoneAndConsent(userId, { requireConsent = true } 
     err.statusCode = 404;
     throw err;
   }
-  if (user.phoneVerified !== true) {
-    const err = new Error('Phone number must be verified via OTP before vendor onboarding');
+  if (user.phoneVerified !== true && user.isVerified !== true) {
+    const err = new Error('Phone number (OTP) or email verification is required before vendor onboarding');
     err.statusCode = 403;
     err.code = 'PHONE_NOT_VERIFIED';
     throw err;
@@ -318,6 +318,23 @@ async function upsertMyDraft(req, res) {
       ...(ownerIdLast4 !== undefined ? { ownerIdLast4 } : {})
     };
 
+    if (updateData.businessName) {
+      const duplicateBusiness = await prisma.vendor.findFirst({
+        where: {
+          businessName: { equals: updateData.businessName, mode: 'insensitive' },
+          ...(existing ? { id: { not: existing.id } } : {})
+        },
+        select: { id: true }
+      });
+      if (duplicateBusiness) {
+        return res.status(409).json({
+          success: false,
+          code: 'DUPLICATE_BUSINESS_NAME',
+          message: 'This business name is already registered by another vendor. Please choose a different business name.'
+        });
+      }
+    }
+
     let vendor;
     if (existing) {
       vendor = await prisma.vendor.update({
@@ -346,6 +363,20 @@ async function upsertMyDraft(req, res) {
       data: formatMaskedVendor(vendor)
     });
   } catch (err) {
+    if (err?.code === 'P2002') {
+      const target = Array.isArray(err.meta?.target) ? err.meta.target.join(',') : String(err.meta?.target || '');
+      const isBusinessName = target.includes('business_name') || target.includes('businessName');
+      const isTin = target.includes('tin');
+      return res.status(409).json({
+        success: false,
+        code: isBusinessName ? 'DUPLICATE_BUSINESS_NAME' : isTin ? 'DUPLICATE_TIN' : 'DUPLICATE_RECORD',
+        message: isBusinessName
+          ? 'This business name is already registered by another vendor. Please choose a different business name.'
+          : isTin
+            ? 'This 10-digit TIN is already registered to another vendor account.'
+            : 'A vendor record with these details already exists.'
+      });
+    }
     return res.status(err.statusCode || 400).json({
       success: false,
       code: err.code,
@@ -755,6 +786,20 @@ async function submitMyApplication(req, res) {
       data: formatMaskedVendor(result.vendor)
     });
   } catch (err) {
+    if (err?.code === 'P2002') {
+      const target = Array.isArray(err.meta?.target) ? err.meta.target.join(',') : String(err.meta?.target || '');
+      const isBusinessName = target.includes('business_name') || target.includes('businessName');
+      const isTin = target.includes('tin');
+      return res.status(409).json({
+        success: false,
+        code: isBusinessName ? 'DUPLICATE_BUSINESS_NAME' : isTin ? 'DUPLICATE_TIN' : 'DUPLICATE_RECORD',
+        message: isBusinessName
+          ? 'This business name is already registered by another vendor. Please choose a different business name.'
+          : isTin
+            ? 'This 10-digit TIN is already registered to another vendor account.'
+            : 'A vendor record with these details already exists.'
+      });
+    }
     return res.status(err.statusCode || 400).json({
       success: false,
       code: err.code,
@@ -789,6 +834,20 @@ async function withdrawMyApplication(req, res) {
       data: formatMaskedVendor(result.vendor)
     });
   } catch (err) {
+    if (err?.code === 'P2002') {
+      const target = Array.isArray(err.meta?.target) ? err.meta.target.join(',') : String(err.meta?.target || '');
+      const isBusinessName = target.includes('business_name') || target.includes('businessName');
+      const isTin = target.includes('tin');
+      return res.status(409).json({
+        success: false,
+        code: isBusinessName ? 'DUPLICATE_BUSINESS_NAME' : isTin ? 'DUPLICATE_TIN' : 'DUPLICATE_RECORD',
+        message: isBusinessName
+          ? 'This business name is already registered by another vendor. Please choose a different business name.'
+          : isTin
+            ? 'This 10-digit TIN is already registered to another vendor account.'
+            : 'A vendor record with these details already exists.'
+      });
+    }
     return res.status(err.statusCode || 400).json({
       success: false,
       code: err.code,

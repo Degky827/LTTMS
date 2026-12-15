@@ -191,7 +191,7 @@ exports.getVendors = async (req, res) => {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
     const skip = (page - 1) * limit;
 
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
     const where = {};
 
     if (!isAdmin) {
@@ -277,7 +277,7 @@ exports.getVendor = async (req, res) => {
 
     const userId = req.user ? String(req.user.id || req.user._id) : null;
     const isOwner = Boolean(userId && vendor.userId === userId);
-    const isAdmin = req.user && ['admin', 'super_admin'].includes(req.user.role);
+    const isAdmin = req.user && ['admin'].includes(req.user.role);
 
     if (vendor.status !== 'approved' && !isOwner && !isAdmin) {
       return res.status(404).json({ success: false, message: 'Vendor not found' });
@@ -377,10 +377,10 @@ exports.downloadVerificationDocument = async (req, res) => {
     }
 
     const requesterId = String(req.user.id || req.user._id);
-    const isAdminOrDpo = ['admin', 'super_admin', 'dpo'].includes(req.user.role);
+    const isAdmin = req.user.role === 'admin';
     const isOwner = doc.vendor.userId && doc.vendor.userId.toString() === requesterId;
 
-    if (!isAdminOrDpo && !isOwner) {
+    if (!isAdmin && !isOwner) {
       return res.status(403).json({
         success: false,
         message: 'Access denied: You are not authorized to download this KYC document'
@@ -418,7 +418,7 @@ exports.downloadVerificationDocument = async (req, res) => {
 
 // @desc    Delete a KYC verification document and its stored object
 // @route   DELETE /api/v1/vendors/verification/documents/:documentId
-// @access  Private (Owner vendor or Admin/SuperAdmin/DPO)
+// @access  Private (Owner vendor or Admin)
 exports.deleteVerificationDocument = async (req, res) => {
   try {
     const documentId = String(req.params.documentId);
@@ -432,10 +432,10 @@ exports.deleteVerificationDocument = async (req, res) => {
     }
 
     const requesterId = String(req.user.id || req.user._id);
-    const isAdminOrDpo = ['admin', 'super_admin', 'dpo'].includes(req.user.role);
+    const isAdmin = req.user.role === 'admin';
     const isOwner = doc.vendor.userId && doc.vendor.userId.toString() === requesterId;
 
-    if (!isAdminOrDpo && !isOwner) {
+    if (!isAdmin && !isOwner) {
       return res.status(403).json({
         success: false,
         message: 'Access denied: You are not authorized to delete this KYC document'

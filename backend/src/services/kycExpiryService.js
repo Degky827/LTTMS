@@ -157,7 +157,7 @@ async function runLicenceExpiryCheck({
   // Admin daily digest if any warnings or suspensions occurred
   if (digestItems.length > 0 && typeof prismaClient.user?.findMany === 'function') {
     const admins = await prismaClient.user.findMany({
-      where: { role: { in: ['admin', 'super_admin'] }, isActive: true },
+      where: { role: { in: ['admin'] }, isActive: true },
       select: { id: true }
     });
     for (const admin of admins) {
