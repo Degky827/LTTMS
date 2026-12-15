@@ -1,5 +1,7 @@
 const express = require('express');
 const {
+  submitPublicContact,
+  submitUserFeedback,
   createTicket,
   getMyTickets,
   getTicketById,
@@ -12,7 +14,13 @@ const { createTicketSchema, addTicketMessageSchema } = require('../validators/su
 
 const router = express.Router();
 
+// Public contact / inquiry submission to Admin
+router.post('/contact', submitPublicContact);
+
 router.use(protect);
+
+// Authenticated user (Tourist / Vendor) feedback submission to Admin
+router.post('/feedback', submitUserFeedback);
 
 /**
  * @openapi

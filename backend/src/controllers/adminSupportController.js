@@ -212,7 +212,7 @@ exports.adminReply = async (req, res, next) => {
     const messages = Array.isArray(existing.messages) ? [...existing.messages] : [];
     messages.push({
       sender: String(req.user.id || req.user._id),
-      senderRole: req.user.role || 'support',
+      senderRole: req.user.role || 'admin',
       message: message.trim(),
       attachments: attachments || [],
       visibility: 'public',
@@ -276,7 +276,7 @@ exports.adminInternalNote = async (req, res, next) => {
     const messages = Array.isArray(existing.messages) ? [...existing.messages] : [];
     messages.push({
       sender: String(req.user.id || req.user._id),
-      senderRole: req.user.role || 'support',
+      senderRole: req.user.role || 'admin',
       message: message.trim(),
       attachments: attachments || [],
       visibility: 'internal',
