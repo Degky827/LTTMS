@@ -223,9 +223,10 @@ model Vendor {
   suspendedReason     String?   @map("suspended_reason")
   reviewedById        String?   @map("reviewed_by")
   reviewedAt          DateTime? @map("reviewed_at")
-  claimedAt           DateTime? @map("claimed_at")
-  requiredDocsSnapshot Json?    @map("required_docs_snapshot")
-  createdAt           DateTime  @default(now()) @map("created_at")
+  claimedAt                     DateTime? @map("claimed_at")
+  requiredDocsSnapshot          Json?     @map("required_docs_snapshot")
+  onboardingZeroCommissionUntil DateTime? @map("onboarding_zero_commission_until")
+  createdAt                     DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   user                User                        @relation("VendorOwner", fields: [userId], references: [id], onDelete: Cascade)
@@ -236,9 +237,11 @@ model Vendor {
   bookings            Booking[]
   payments            Payment[]
   refundRequests      RefundRequest[]
-  commissionRules     CommissionRule[]
-  commissions         CommissionTransaction[]
-  ledgerEntries       VendorLedger[]
+  commissionRules       CommissionRule[]
+  commissions           CommissionTransaction[]
+  commissionInvoices    CommissionInvoice[]
+  commissionSettlements CommissionSettlement[]
+  ledgerEntries         VendorLedger[]
   settlements         Settlement[]
   reviews             Review[]
   ecoBadgeApps        EcoBadgeApplication[]
@@ -776,7 +779,7 @@ model CommissionRule {
   description        String?
   serviceCategoryId  String?   @map("service_category")
   vendorId           String?   @map("vendor")
-  rate               Float     @default(0.08)
+  rate               Float     @default(0.05)
   effectiveStartDate DateTime? @default(now()) @map("effective_start_date")
   effectiveEndDate   DateTime? @map("effective_end_date")
   isActive           Boolean   @default(true) @map("is_active")
@@ -794,27 +797,95 @@ model CommissionRule {
 
 model CommissionTransaction {
   id                 String    @id @default(cuid())
-  bookingId          String    @map("booking")
+  bookingId          String    @unique @map("booking")
   paymentId          String?   @map("payment")
   vendorId           String    @map("vendor")
+  invoiceId          String?   @map("invoice_id")
   totalBookingAmount Float     @map("total_booking_amount")
-  commissionRate     Float     @default(0.08) @map("commission_rate")
+  commissionRate     Float     @default(0.05) @map("commission_rate")
   commissionAmount   Float     @map("commission_amount")
   vendorEarning      Float     @map("vendor_earning")
+  collectedAmount    Float     @default(0) @map("collected_amount")
+  adjustedAmount     Float     @default(0) @map("adjusted_amount")
+  adjustmentReason   String?   @map("adjustment_reason")
   currency           String    @default("ETB")
   calculationRule    String    @default("standard_default") @map("calculation_rule")
   ruleSnapshot       Json?     @map("rule_snapshot")
   status             String    @default("pending")
+  settlementStatus   String    @default("pending") @map("settlement_status")
   settledAt          DateTime? @map("settled_at")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  booking Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  vendor  Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  booking Booking            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  payment Payment?           @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  vendor  Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  invoice CommissionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
 
   @@index([vendorId, status, createdAt(sort: Desc)])
+  @@index([settlementStatus, createdAt(sort: Desc)])
   @@map("commission_transactions")
+}
+
+model CommissionSettings {
+  id                    String   @id @default("default")
+  defaultRate           Float    @default(0.05) @map("default_rate")
+  onboardingZeroEnabled Boolean  @default(false) @map("onboarding_zero_enabled")
+  onboardingZeroDays    Int      @default(30) @map("onboarding_zero_days")
+  settlementMode        String   @default("monthly_vendor_payment") @map("settlement_mode")
+  updatedById           String?  @map("updated_by")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("commission_settings")
+}
+
+model CommissionInvoice {
+  id                 String    @id @default(cuid())
+  invoiceNumber      String    @unique @map("invoice_number")
+  vendorId           String    @map("vendor")
+  billingMonth       String    @map("billing_month")
+  totalBookings      Int       @default(0) @map("total_bookings")
+  totalBookingAmount Float     @default(0) @map("total_booking_amount")
+  totalCommission    Float     @default(0) @map("total_commission")
+  paidAmount         Float     @default(0) @map("paid_amount")
+  outstandingAmount  Float     @default(0) @map("outstanding_amount")
+  currency           String    @default("ETB")
+  status             String    @default("pending")
+  dueDate            DateTime  @map("due_date")
+  paidAt             DateTime? @map("paid_at")
+  notes              String?
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  vendor       Vendor                  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  transactions CommissionTransaction[]
+  settlements  CommissionSettlement[]
+
+  @@unique([vendorId, billingMonth])
+  @@index([status, dueDate])
+  @@map("commission_invoices")
+}
+
+model CommissionSettlement {
+  id                  String   @id @default(cuid())
+  settlementReference String   @unique @map("settlement_reference")
+  vendorId            String?  @map("vendor")
+  invoiceId           String?  @map("invoice_id")
+  amount              Float
+  currency            String   @default("ETB")
+  settlementMethod    String   @default("monthly_vendor_payment") @map("settlement_method")
+  settlementDate      DateTime @default(now()) @map("settlement_date")
+  status              String   @default("received")
+  recordedById        String?  @map("recorded_by")
+  notes               String?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  vendor  Vendor?            @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  invoice CommissionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([settlementMethod, settlementDate(sort: Desc)])
+  @@map("commission_settlements")
 }
 
 model VendorLedger {
