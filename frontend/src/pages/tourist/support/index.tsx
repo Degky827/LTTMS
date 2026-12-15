@@ -149,7 +149,7 @@ export default function TouristSupportIndexPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>{isAm ? 'የደንበኞች ድጋፍ | ጣና ቱሪዝም' : 'Customer Support & Helpdesk | LTTMS'}</title>
       </Head>
@@ -232,9 +232,10 @@ export default function TouristSupportIndexPage() {
                   })
                 : ''
 
+              const ticketId = ticket._id || (ticket as any).id
               return (
                 <Card
-                  key={ticket._id}
+                  key={ticketId}
                   bordered
                   className="bg-white hover:border-primary-400 transition-colors duration-200"
                 >
@@ -277,7 +278,7 @@ export default function TouristSupportIndexPage() {
                     </div>
 
                     <div className="shrink-0 flex items-center">
-                      <Link href={`/tourist/support/${ticket._id}`}>
+                      <Link href={`/tourist/support/${ticketId}`}>
                         <Button variant="outline" size="sm" className="font-semibold">
                           {isAm ? 'ውይይቱን እይ &rarr;' : 'View Thread &rarr;'}
                         </Button>
@@ -368,11 +369,14 @@ export default function TouristSupportIndexPage() {
                   className="w-full px-3 py-2 rounded-xl border border-surface-border text-sm text-text-primary focus:outline-hidden focus:ring-2 focus:ring-primary-500"
                 >
                   <option value="">{isAm ? '-- የለም --' : '-- None / General --'}</option>
-                  {myBookings.map((b) => (
-                    <option key={b._id} value={b._id}>
+                  {myBookings.map((b) => {
+                    const bId = b._id || (b as any).id
+                    return (
+                    <option key={bId} value={bId}>
                       #{b.bookingReference} - {(b.service as any)?.title || 'Lake Tana Tour'} ({b.status})
                     </option>
-                  ))}
+                    )
+                  })}
                 </select>
               </div>
             )}

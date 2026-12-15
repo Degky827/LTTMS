@@ -78,7 +78,7 @@ export default function TouristPaymentsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>Payment History & Receipts | LTTMS</title>
       </Head>
@@ -116,14 +116,16 @@ export default function TouristPaymentsPage() {
         ) : (
           <div className="space-y-4">
             {payments.map((p) => {
-              const bookingRef = (p.booking as any)?.bookingReference || (p.booking as any)?._id || 'N/A'
+              const paymentId = p._id || (p as any).id
+              const bookingRef = (p.booking as any)?.bookingReference || (p.booking as any)?.id || (p.booking as any)?._id || 'N/A'
               const serviceTitle =
+                (p as any)?.service?.title ||
                 (p.booking as any)?.serviceTitleSnapshot ||
                 (p.booking as any)?.service?.title ||
                 'Lake Tana Excursion'
 
               return (
-                <Card key={p._id} bordered className="bg-white shadow-xs hover:shadow-md transition-shadow">
+                <Card key={paymentId} bordered className="bg-white shadow-xs hover:shadow-md transition-shadow">
                   <CardContent className="p-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="space-y-1">
@@ -133,7 +135,7 @@ export default function TouristPaymentsPage() {
                           </span>
                           <Badge
                             variant={
-                              p.status === 'successful'
+                              p.status === 'successful' || (p.status as string) === 'completed' || (p.status as string) === 'paid'
                                 ? 'success'
                                 : p.status === 'refunded'
                                 ? 'default'

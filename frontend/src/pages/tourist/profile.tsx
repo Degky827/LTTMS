@@ -112,7 +112,7 @@ export default function TouristProfileSettingsPage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>Account & Profile Settings | LTTMS</title>
       </Head>

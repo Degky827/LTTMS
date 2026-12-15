@@ -137,7 +137,7 @@ export default function TouristMarketplacePage() {
   }
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>{isAm ? 'የቱሪዝም ገበያ | ጣና ቱሪዝም' : 'Explore Tourism Marketplace | LTTMS'}</title>
       </Head>
@@ -212,11 +212,14 @@ export default function TouristMarketplacePage() {
                 className="w-full px-3 py-2.5 rounded-xl border border-surface-border text-sm text-text-primary bg-surface-muted/30 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-primary-500"
               >
                 <option value="all">{isAm ? 'ሁሉም መዳረሻዎች' : 'All Destinations'}</option>
-                {destinations.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.name}
-                  </option>
-                ))}
+                {destinations.map((d) => {
+                  const destId = d._id || (d as any).id
+                  return (
+                    <option key={destId} value={destId}>
+                      {d.name}
+                    </option>
+                  )
+                })}
               </select>
             </div>
 
@@ -311,14 +314,15 @@ export default function TouristMarketplacePage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
             {services.map((item) => {
-              const isSaved = savedIds.includes(item._id || (item as any).id)
+              const itemId = item._id || (item as any).id
+              const isSaved = savedIds.includes(itemId)
               const vendor = item.vendor || ({} as any)
               const dest = item.destination || ({} as any)
               const imageUrl = item.coverImage || (item.images && item.images[0]?.url) || '/images/hero-1.jpg'
 
               return (
                 <Card
-                  key={item._id}
+                  key={itemId}
                   bordered
                   className="bg-white rounded-2xl overflow-hidden hover:shadow-lake-md transition-all duration-200 flex flex-col group"
                 >
@@ -429,7 +433,7 @@ export default function TouristMarketplacePage() {
                         </span>
                       </div>
 
-                      <Link href={`/services/${item.slug || item._id}`}>
+                      <Link href={`/services/${item.slug || itemId}`}>
                         <Button variant="primary" size="sm" className="font-semibold shadow-lake-sm">
                           {isAm ? 'ቦታ ያዝ' : 'View & Book'}
                         </Button>

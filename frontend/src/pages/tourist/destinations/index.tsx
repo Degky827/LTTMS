@@ -59,7 +59,7 @@ export default function TouristDestinationsPage() {
   })
 
   return (
-    <ProtectedRoute allowedRoles={['tourist', 'admin', 'super_admin']}>
+    <ProtectedRoute allowedRoles={['tourist', 'admin']}>
       <Head>
         <title>{isAm ? 'የጣና መዳረሻዎች | ጣና ቱሪዝም' : 'Lake Tana Destinations | LTTMS'}</title>
       </Head>
@@ -172,9 +172,10 @@ export default function TouristDestinationsPage() {
                 am: d.destinationType || 'መዳረሻ',
               }
 
+              const destId = d._id || (d as any).id
               return (
                 <Card
-                  key={d._id}
+                  key={destId}
                   bordered
                   className="bg-white rounded-2xl overflow-hidden hover:shadow-lake-md transition-all duration-200 flex flex-col group"
                 >
@@ -228,7 +229,7 @@ export default function TouristDestinationsPage() {
 
                     <div className="pt-4 mt-4 border-t border-surface-border flex items-center gap-2">
                       <Link
-                        href={`/tourist/marketplace?destination=${d._id}`}
+                        href={`/tourist/marketplace?destination=${destId}`}
                         className="flex-1"
                       >
                         <Button variant="primary" size="sm" className="w-full font-semibold shadow-lake-sm">
@@ -236,7 +237,7 @@ export default function TouristDestinationsPage() {
                         </Button>
                       </Link>
 
-                      <Link href={`/destinations/${d.slug || d._id}`}>
+                      <Link href={`/destinations/${d.slug || destId}`}>
                         <Button variant="outline" size="sm">
                           {isAm ? 'ዝርዝር' : 'Details'}
                         </Button>
