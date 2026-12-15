@@ -33,7 +33,7 @@ async function getPaymentReceipt(identifier, currentUser) {
   if (currentUser) {
     const isOwner = payment.userId === (currentUser.id || currentUser._id);
     const isVendor = payment.booking?.vendor?.id && payment.booking.vendor.id === currentUser.vendorId;
-    const isStaff = ['admin', 'super_admin', 'support'].includes(currentUser.role);
+    const isStaff = ['admin'].includes(currentUser.role);
 
     if (!isOwner && !isVendor && !isStaff) {
       const error = new Error('Not authorized to access this receipt');
@@ -65,31 +65,43 @@ async function getPaymentReceipt(identifier, currentUser) {
   const service = booking.service || {};
   const vendor = booking.vendor || {};
   const tourist = payment.user || {};
+  const issuedAt = payment.paidAt || payment.updatedAt || new Date();
+  const totalAmount = Number(payment.amount || 0) + Number(payment.serviceFee || 0);
+  const payerInfo = {
+    name: tourist.name || booking.guestName || 'Tourist Guest',
+    email: tourist.email || booking.guestEmail || 'N/A',
+    phone: tourist.phone || booking.guestPhone || 'N/A'
+  };
 
   return {
     success: true,
     receiptNumber: payment.receiptNumber,
     txRef: payment.txRef,
+    transactionReference: payment.txRef,
     bookingReference: booking.bookingReference || 'N/A',
-    issuedAt: payment.paidAt || payment.updatedAt || new Date(),
+    issuedAt,
+    paymentDate: issuedAt,
     paymentStatus: payment.status,
     paymentMethod: payment.paymentMethod || 'chapa',
+    amount: totalAmount,
     currency: payment.currency || 'ETB',
     breakdown: {
-      subtotal: payment.amount,
-      serviceFee: payment.serviceFee || 0,
-      totalAmount: (payment.amount || 0) + (payment.serviceFee || 0)
+      subtotal: Number(payment.amount || 0),
+      serviceFee: Number(payment.serviceFee || 0),
+      totalAmount
     },
-    tourist: {
-      name: tourist.name || 'Tourist',
-      email: tourist.email || 'N/A',
-      phone: tourist.phone || 'N/A'
-    },
+    payer: payerInfo,
+    tourist: payerInfo,
     service: {
-      title: service.title || 'Lake Tana Tourism Service',
+      title: service.title || booking.serviceTitleSnapshot || 'Lake Tana Tourism Service',
       category: service.category || 'Tourism',
       date: booking.date || null,
       guests: booking.guests || 1
+    },
+    bookingDetails: {
+      date: booking.date || null,
+      guests: booking.guests || 1,
+      timeSlot: booking.timeSlot || null
     },
     vendor: {
       businessName: vendor.businessName || 'Lake Tana Verified Vendor',
