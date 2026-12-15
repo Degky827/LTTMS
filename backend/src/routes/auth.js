@@ -50,7 +50,7 @@ const router = express.Router();
  *     tags:
  *       - Authentication
  *     summary: Register a new tourist or vendor account
- *     description: Creates a user account with secure bcrypt hashing (12 rounds). Tourists are immediately active; vendor registrations initiate a vendor profile requiring administrator approval. Public injection of admin, super_admin, or support roles is strictly forbidden.
+ *     description: Creates a user account with secure bcrypt hashing (12 rounds). Tourists are immediately active; vendor registrations initiate a vendor profile requiring administrator approval. Public injection of admin role is strictly forbidden.
  *     requestBody:
  *       required: true
  *       content:

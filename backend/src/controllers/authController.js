@@ -94,11 +94,19 @@ function resolveFrontendOrigin(req) {
 
 function handleAuthError(res, err, fallbackMessage = 'Request could not be completed') {
   const message = String(err?.message || '');
+  if (err?.code === 'P2002') {
+    return res.status(409).json({
+      success: false,
+      code: 'DUPLICATE_ACCOUNT',
+      message: 'An account with this email or phone number already exists.'
+    });
+  }
+
   const isDatabaseConnectivityError =
     err?.name === 'PrismaClientInitializationError' ||
-    ['P1001', 'P1002', 'P1008', 'P1017'].includes(err?.code) ||
+    ['P1001', 'P1002', 'P1008', 'P1017', 'P2024'].includes(err?.code) ||
     message.includes("Can't reach database server") ||
-    message.includes('prisma.');
+    message.includes('Server has closed the connection');
 
   logger.error({ err: message, code: err?.code }, 'Auth controller error');
 
