@@ -7,6 +7,7 @@ const {
   deleteCategory,
   toggleCategoryStatus
 } = require('../controllers/categoryController');
+const { getCategoryRequirements } = require('../controllers/kycOnboardingController');
 
 const router = express.Router();
 const { protect, authorize, optionalAuth } = require('../middlewares/auth');
@@ -62,6 +63,8 @@ const {
  *       400:
  *         description: Duplicate name or invalid parent
  */
+router.get('/requirements', getCategoryRequirements);
+
 router
   .route('/')
   .get(optionalAuth, validate(categoryQuerySchema), getCategories)

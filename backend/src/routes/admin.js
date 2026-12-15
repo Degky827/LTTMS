@@ -26,6 +26,8 @@ const adminRefundsController = require('../controllers/adminRefundsController');
 const adminExportsController = require('../controllers/adminExportsController');
 const reviewController = require('../controllers/reviewController');
 const privacyController = require('../controllers/privacyController');
+const adminVerificationController = require('../controllers/adminVerificationController');
+const { adminDocViewLimiter } = require('../middlewares/rateLimiters');
 
 const router = express.Router();
 const { protect, authorize } = require('../middlewares/auth');
@@ -79,6 +81,34 @@ router.get('/stats', getStats);
  *         description: Paginated vendor applications list
  */
 router.get('/vendors', getVendors);
+router.get('/vendors/queue', adminVerificationController.getVerificationQueue);
+router.get('/vendors/:id/kyc', adminVerificationController.getVendorKycDetail);
+router.post('/vendors/:id/claim', adminVerificationController.claimVendorApplication);
+router.post('/vendors/:id/release', adminVerificationController.releaseVendorApplication);
+router.post('/vendors/:id/reveal', adminVerificationController.revealVendorSensitiveField);
+router.get(
+  '/vendors/:id/documents/:docId/view',
+  adminDocViewLimiter,
+  adminVerificationController.viewVendorKycDocument
+);
+router.patch('/vendors/:id/documents/:docId/check', adminVerificationController.checkVendorDocument);
+router.post('/vendors/:id/decision', adminVerificationController.decideVendorApplication);
+
+// Admin Configurable Category KYC Requirement Matrix
+router.get('/categories/:id/requirements', adminVerificationController.listCategoryMatrix);
+router.post('/categories/:id/requirements', adminVerificationController.createCategoryRequirement);
+router.patch('/categories/requirements/:reqId', adminVerificationController.updateCategoryRequirement);
+router.delete('/categories/requirements/:reqId', adminVerificationController.deactivateCategoryRequirement);
+
+// Scheduled Job Run Visibility (Module 3c)
+router.get('/jobs/runs', async (req, res) => {
+  const { prisma } = require('../config/database');
+  const runs = await prisma.jobRunLog.findMany({
+    orderBy: { startedAt: 'desc' },
+    take: Math.min(100, Number(req.query.limit || 25))
+  });
+  return res.status(200).json({ success: true, data: runs });
+});
 
 /**
  * @openapi

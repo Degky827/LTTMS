@@ -35,7 +35,7 @@ async function initializePayment({
     callback_url: callbackUrl || `${CHAPA_CALLBACK_URL}/${txRef}`,
     return_url: returnUrl || `${config.ALLOWED_ORIGINS[0] || 'http://localhost:3000'}/booking/payment-status?tx_ref=${txRef}`,
     customization: {
-      title: title || 'Lake Tana Tourism Booking',
+      title: String(title || 'Lake Tana Pay').slice(0, 16),
       description: description || `Payment for ${txRef}`
     }
   };

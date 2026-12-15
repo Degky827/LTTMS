@@ -15,6 +15,17 @@ const {
   suspendVendor,
   reactivateVendor
 } = require('../controllers/vendorController');
+const {
+  kycMulter,
+  getMyApplication,
+  upsertMyDraft,
+  uploadMyKycDocument,
+  accessMyKycDocument,
+  retireMyKycDocument,
+  submitMyApplication,
+  withdrawMyApplication
+} = require('../controllers/kycOnboardingController');
+const { kycUploadLimiter } = require('../middlewares/rateLimiters');
 
 const router = express.Router();
 const { protect, authorize, optionalAuth } = require('../middlewares/auth');
@@ -87,6 +98,15 @@ router
  *         description: Vendor profile created
  */
 router.post('/profile', protect, validate(vendorProfileSchema), registerVendor);
+
+// V1 Vendor KYC Onboarding & Versioned Documents
+router.get('/me/application', protect, getMyApplication);
+router.put('/me/draft', protect, upsertMyDraft);
+router.post('/me/documents', protect, kycUploadLimiter, kycMulter.single('document'), uploadMyKycDocument);
+router.get('/me/documents/:docId/access', protect, accessMyKycDocument);
+router.delete('/me/documents/:docId', protect, retireMyKycDocument);
+router.post('/me/submit', protect, submitMyApplication);
+router.post('/me/withdraw', protect, withdrawMyApplication);
 
 /**
  * @openapi
