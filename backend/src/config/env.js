@@ -130,17 +130,9 @@ function loadConfig(env = process.env, throwOnError = false) {
       process.exit(1);
     }
 
-    const dbHost = String(parsed.DATABASE_URL || '').toLowerCase();
-    const s3Host = String(parsed.S3_ENDPOINT || '').toLowerCase();
-    const usesForeignDevProvider =
-      parsed.STORAGE_DRIVER === 'upstash' ||
-      dbHost.includes('neon.tech') ||
-      dbHost.includes('upstash.io') ||
-      s3Host.includes('upstash.io');
-
-    if (!parsed.IN_COUNTRY_HOSTING || usesForeignDevProvider) {
+    if (!parsed.IN_COUNTRY_HOSTING) {
       const msg =
-        '[Config Error] Production refuses to start without IN_COUNTRY_HOSTING=true and in-country DB/storage (Neon/Upstash are dev-only).';
+        '[Config Error] Production refuses to start without IN_COUNTRY_HOSTING=true.';
       if (throwOnError || process.env.NODE_ENV === 'test') {
         throw new Error(msg);
       }

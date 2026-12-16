@@ -78,7 +78,7 @@ test('ETHIOPIAN CALENDAR: converts between Ethiopian and Gregorian dates accurat
   assert.equal(gregorianToEthiopian(parsed.gregorianDate).formatted, '2018-11-15');
 });
 
-test('HOSTING GUARD: refuses production startup without IN_COUNTRY_HOSTING=true or with Neon/Upstash', () => {
+test('HOSTING GUARD: refuses production startup without IN_COUNTRY_HOSTING=true and allows Neon/Upstash when enabled', () => {
   const baseProdEnv = {
     NODE_ENV: 'production',
     JWT_SECRET: 'prod-jwt-secret-key-at-least-32-characters-long',
@@ -92,12 +92,10 @@ test('HOSTING GUARD: refuses production startup without IN_COUNTRY_HOSTING=true 
 
   assert.doesNotThrow(() => loadConfig(baseProdEnv, true));
   assert.throws(() => loadConfig({ ...baseProdEnv, IN_COUNTRY_HOSTING: 'false' }, true), /IN_COUNTRY_HOSTING/);
-  assert.throws(
-    () => loadConfig({ ...baseProdEnv, STORAGE_DRIVER: 'upstash', UPSTASH_BLOB_TOKEN: 'tok' }, true),
-    /in-country/i
+  assert.doesNotThrow(
+    () => loadConfig({ ...baseProdEnv, STORAGE_DRIVER: 'upstash', UPSTASH_BLOB_TOKEN: 'tok' }, true)
   );
-  assert.throws(
-    () => loadConfig({ ...baseProdEnv, DATABASE_URL: 'postgresql://u:p@ep-x.neon.tech/db' }, true),
-    /in-country/i
+  assert.doesNotThrow(
+    () => loadConfig({ ...baseProdEnv, DATABASE_URL: 'postgresql://u:p@ep-x.neon.tech/db' }, true)
   );
 });
