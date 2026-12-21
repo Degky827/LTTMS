@@ -12,6 +12,7 @@ const {
 const router = express.Router();
 const { protect, authorize } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
+const { verifyInboundWebhookAuth } = require('../middlewares/webhookAuth');
 const { rejectBookingSchema } = require('../validators/bookingSchemas');
 
 /**
@@ -25,7 +26,7 @@ const { rejectBookingSchema } = require('../validators/bookingSchemas');
  *       200:
  *         description: Booking confirmed or declined via reply code
  */
-router.post('/reply', handleVendorBookingReply);
+router.post('/reply', verifyInboundWebhookAuth, handleVendorBookingReply);
 
 router.use(protect);
 router.use(authorize('vendor', 'admin'));

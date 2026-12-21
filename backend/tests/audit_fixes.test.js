@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const request = require('supertest');
+const app = require('../src/app');
 const { prisma } = require('../src/config/database');
 const fishMarketController = require('../src/controllers/fishMarketController');
 
@@ -48,5 +50,35 @@ test('FINDING 1 (CRITICAL IDOR): vendor cannot accept/decline another vendor fis
     prisma.fishOrder.findUnique = origOrderFindUnique;
     prisma.fishOrder.update = origOrderUpdate;
     prisma.$transaction = origTx;
+  }
+});
+
+test('FINDING 2 (HIGH): inbound SMS/Telegram reply endpoints reject unauthenticated requests with 401', async () => {
+  const prevSmsSecret = process.env.SMS_WEBHOOK_SECRET;
+  const prevTgSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  process.env.SMS_WEBHOOK_SECRET = 'test-sms-webhook-secret-32chars';
+  process.env.TELEGRAM_WEBHOOK_SECRET = 'test-tg-webhook-secret-32chars';
+
+  try {
+    const res1 = await request(app)
+      .post('/api/v1/vendor/bookings/reply')
+      .send({ from: '+251911223344', text: 'CONFIRM LTTMS-BK-2026-XYZ', channel: 'sms' });
+    assert.equal(res1.statusCode, 401);
+
+    const res2 = await request(app)
+      .post('/api/v1/fish/sms')
+      .send({ from: '+251911223344', text: 'CATCH tilapia 10 50' });
+    assert.equal(res2.statusCode, 401);
+
+    const res3 = await request(app)
+      .post('/api/v1/vendor/bookings/reply')
+      .set('x-telegram-bot-api-secret-token', 'wrong-secret')
+      .send({ chatId: '12345', text: 'CONFIRM LTTMS-BK-2026-XYZ', channel: 'telegram' });
+    assert.equal(res3.statusCode, 401);
+  } finally {
+    if (prevSmsSecret === undefined) delete process.env.SMS_WEBHOOK_SECRET;
+    else process.env.SMS_WEBHOOK_SECRET = prevSmsSecret;
+    if (prevTgSecret === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET;
+    else process.env.TELEGRAM_WEBHOOK_SECRET = prevTgSecret;
   }
 });

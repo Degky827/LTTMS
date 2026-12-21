@@ -1,5 +1,6 @@
 const express = require('express');
 const { protect, authorize } = require('../middlewares/auth');
+const { verifyInboundWebhookAuth } = require('../middlewares/webhookAuth');
 const fishController = require('../controllers/fishMarketController');
 
 const router = express.Router();
@@ -98,7 +99,7 @@ router.post('/requests/:requestId/fill', protect, authorize('vendor', 'admin'), 
  *       200:
  *         description: SMS command processed
  */
-router.post('/sms', fishController.handleSmsWebhook);
+router.post('/sms', verifyInboundWebhookAuth, fishController.handleSmsWebhook);
 
 router.get('/admin/overview', protect, authorize('admin'), fishController.adminOverview);
 router.post('/admin/blocklist', protect, authorize('admin'), fishController.adminToggleBlocklist);
