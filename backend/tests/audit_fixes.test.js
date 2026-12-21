@@ -4,6 +4,8 @@ const request = require('supertest');
 const app = require('../src/app');
 const { prisma } = require('../src/config/database');
 const fishMarketController = require('../src/controllers/fishMarketController');
+const paymentController = require('../src/controllers/paymentController');
+const chapaService = require('../src/services/chapaService');
 
 function mockRes() {
   return {
@@ -80,5 +82,51 @@ test('FINDING 2 (HIGH): inbound SMS/Telegram reply endpoints reject unauthentica
     else process.env.SMS_WEBHOOK_SECRET = prevSmsSecret;
     if (prevTgSecret === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET;
     else process.env.TELEGRAM_WEBHOOK_SECRET = prevTgSecret;
+  }
+});
+
+test('FINDING 3 (HIGH): initializeCheckout supports FishOrder via orderId', async () => {
+  const origFishOrderFind = prisma.fishOrder.findUnique;
+  const origPaymentFindFirst = prisma.payment.findFirst;
+  const origPaymentCreate = prisma.payment.create;
+  const origPaymentUpdate = prisma.payment.update;
+  const origChapaInit = chapaService.initializePayment;
+
+  try {
+    prisma.fishOrder.findUnique = async () => ({
+      orderId: 'ord_chapa_1',
+      buyerId: 'buyer_1',
+      vendorId: 'vendor_1',
+      totalAmount: 1100,
+      paymentStatus: 'unpaid',
+      buyer: { id: 'buyer_1', name: 'Hotel Tana', email: 'hotel@tana.et', phone: '+251911000000' },
+      vendor: { id: 'vendor_1', businessName: 'Fisher Co' }
+    });
+    prisma.payment.findFirst = async () => null;
+    prisma.payment.create = async ({ data }) => ({ id: 'pay_ord_1', ...data });
+    prisma.payment.update = async ({ data }) => ({ id: 'pay_ord_1', ...data });
+    chapaService.initializePayment = async () => ({
+      checkoutUrl: 'https://checkout.chapa.co/mock/fish-order',
+      rawResponse: { status: 'success' }
+    });
+
+    const req = {
+      body: { orderId: 'ord_chapa_1' },
+      user: { id: 'buyer_1', role: 'tourist' }
+    };
+    const res = mockRes();
+
+    await paymentController.initializeCheckout(req, res, (err) => { throw err; });
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.success, true);
+    assert.equal(res.body.data.checkoutUrl, 'https://checkout.chapa.co/mock/fish-order');
+    assert.equal(res.body.data.amount, 1100);
+  } finally {
+    prisma.fishOrder.findUnique = origFishOrderFind;
+    prisma.payment.findFirst = origPaymentFindFirst;
+    prisma.payment.create = origPaymentCreate;
+    prisma.payment.update = origPaymentUpdate;
+    chapaService.initializePayment = origChapaInit;
   }
 });

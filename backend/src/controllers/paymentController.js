@@ -12,9 +12,92 @@ const logger = require('../utils/logger');
  */
 async function initializeCheckout(req, res, next) {
   try {
-    const { bookingId, callbackUrl, returnUrl } = req.body;
-    if (!bookingId) {
-      return res.status(400).json({ success: false, message: 'bookingId is required' });
+    const { bookingId, orderId, callbackUrl, returnUrl } = req.body;
+    const hasBooking = Boolean(bookingId);
+    const hasOrder = Boolean(orderId);
+    if (hasBooking === hasOrder) {
+      return res.status(400).json({
+        success: false,
+        message: 'Exactly one of bookingId or orderId is required'
+      });
+    }
+
+    const userId = String(req.user.id || req.user._id);
+    const year = new Date().getFullYear();
+    const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
+
+    if (hasOrder) {
+      const order = await prisma.fishOrder.findUnique({
+        where: { orderId: String(orderId) },
+        include: {
+          buyer: { select: { id: true, name: true, email: true, phone: true } },
+          vendor: { select: { id: true, businessName: true } }
+        }
+      });
+
+      if (!order) {
+        return res.status(404).json({ success: false, message: 'Fish order not found' });
+      }
+      if (order.buyerId && String(order.buyerId) !== userId && !['admin'].includes(req.user.role)) {
+        return res.status(403).json({ success: false, message: 'Not authorized to pay for this fish order' });
+      }
+      if (order.paymentStatus === 'paid') {
+        return res.status(400).json({ success: false, message: 'Fish order is already paid' });
+      }
+
+      let payment = await prisma.payment.findFirst({
+        where: { orderId: order.orderId, status: 'pending' }
+      });
+      const txRef = payment ? payment.txRef : `LTTMS-FISH-${year}-${randomHex}`;
+
+      if (!payment) {
+        payment = await prisma.payment.create({
+          data: {
+            orderId: order.orderId,
+            userId: order.buyerId,
+            vendorId: order.vendorId,
+            txRef,
+            amount: order.totalAmount,
+            currency: 'ETB',
+            status: 'pending'
+          }
+        });
+      }
+
+      const buyerName = order.buyer?.name || 'Fish Buyer';
+      const parts = buyerName.trim().split(' ');
+      const chapaResult = await chapaService.initializePayment({
+        amount: order.totalAmount,
+        currency: 'ETB',
+        email: order.buyer?.email || 'buyer@laketana.com',
+        firstName: parts[0] || 'Fish',
+        lastName: parts.slice(1).join(' ') || 'Buyer',
+        phone: order.buyer?.phone || '',
+        txRef,
+        callbackUrl,
+        returnUrl,
+        title: 'Lake Tana Fish Market',
+        description: `Fish order ${order.orderId} (${order.quantityKg} kg)`
+      });
+
+      payment = await prisma.payment.update({
+        where: { id: payment.id },
+        data: {
+          checkoutUrl: chapaResult.checkoutUrl,
+          providerResponseMetadata: chapaResult.rawResponse || undefined
+        }
+      });
+
+      return res.status(200).json({
+        success: true,
+        data: {
+          checkoutUrl: chapaResult.checkoutUrl,
+          txRef,
+          paymentId: payment.id,
+          amount: order.totalAmount,
+          currency: 'ETB'
+        }
+      });
     }
 
     const booking = await prisma.booking.findUnique({
@@ -29,7 +112,6 @@ async function initializeCheckout(req, res, next) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
-    const userId = String(req.user.id || req.user._id);
     if (booking.userId && booking.userId.toString() !== userId && !['admin'].includes(req.user.role)) {
       return res.status(403).json({ success: false, message: 'Not authorized to pay for this booking' });
     }
@@ -45,8 +127,6 @@ async function initializeCheckout(req, res, next) {
       }
     });
 
-    const year = new Date().getFullYear();
-    const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
     const txRef = payment ? payment.txRef : `LTTMS-PAY-${year}-${randomHex}`;
     const vendorId = booking.vendorId || booking.service?.vendorId || null;
 
