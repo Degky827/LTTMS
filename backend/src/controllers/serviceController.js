@@ -3,6 +3,7 @@ const NodeCache = require('node-cache');
 const { prisma } = require('../config/database');
 const logger = require('../utils/logger');
 const { checkServiceAvailability, getCalendarAvailability } = require('../services/availabilityService');
+const { checkVendorPermitsForPublish } = require('../services/permitService');
 
 const serviceListCache = new NodeCache({ stdTTL: 60, checkperiod: 120 });
 
@@ -621,6 +622,17 @@ exports.publishService = async (req, res) => {
         success: false,
         message: 'Cannot publish service: Vendor account is not approved',
         code: 'VENDOR_NOT_APPROVED'
+      });
+    }
+
+    const permitCheck = await checkVendorPermitsForPublish(service.vendorId);
+    if (!permitCheck.allowed) {
+      return res.status(403).json({
+        success: false,
+        message: 'Cannot publish service: required vendor permits are not approved or have expired',
+        code: 'PERMITS_REQUIRED',
+        missingPermits: permitCheck.missingPermits,
+        missingRules: permitCheck.missingRules
       });
     }
 
