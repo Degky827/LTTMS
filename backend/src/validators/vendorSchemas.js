@@ -7,6 +7,7 @@ const vendorProfileSchema = z.object({
       'boat_operator', 'hotel', 'lodge', 'eco_lodge', 'restaurant',
       'cultural_dining', 'guide', 'tour_guide', 'tour_operator', 'handicraft', 'other'
     ]).optional(),
+    vendorType: z.enum(['general', 'rental_owner', 'boat_fisher', 'shore_fisher']).optional(),
     businessDescription: z.string().max(3000).optional(),
     description: z.string().max(2000).optional(),
     location: z.string().min(2).max(200),
@@ -57,6 +58,7 @@ const updateVendorProfileSchema = z.object({
       'boat_operator', 'hotel', 'lodge', 'eco_lodge', 'restaurant',
       'cultural_dining', 'guide', 'tour_guide', 'tour_operator', 'handicraft', 'other'
     ]).optional(),
+    vendorType: z.enum(['general', 'rental_owner', 'boat_fisher', 'shore_fisher']).optional(),
     businessDescription: z.string().max(3000).optional(),
     description: z.string().max(2000).optional(),
     location: z.string().min(2).max(200).optional(),

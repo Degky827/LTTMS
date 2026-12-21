@@ -138,6 +138,8 @@ exports.register = async (req, res) => {
       password,
       phone,
       role: requestedRole,
+      customerType: requestedCustomerType,
+      vendorType: requestedVendorType,
       businessName,
       businessType,
       location,
@@ -147,9 +149,11 @@ exports.register = async (req, res) => {
       consentAccepted,
       consentNoticeVersion,
       tradeLicenseNumber,
+      tradeLicenceNumber,
       tourismLicenseNumber,
       smsNumber,
-      telegramChatId
+      telegramChatId,
+      permits
     } = req.body;
 
     const email = typeof rawEmail === 'string' ? rawEmail.toLowerCase().trim() : '';
@@ -183,6 +187,20 @@ exports.register = async (req, res) => {
     }
 
     const role = requestedRole === 'vendor' ? 'vendor' : 'tourist';
+    const customerType = requestedCustomerType === 'business' ? 'business' : 'individual';
+    const resolvedTradeLicence = (tradeLicenceNumber || tradeLicenseNumber || '').trim() || null;
+
+    if (role === 'tourist' && customerType === 'business') {
+      if (!businessName || !String(businessName).trim() || !resolvedTradeLicence) {
+        return res.status(400).json({
+          success: false,
+          message: 'Business buyers must provide business name and trade licence number'
+        });
+      }
+    }
+
+    const allowedVendorTypes = ['general', 'rental_owner', 'boat_fisher', 'shore_fisher'];
+    const vendorType = allowedVendorTypes.includes(requestedVendorType) ? requestedVendorType : 'general';
     const resolvedLanguage =
       preferredLanguage === 'am' || contactLanguage === 'am' ? 'am' : 'en';
     const hashedPassword = await hashUserPassword(password);
@@ -196,6 +214,9 @@ exports.register = async (req, res) => {
         phone: phone || null,
         languagePreference: resolvedLanguage,
         role,
+        customerType,
+        businessName: role === 'tourist' && customerType === 'business' ? String(businessName).trim() : null,
+        tradeLicenceNumber: role === 'tourist' && customerType === 'business' ? resolvedTradeLicence : null,
         isActive: true,
         isSuspended: false,
         verificationToken: hashedToken,
@@ -219,11 +240,12 @@ exports.register = async (req, res) => {
     if (role === 'vendor') {
       try {
         const resolvedBusinessName = businessName || `${name}'s Tourism Services`;
-        await prisma.vendor.create({
+        const vendor = await prisma.vendor.create({
           data: {
             userId: user.id,
             businessName: resolvedBusinessName,
             businessType: businessType || 'boat_tour',
+            vendorType,
             location: location || 'Bahir Dar',
             businessDescription: businessDesc || null,
             description: businessDesc || null,
@@ -237,7 +259,20 @@ exports.register = async (req, res) => {
             status: 'pending'
           }
         });
-        auditLog('vendor.registered.pending', user.id, { businessName: resolvedBusinessName, status: 'pending' });
+        if (Array.isArray(permits) && permits.length > 0 && typeof prisma.vendorPermit?.createMany === 'function') {
+          await prisma.vendorPermit.createMany({
+            data: permits.map((p) => ({
+              vendorId: vendor.id,
+              permitType: p.permitType,
+              permitNumber: p.permitNumber ? String(p.permitNumber).trim() : null,
+              issuer: p.issuer ? String(p.issuer).trim() : null,
+              fileRef: p.fileRef ? String(p.fileRef).trim() : null,
+              expiresAt: p.expiresAt ? new Date(p.expiresAt) : null,
+              status: 'pending'
+            }))
+          });
+        }
+        auditLog('vendor.registered.pending', user.id, { businessName: resolvedBusinessName, vendorType, status: 'pending' });
       } catch (vendorErr) {
         logger.warn({ err: vendorErr.message, userId: user.id }, 'Vendor record initialization note');
       }

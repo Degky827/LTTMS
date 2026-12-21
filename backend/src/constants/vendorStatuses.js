@@ -28,9 +28,41 @@ const ACTOR_TYPE = Object.freeze({
   SYSTEM: 'system'
 });
 
+const VENDOR_TYPES = Object.freeze([
+  'general',
+  'rental_owner',
+  'boat_fisher',
+  'shore_fisher'
+]);
+
+const CUSTOMER_TYPES = Object.freeze([
+  'individual',
+  'business'
+]);
+
+const PERMIT_TYPES = Object.freeze([
+  'fishing_permit',
+  'trade_licence',
+  'vessel_registration',
+  'rental_permit',
+  'cooperative_membership',
+  'skipper_certificate'
+]);
+
+const PERMIT_STATUS = Object.freeze({
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  EXPIRED: 'expired'
+});
+
 module.exports = {
   VENDOR_STATUS,
   ADMIN_DECISION,
   OUTBOX_STATUS,
-  ACTOR_TYPE
+  ACTOR_TYPE,
+  VENDOR_TYPES,
+  CUSTOMER_TYPES,
+  PERMIT_TYPES,
+  PERMIT_STATUS
 };
