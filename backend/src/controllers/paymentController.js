@@ -3,6 +3,8 @@ const { prisma } = require('../config/database');
 const chapaService = require('../services/chapaService');
 const { processPaymentVerification } = require('../services/paymentVerificationService');
 const { getPaymentReceipt } = require('../services/receiptService');
+const commissionService = require('../services/commissionService');
+const { recordAuditLog } = require('../utils/auditLogger');
 const logger = require('../utils/logger');
 
 /**
@@ -462,11 +464,118 @@ async function initializeGuestCheckout(req, res, next) {
   }
 }
 
+/**
+ * Record a manual pay_on_pickup payment by vendor/admin (never processed by Chapa/platform;
+ * commission is only recorded in the ledger).
+ */
+async function recordPayOnPickup(req, res, next) {
+  try {
+    const { bookingId, orderId, amount, currency = 'ETB', notes } = req.body || {};
+    const hasBooking = Boolean(bookingId);
+    const hasOrder = Boolean(orderId);
+    if ((hasBooking && hasOrder) || (!hasBooking && !hasOrder)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Exactly one of bookingId or orderId must be provided'
+      });
+    }
+
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'A positive payment amount is required' });
+    }
+
+    const actorId = String(req.user.id || req.user._id);
+    const isStaff = ['admin', 'cooperative_leader'].includes(req.user.role);
+    let vendor = await prisma.vendor.findUnique({ where: { userId: actorId } });
+
+    let booking = null;
+    if (hasBooking) {
+      booking = await prisma.booking.findUnique({
+        where: { id: String(bookingId) },
+        include: { service: { select: { id: true, vendorId: true, categoryRefId: true } } }
+      });
+      if (!booking) {
+        return res.status(404).json({ success: false, message: 'Booking not found' });
+      }
+      if (!isStaff && (!vendor || String(booking.vendorId) !== String(vendor.id))) {
+        return res.status(403).json({ success: false, message: 'Not authorized to record payment for this booking' });
+      }
+    } else if (!vendor && !isStaff) {
+      return res.status(403).json({ success: false, message: 'Vendor profile required' });
+    }
+
+    const vendorId = booking?.vendorId || vendor?.id || req.body?.vendorId || null;
+    if (!vendorId) {
+      return res.status(400).json({ success: false, message: 'vendorId is required' });
+    }
+
+    const year = new Date().getFullYear();
+    const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const txRef = `LTTMS-POP-${year}-${randomHex}`;
+    const receiptNumber = `RCP-POP-${year}-${randomHex}`;
+
+    const payment = await prisma.payment.create({
+      data: {
+        ...(hasBooking ? { bookingId: String(bookingId) } : { orderId: String(orderId) }),
+        userId: booking?.userId || req.body?.userId || null,
+        vendorId: String(vendorId),
+        serviceId: booking?.serviceId || null,
+        txRef,
+        provider: 'manual',
+        paymentMethod: 'pay_on_pickup',
+        amount: numericAmount,
+        currency,
+        status: 'successful',
+        receiptNumber,
+        verifiedAt: new Date(),
+        paidAt: new Date(),
+        metadata: { recordedBy: actorId, notes: notes || null, platformProcessed: false }
+      }
+    });
+
+    if (booking) {
+      await prisma.booking.update({
+        where: { id: booking.id },
+        data: { paymentStatus: 'paid', paymentMethod: 'pay_on_pickup', status: 'confirmed' }
+      });
+    }
+
+    const commission = await commissionService.calculateAndRecordCommission({
+      ...(booking ? { booking } : { orderId: String(orderId) }),
+      payment
+    });
+
+    await recordAuditLog({
+      actorId,
+      action: 'payment.pay_on_pickup.recorded',
+      targetType: 'Payment',
+      targetId: payment.id,
+      newState: {
+        paymentMethod: 'pay_on_pickup',
+        amount: numericAmount,
+        bookingId: bookingId || null,
+        orderId: orderId || null,
+        commissionId: commission?.id || null
+      },
+      req
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: { payment, commission }
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
   initializeCheckout,
   initializeGuestCheckout,
   verifyPayment,
   handleWebhook,
+  recordPayOnPickup,
   getPaymentByReference,
   getPaymentByBooking,
   getMyPayments,
