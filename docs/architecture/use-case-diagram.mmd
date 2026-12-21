@@ -1,0 +1,33 @@
+flowchart LR
+  Tourist["Tourist / Customer"]
+  Vendor["Vendor (Rental Owner / Operator)"]
+  Admin["Admin"]
+
+  subgraph RentalSystem["LTTMS Boat & Water Equipment Rental"]
+    T10["T10: Rent Boat / Equipment\n(Search, Safety Checklist, 15-min Hold, Chapa Pay, Review)"]
+    V8["V8: Manage Rental Equipment\n(Add/Edit Items, Photos, Slots, SMS/Telegram CONFIRM/DECLINE)"]
+    V9["V9: Record Handover and Return\n(Condition Out/In, Life Jackets, Vendor Deposit Status, Audit Log)"]
+    A10["A10: Verify Boat Safety and Permits\n(Approve/Takedown Listings, Skipper & Directive 1162/2026 Rules)"]
+  end
+
+  subgraph FishMarket["LTTMS Fish Ordering Market"]
+    F1["Post Fish Catch (Web / SMS CATCH / Assisted)"]
+    F2["Browse Fish (Filters & Offline Cache)"]
+    F3["Order Fish (Atomic Stock Lock)"]
+    F4["Request Fish (Household / Hotel / Restaurant)"]
+    F5["Accept Order in Full or Part (Partial Fills)"]
+    F6["Confirm Handover and Payment (Final Weight & Pay-on-Pickup / Chapa)"]
+  end
+
+  Tourist --> T10
+  Tourist --> F2
+  Tourist --> F3
+  Tourist --> F4
+  Tourist --> F6
+  Vendor --> V8
+  Vendor --> V9
+  Vendor --> F1
+  Vendor --> F5
+  Vendor --> F6
+  Admin --> A10
+

@@ -10,11 +10,12 @@
 
 | Domain | Models |
 | :--- | :--- |
-| **Identity** | `User`, `RefreshToken` |
-| **Vendor & KYC** | `Vendor`, `VendorDocument`, `VendorVerificationHistory` |
+| **Identity** | `User` (`customerType`, `businessName`, `tradeLicenceNumber`), `RefreshToken` |
+| **Vendor & KYC** | `Vendor` (`vendorType`, `createdByUserId`), `VendorDocument`, `VendorPermit` (`vendor_permit`), `PermitRule` (`permit_rules`), `VendorVerificationHistory` |
 | **Catalog** | `Category`, `Destination`, `Service` |
-| **Booking & Capacity** | `ReservationCapacity`, `ReservationHold`, `Booking`, `BookingStatusHistory` |
-| **Payments & Finance** | `Payment`, `PaymentEvent`, `RefundRequest`, `CommissionRule`, `CommissionTransaction`, `VendorLedger`, `Settlement` |
+| **Booking & Capacity** | `ReservationCapacity`, `ReservationHold`, `Booking`, `BookingStatusHistory`, `RentalItem` (`rental_item`), `Rental` (`rental`) |
+| **Fish Market (Stage 3)** | `FishListing` (`fish_listing`), `FishRequest` (`fish_request`), `FishOrder` (`fish_order`), `FishOrderFill` (`fish_order_fill`), `FishSpeciesBlocklist` (`fish_species_blocklist`) |
+| **Payments & Finance** | `Payment` (nullable `bookingId` + `orderId`, `pay_on_pickup`), `PaymentEvent`, `RefundRequest`, `CommissionRule`, `CommissionTransaction` (nullable `bookingId` + `orderId`), `VendorLedger`, `Settlement` |
 | **Reviews & Support** | `Review`, `Message`, `Notification`, `SupportTicket` |
 | **Eco** | `EcoBadge`, `EcoBadgeApplication`, `EcoBadgeHistory` |
 | **Admin & Audit** | `AuditLog` |
