@@ -27,6 +27,9 @@ export default function VendorRegisterKycFlow() {
 
   const [phase, setPhase] = useState<'account' | 'otp' | 'email_link' | 'consent'>('account');
   const [verifyMethod, setVerifyMethod] = useState<'sms' | 'email'>('sms');
+  const [vendorType, setVendorType] = useState<'general' | 'rental_owner' | 'boat_fisher' | 'shore_fisher'>('general');
+  const [permitRules, setPermitRules] = useState<Array<{ vendorType: string; requiredPermitTypes: string[]; matchMode: string; enabled: boolean }>>([]);
+  const [permitInputs, setPermitInputs] = useState<Record<string, { permitNumber: string; issuer: string; expiresAt: string; fileRef: string }>>({});
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phoneInput, setPhoneInput] = useState('');
@@ -50,7 +53,30 @@ export default function VendorRegisterKycFlow() {
         if (res?.data) setNotice(res.data);
       })
       .catch(() => {});
+    apiClient
+      .get<{ success: boolean; data: Array<{ vendorType: string; requiredPermitTypes: string[]; matchMode: string; enabled: boolean }> }>(API_ENDPOINTS.VENDORS.PERMIT_RULES)
+      .then((res) => {
+        if (Array.isArray(res?.data)) setPermitRules(res.data);
+      })
+      .catch(() => {});
   }, []);
+
+  const permitTypesForSelectedVendor = React.useMemo(() => {
+    const matching = permitRules.filter((r) => r.enabled && r.vendorType === vendorType);
+    const set = new Set<string>();
+    for (const r of matching) {
+      for (const pt of r.requiredPermitTypes || []) set.add(pt);
+    }
+    if (set.size === 0) {
+      if (vendorType === 'shore_fisher' || vendorType === 'boat_fisher') {
+        set.add('fishing_permit');
+        set.add('cooperative_membership');
+      } else if (vendorType === 'rental_owner') {
+        set.add('vessel_registration');
+      }
+    }
+    return Array.from(set);
+  }, [permitRules, vendorType]);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -77,12 +103,27 @@ export default function VendorRegisterKycFlow() {
     setLoading(true);
     try {
       const resolvedEmail = email.trim() || `${phoneState.normalized.replace('+', '')}@phone.laketana.et`;
+      const permitsPayload = permitTypesForSelectedVendor
+        .map((pt) => {
+          const entry = permitInputs[pt];
+          if (!entry || (!entry.permitNumber && !entry.issuer && !entry.fileRef && !entry.expiresAt)) return null;
+          return {
+            permitType: pt,
+            permitNumber: entry.permitNumber || undefined,
+            issuer: entry.issuer || undefined,
+            fileRef: entry.fileRef || undefined,
+            expiresAt: entry.expiresAt || undefined
+          };
+        })
+        .filter(Boolean);
       await register({
         name: name.trim(),
         email: resolvedEmail,
         password,
         phone: phoneState.normalized,
         role: 'vendor',
+        vendorType,
+        ...(permitsPayload.length > 0 ? { permits: permitsPayload } : {}),
         consentAccepted: true,
         consentNoticeVersion: notice?.version || '2026-12-v1-draft'
       } as Parameters<typeof register>[0]);
@@ -252,6 +293,76 @@ export default function VendorRegisterKycFlow() {
 
       {phase === 'account' && (
         <form onSubmit={handleRegisterAndSendOtp} className="space-y-4">
+          <div>
+            <label htmlFor="reg-vendor-type" className="block text-sm font-medium mb-1">
+              {t('auth.vendorType', 'Vendor Type')}
+            </label>
+            <select
+              id="reg-vendor-type"
+              value={vendorType}
+              onChange={(e) => setVendorType(e.target.value as typeof vendorType)}
+              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            >
+              <option value="general">{t('auth.vendorTypeGeneral', 'General Tourism Vendor')}</option>
+              <option value="rental_owner">{t('auth.vendorTypeRentalOwner', 'Boat / Equipment Rental Owner')}</option>
+              <option value="boat_fisher">{t('auth.vendorTypeBoatFisher', 'Boat Fisher')}</option>
+              <option value="shore_fisher">{t('auth.vendorTypeShoreFisher', 'Shore Fisher')}</option>
+            </select>
+          </div>
+
+          {permitTypesForSelectedVendor.length > 0 && (
+            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 space-y-3">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                {t('auth.permitsSectionTitle', 'Required Permits & Licences')}
+              </p>
+              {permitTypesForSelectedVendor.map((pt) => {
+                const entry = permitInputs[pt] || { permitNumber: '', issuer: '', expiresAt: '', fileRef: '' };
+                const updateEntry = (field: keyof typeof entry, val: string) =>
+                  setPermitInputs((prev) => ({
+                    ...prev,
+                    [pt]: { ...entry, [field]: val }
+                  }));
+                return (
+                  <div key={pt} className="space-y-2 border-t border-slate-200 dark:border-slate-700 pt-2 first:border-t-0 first:pt-0">
+                    <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                      {t(`auth.permit_${pt}`, pt)}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder={t('auth.permitNumber', 'Permit Number')}
+                        value={entry.permitNumber}
+                        onChange={(e) => updateEntry('permitNumber', e.target.value)}
+                        className="w-full min-h-[40px] px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                      />
+                      <input
+                        type="text"
+                        placeholder={t('auth.permitIssuer', 'Issuing Authority')}
+                        value={entry.issuer}
+                        onChange={(e) => updateEntry('issuer', e.target.value)}
+                        className="w-full min-h-[40px] px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                      />
+                      <input
+                        type="date"
+                        aria-label={t('auth.permitExpiresAt', 'Expiry Date')}
+                        value={entry.expiresAt}
+                        onChange={(e) => updateEntry('expiresAt', e.target.value)}
+                        className="w-full min-h-[40px] px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                      />
+                      <input
+                        type="text"
+                        placeholder={t('auth.permitFileRef', 'Document / File Reference')}
+                        value={entry.fileRef}
+                        onChange={(e) => updateEntry('fileRef', e.target.value)}
+                        className="w-full min-h-[40px] px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <div>
             <label htmlFor="reg-name" className="block text-sm font-medium mb-1">
               {t('kyc.ownerNameLabel')}

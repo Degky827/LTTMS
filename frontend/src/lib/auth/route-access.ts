@@ -10,6 +10,7 @@ export const PORTAL_DASHBOARDS: Record<UserRole, string> = {
   tourist: '/tourist',
   vendor: '/vendor/dashboard',
   admin: '/admin/dashboard',
+  cooperative_leader: '/admin/permit-rules',
 }
 
 export function getPostLoginRedirect(role: UserRole): string {

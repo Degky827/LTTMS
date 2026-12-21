@@ -65,6 +65,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     // Unified single Admin role has all platform permissions
     ...Object.values(PERMISSIONS),
   ],
+  cooperative_leader: [
+    PERMISSIONS.VENDORS_APPLY,
+    PERMISSIONS.SUPPORT_CREATE_TICKET,
+  ],
 }
 
 export function hasPermission(user: User | null | undefined, permission: Permission): boolean {
