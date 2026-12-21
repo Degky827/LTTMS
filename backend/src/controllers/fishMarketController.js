@@ -178,7 +178,27 @@ async function listVendorFishData(req, res) {
 async function handleOrderDecision(req, res) {
   try {
     const actorId = String(req.user.id || req.user._id);
+    const isAdmin = req.user?.role === 'admin';
     const action = String(req.body?.action || '').trim().toLowerCase();
+
+    if (!isAdmin) {
+      const existingOrder = await prisma.fishOrder.findUnique({
+        where: { orderId: String(req.params.orderId) }
+      });
+      if (!existingOrder) {
+        return res.status(404).json({ success: false, message: 'Fish order not found' });
+      }
+      const vendor = await prisma.vendor.findUnique({ where: { userId: actorId } });
+      const isOwningVendor = Boolean(vendor && String(existingOrder.vendorId) === String(vendor.id));
+      const isOwningBuyerCancel = action === 'cancel' && String(existingOrder.buyerId) === actorId;
+      if (!isOwningVendor && !isOwningBuyerCancel) {
+        return res.status(403).json({
+          success: false,
+          message: 'Not authorized to update this fish order'
+        });
+      }
+    }
+
     const updated = await transitionFishOrderStatus({
       orderId: req.params.orderId,
       actorId,
