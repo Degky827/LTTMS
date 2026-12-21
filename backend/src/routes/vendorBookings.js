@@ -5,13 +5,27 @@ const {
   confirmVendorBooking,
   rejectVendorBooking,
   getVendorBookingStatistics,
-  getVendorRefundRequests
+  getVendorRefundRequests,
+  handleVendorBookingReply
 } = require('../controllers/vendorBookingController');
 
 const router = express.Router();
 const { protect, authorize } = require('../middlewares/auth');
 const validate = require('../middlewares/validate');
 const { rejectBookingSchema } = require('../validators/bookingSchemas');
+
+/**
+ * @openapi
+ * /vendor/bookings/reply:
+ *   post:
+ *     tags:
+ *       - Vendors
+ *     summary: Process inbound SMS or Telegram CONFIRM/DECLINE reply for a pending booking
+ *     responses:
+ *       200:
+ *         description: Booking confirmed or declined via reply code
+ */
+router.post('/reply', handleVendorBookingReply);
 
 router.use(protect);
 router.use(authorize('vendor', 'admin'));
