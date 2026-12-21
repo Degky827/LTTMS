@@ -92,7 +92,7 @@ async function acquireCapacity(service, date, timeSlot, guests, options = {}) {
     throw new Error('Requested capacity must be a positive integer');
   }
 
-  return prisma.$transaction(async (tx) => {
+  const runInTx = async (tx) => {
     await ensureCapacitySlot(service, normDate, slotKey, tx);
 
     const updated = await tx.reservationCapacity.updateMany({
@@ -124,7 +124,12 @@ async function acquireCapacity(service, date, timeSlot, guests, options = {}) {
         }
       }
     });
-  });
+  };
+
+  if (options.tx) {
+    return runInTx(options.tx);
+  }
+  return prisma.$transaction(runInTx);
 }
 
 /**

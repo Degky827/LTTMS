@@ -282,3 +282,96 @@ exports.getVendorRefundRequests = async (req, res) => {
     res.status(statusCode).json({ success: false, message: err.message });
   }
 };
+
+/**
+ * Parse and process inbound SMS / Telegram CONFIRM or DECLINE reply codes:
+ *   "CONFIRM <BOOKING_REF>"
+ *   "DECLINE <BOOKING_REF> [reason]"
+ * Reuses transitionBookingStatus and createNotification.
+ */
+exports.handleVendorBookingReply = async (req, res) => {
+  try {
+    const { from, chatId, text, channel = 'sms' } = req.body || {};
+    const rawText = String(text || '').trim();
+    const match = rawText.match(/^(CONFIRM|DECLINE)\s+([A-Z0-9-]+)(?:\s+(.+))?$/i);
+
+    if (!match) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid reply format. Expected: CONFIRM <BOOKING_REF> or DECLINE <BOOKING_REF> [reason]'
+      });
+    }
+
+    const command = match[1].toUpperCase();
+    const bookingRef = match[2].toUpperCase();
+    const reasonText = (match[3] || '').trim();
+
+    const sender = String(from || chatId || '').trim();
+    if (!sender) {
+      return res.status(400).json({ success: false, message: 'Sender phone or Telegram chatId is required' });
+    }
+
+    const vendor = await prisma.vendor.findFirst({
+      where: channel === 'telegram'
+        ? { telegramChatId: sender }
+        : { OR: [{ smsNumber: sender }, { phone: sender }] },
+      include: { user: true }
+    });
+
+    if (!vendor) {
+      return res.status(404).json({ success: false, message: 'Vendor not found for sender' });
+    }
+
+    const booking = await prisma.booking.findFirst({
+      where: {
+        bookingReference: bookingRef,
+        vendorId: vendor.id
+      }
+    });
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Booking not found for this vendor' });
+    }
+
+    if (booking.status !== 'pending') {
+      return res.status(400).json({
+        success: false,
+        message: `Only pending bookings can be updated. Current status: '${booking.status}'`
+      });
+    }
+
+    const targetStatus = command === 'CONFIRM' ? 'confirmed' : 'rejected';
+    const reason =
+      command === 'CONFIRM'
+        ? `Confirmed via ${channel.toUpperCase()} reply`
+        : reasonText || `Declined via ${channel.toUpperCase()} reply`;
+
+    const actorUser = vendor.user || { id: vendor.userId, role: 'vendor' };
+    const updatedBooking = await transitionBookingStatus(booking, targetStatus, actorUser, { reason });
+
+    if (booking.userId) {
+      await createNotification({
+        recipientId: booking.userId,
+        recipientRole: 'tourist',
+        senderId: vendor.userId,
+        type: command === 'CONFIRM' ? 'booking_confirmed' : 'booking_rejected',
+        title: command === 'CONFIRM' ? 'Reservation Confirmed' : 'Reservation Declined',
+        message:
+          command === 'CONFIRM'
+            ? `${vendor.businessName || 'Your operator'} confirmed booking #${booking.bookingReference}.`
+            : `${vendor.businessName || 'The operator'} declined booking #${booking.bookingReference}: ${reason}`,
+        relatedResource: { resourceType: 'Booking', resourceId: booking.id },
+        priority: 'high'
+      }).catch(() => {});
+    }
+
+    return res.status(200).json({
+      success: true,
+      command,
+      bookingReference: booking.bookingReference,
+      data: updatedBooking
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, message: err.message });
+  }
+};
