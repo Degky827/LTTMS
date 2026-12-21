@@ -347,8 +347,8 @@ exports.processDeletionRequest = async (req, res) => {
   }
 };
 
-const PRIVACY_NOTICE_VERSION = '2026-12-v1-draft';
-const ALLOWED_CONSENT_PURPOSES = ['kyc_processing', 'notifications_sms_telegram', 'terms_and_privacy'];
+const PRIVACY_NOTICE_VERSION = '2026-12-v2-fish-rental';
+const ALLOWED_CONSENT_PURPOSES = ['kyc_processing', 'notifications_sms_telegram', 'terms_and_privacy', 'marketplace_orders'];
 
 // @desc    Get bilingual privacy notice (marked draft pending legal review)
 // @route   GET /api/v1/auth/privacy-notice
@@ -364,18 +364,18 @@ exports.getPrivacyNotice = async (_req, res) => {
       notices: {
         en: {
           draftBanner: 'DRAFT NOTICE — Pending legal review against Ethiopian Proclamation No. 1321/2024.',
-          title: 'Vendor KYC & Personal Data Privacy Notice',
+          title: 'Vendor KYC, Rentals, Fish Market & Personal Data Privacy Notice',
           summary:
-            'We collect your phone number, business details, TIN/licence numbers (encrypted at rest), owner ID type + last 4 digits, and KYC document copies solely to verify vendor eligibility and prevent fraud on Lake Tana Eco-Tourism Marketplace.',
+            'We collect your phone number, business details, TIN/licence/permit numbers (encrypted at rest), owner ID type + last 4 digits, KYC document copies, rental handover/deposit records, and fish catch/order pickup details solely to verify eligibility, coordinate pickup, and prevent fraud on Lake Tana Eco-Tourism Marketplace.',
           retention:
             'Approved vendor KYC records are retained while active; rejected/abandoned applications are scheduled for retention cleanup. You may export or request deletion at any time.',
           localization: 'Production KYC data and files are hosted in-country.'
         },
         am: {
           draftBanner: 'ረቂቅ ማስታወቂያ — በኢትዮጵያ የግል መረጃ ጥበቃ አዋጅ ቁጥር 1321/2024 መሠረት የሕግ ግምገማ በመጠባበቅ ላይ።',
-          title: 'የአቅራቢ KYC እና የግል መረጃ ግላዊነት ማስታወቂያ',
+          title: 'የአቅራቢ KYC፣ የኪራይ፣ የዓሣ ገበያ እና የግል መረጃ ግላዊነት ማስታወቂያ',
           summary:
-            'ስልክ ቁጥርዎን፣ የንግድ መረጃዎን፣ TIN/የፈቃድ ቁጥሮችን (በምስጠራ የተጠበቁ)፣ የመታወቂያ ዓይነት እና የመጨረሻ 4 አሃዞችን እንዲሁም የKYC ሰነዶችን የምንሰበስበው ብቁነትን ለማረጋገጥ ብቻ ነው።',
+            'ስልክ ቁጥርዎን፣ የንግድ መረጃዎን፣ TIN/የፈቃድ ቁጥሮችን (በምስጠራ የተጠበቁ)፣ የመታወቂያ ዓይነት እና የመጨረሻ 4 አሃዞችን፣ የKYC ሰነዶችን፣ የኪራይ ርክክብ መረጃዎችን እና የዓሣ ግብይት/መውሰጃ ዝርዝሮችን የምንሰበስበው ብቁነትን ለማረጋገጥ እና ግብይትን ለማቀናጀት ብቻ ነው።',
           retention:
             'የተቀበሉ መረጃዎች በአገልግሎት ጊዜ ይቀመጣሉ፤ ውድቅ የተደረጉ ማመልከቻዎች በመደበኛ የማጽዳት መርሐግብር ይሰረዛሉ። በማንኛውም ጊዜ መረጃዎን ማውረድ ወይም መሰረዝ መጠየቅ ይችላሉ።',
           localization: 'የምርት KYC መረጃዎች እና ፋይሎች በሀገር ውስጥ ይቀመጣሉ።'
