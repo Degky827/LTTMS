@@ -23,6 +23,9 @@ model User {
   avatar                  String?
   bio                     String?
   languagePreference      String    @default("en") @map("language_preference")
+  customerType            String    @default("individual") @map("customer_type")
+  businessName            String?   @map("business_name")
+  tradeLicenceNumber      String?   @map("trade_licence_number")
   isVerified              Boolean   @default(false) @map("is_verified")
   verificationToken       String?   @map("verification_token")
   verificationTokenExpire DateTime? @map("verification_token_expire")
@@ -43,7 +46,10 @@ model User {
   updatedAt               DateTime  @updatedAt @map("updated_at")
 
   vendorProfile             Vendor?                   @relation("VendorOwner")
+  createdVendors            Vendor[]                  @relation("VendorCreator")
   reviewedVendors           Vendor[]                  @relation("VendorReviewer")
+  verifiedPermits           VendorPermit[]            @relation("PermitVerifier")
+  updatedPermitRules        PermitRule[]              @relation("PermitRuleUpdater")
   reviewedVendorDocs        VendorDocument[]          @relation("VendorDocReviewer")
   vendorVerificationActions VendorVerificationHistory[]
   ecoBadgeReviews           EcoBadgeApplication[]     @relation("EcoBadgeReviewer")
@@ -78,6 +84,10 @@ model User {
   auditLogs                 AuditLog[]
   createdDestinations       Destination[]             @relation("DestinationCreator")
   updatedDestinations       Destination[]             @relation("DestinationUpdater")
+  fishRequests              FishRequest[]             @relation("FishRequestBuyer")
+  fishOrders                FishOrder[]               @relation("FishOrderBuyer")
+  createdFishListings       FishListing[]             @relation("FishListingCreator")
+  fishSpeciesBlocked        FishSpeciesBlocklist[]    @relation("FishBlocklistCreator")
 
   @@index([role, isActive])
   @@map("users")
@@ -167,6 +177,8 @@ model Vendor {
   slug                String?
   businessDescription String?   @map("business_description")
   businessType        String    @default("tour_operator") @map("business_type")
+  vendorType          String    @default("general") @map("vendor_type")
+  createdByUserId     String?   @map("created_by_user_id")
   registrationNumber  String?   @map("registration_number")
   licenseNumber       String?   @map("license_number")
   tradeLicenseNumber  String?   @map("trade_license_number")
@@ -230,8 +242,14 @@ model Vendor {
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   user                User                        @relation("VendorOwner", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy           User?                       @relation("VendorCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   reviewedBy          User?                       @relation("VendorReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   documents           VendorDocument[]
+  permits             VendorPermit[]
+  rentalItems         RentalItem[]
+  fishListings        FishListing[]
+  fishOrders          FishOrder[]
+  fishOrderFills      FishOrderFill[]
   verificationHistory VendorVerificationHistory[]
   services            Service[]
   bookings            Booking[]
@@ -249,8 +267,51 @@ model Vendor {
   supportTickets      SupportTicket[]
 
   @@index([status, verificationStatus, businessType])
+  @@index([vendorType])
   @@index([slug])
   @@map("vendors")
+}
+
+model VendorPermit {
+  permitId     String    @id @default(cuid()) @map("permit_id")
+  vendorId     String    @map("vendor_id")
+  permitType   String    @map("permit_type")
+  permitNumber String?   @map("permit_number")
+  issuer       String?
+  fileRef      String?   @map("file_ref")
+  expiresAt    DateTime? @map("expires_at")
+  status       String    @default("pending")
+  verifiedById String?   @map("verified_by")
+  verifiedAt   DateTime? @map("verified_at")
+  rejectReason String?   @map("reject_reason")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  vendor     Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  verifiedBy User?  @relation("PermitVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([vendorId, permitType, status])
+  @@index([status, expiresAt])
+  @@map("vendor_permit")
+}
+
+model PermitRule {
+  id                  String   @id @default(cuid())
+  vendorType          String   @map("vendor_type")
+  ruleKey             String   @map("rule_key")
+  requiredPermitTypes Json     @default("[]") @map("required_permit_types")
+  matchMode           String   @default("all") @map("match_mode")
+  enabled             Boolean  @default(true)
+  description         String?
+  updatedById         String?  @map("updated_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  updatedBy User? @relation("PermitRuleUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([vendorType, ruleKey])
+  @@index([vendorType, enabled])
+  @@map("permit_rules")
 }
 
 model VendorDocument {
@@ -524,6 +585,7 @@ model Service {
   bookings    Booking[]
   payments    Payment[]
   reviews     Review[]
+  rentalItems RentalItem[]
 
   @@index([category, ecoFriendly, price, rating(sort: Desc), status])
   @@index([vendorId, status])
@@ -639,6 +701,7 @@ model Booking {
   reviews        Review[]
   messages       Message[]
   supportTickets SupportTicket[]
+  rental         Rental?
 
   @@index([serviceId, date, status])
   @@index([vendorId, status, date(sort: Desc)])
@@ -672,7 +735,8 @@ model BookingStatusHistory {
 
 model Payment {
   id                       String    @id @default(cuid())
-  bookingId                String    @map("booking")
+  bookingId                String?   @map("booking")
+  orderId                  String?   @map("order_id")
   userId                   String?   @map("user")
   vendorId                 String?   @map("vendor")
   serviceId                String?   @map("service")
@@ -703,7 +767,7 @@ model Payment {
   createdAt                DateTime  @default(now()) @map("created_at")
   updatedAt                DateTime  @updatedAt @map("updated_at")
 
-  booking        Booking                 @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  booking        Booking?                @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   user           User?                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   vendor         Vendor?                 @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   service        Service?                @relation(fields: [serviceId], references: [id], onDelete: SetNull)
@@ -715,6 +779,7 @@ model Payment {
   @@index([vendorId, status, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
   @@index([bookingId, createdAt(sort: Desc)])
+  @@index([orderId, createdAt(sort: Desc)])
   @@map("payments")
 }
 
@@ -797,7 +862,8 @@ model CommissionRule {
 
 model CommissionTransaction {
   id                 String    @id @default(cuid())
-  bookingId          String    @unique @map("booking")
+  bookingId          String?   @unique @map("booking")
+  orderId            String?   @unique @map("order_id")
   paymentId          String?   @map("payment")
   vendorId           String    @map("vendor")
   invoiceId          String?   @map("invoice_id")
@@ -817,7 +883,7 @@ model CommissionTransaction {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  booking Booking            @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  booking Booking?           @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   payment Payment?           @relation(fields: [paymentId], references: [id], onDelete: SetNull)
   vendor  Vendor             @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   invoice CommissionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
@@ -1123,4 +1189,181 @@ model AuditLog {
   @@index([targetType, targetId, timestamp(sort: Desc)])
   @@index([actorId, timestamp(sort: Desc)])
   @@map("audit_logs")
+}
+
+// ============================================================================
+// 7. BOAT & WATER EQUIPMENT RENTALS (STAGE 2)
+// ============================================================================
+
+model RentalItem {
+  itemId               String   @id @default(cuid()) @map("item_id")
+  vendorId             String   @map("vendor_id")
+  serviceId            String   @map("service_id")
+  itemType             String   @map("item_type")
+  name                 String
+  capacityPersons      Int      @default(1) @map("capacity_persons")
+  motorised            Boolean  @default(false)
+  pricePerHourBirr     Float    @default(0) @map("price_per_hour_birr")
+  pricePerDayBirr      Float    @default(0) @map("price_per_day_birr")
+  depositBirr          Float    @default(0) @map("deposit_birr")
+  condition            String   @default("good")
+  vesselRegistrationNo String?  @map("vessel_registration_no")
+  requiresOperator     Boolean  @default(false) @map("requires_operator")
+  lifeJacketsAvailable Int      @default(0) @map("life_jackets_available")
+  photos               Json     @default("[]")
+  status               String   @default("draft")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  vendor  Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  service Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  rentals Rental[]
+
+  @@index([vendorId, status])
+  @@index([itemType, status, motorised])
+  @@index([serviceId])
+  @@map("rental_item")
+}
+
+model Rental {
+  rentalId         String    @id @default(cuid()) @map("rental_id")
+  bookingId        String    @unique @map("booking_id")
+  itemId           String    @map("item_id")
+  startTime        DateTime  @map("start_time")
+  dueTime          DateTime  @map("due_time")
+  handedOverAt     DateTime? @map("handed_over_at")
+  returnedAt       DateTime? @map("returned_at")
+  conditionOut     String?   @map("condition_out")
+  conditionIn      String?   @map("condition_in")
+  lifeJacketsGiven Int       @default(0) @map("life_jackets_given")
+  damageNote       String?   @map("damage_note")
+  depositStatus    String    @default("pending") @map("deposit_status")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  booking Booking    @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  item    RentalItem @relation(fields: [itemId], references: [itemId], onDelete: Cascade)
+
+  @@index([itemId, startTime, dueTime])
+  @@index([depositStatus])
+  @@map("rental")
+}
+
+// ============================================================================
+// 8. FISH ORDERING MARKET (STAGE 3)
+// ============================================================================
+
+model FishListing {
+  listingId       String   @id @default(cuid()) @map("listing_id")
+  vendorId        String   @map("vendor_id")
+  species         String
+  form            String   @default("fresh")
+  availableKg     Float    @map("available_kg")
+  pricePerKgBirr  Float    @map("price_per_kg_birr")
+  catchDate       DateTime @map("catch_date")
+  landingPlace    String   @map("landing_place")
+  pickupFrom      DateTime @map("pickup_from")
+  pickupUntil     DateTime @map("pickup_until")
+  status          String   @default("active")
+  createdByUserId String?  @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  vendor    Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  createdBy User?       @relation("FishListingCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  orders    FishOrder[]
+
+  @@index([vendorId, status])
+  @@index([species, form, status])
+  @@index([pickupUntil, status])
+  @@map("fish_listing")
+}
+
+model FishRequest {
+  requestId     String   @id @default(cuid()) @map("request_id")
+  buyerId       String   @map("buyer_id")
+  species       String
+  quantityKg    Float    @map("quantity_kg")
+  filledKg      Float    @default(0) @map("filled_kg")
+  maxPricePerKg Float    @map("max_price_per_kg")
+  neededBy      DateTime @map("needed_by")
+  deliveryPlace String   @map("delivery_place")
+  status        String   @default("open")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  buyer  User            @relation("FishRequestBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  orders FishOrder[]
+  fills  FishOrderFill[]
+
+  @@index([status, species, neededBy])
+  @@index([buyerId, createdAt(sort: Desc)])
+  @@map("fish_request")
+}
+
+model FishOrder {
+  orderId          String    @id @default(cuid()) @map("order_id")
+  buyerId          String    @map("buyer_id")
+  listingId        String?   @map("listing_id")
+  requestId        String?   @map("request_id")
+  vendorId         String    @map("vendor_id")
+  quantityKg       Float     @map("quantity_kg")
+  unitPriceBirr    Float     @map("unit_price_birr")
+  totalAmount      Float     @default(0) @map("total_amount")
+  finalWeightKg    Float?    @map("final_weight_kg")
+  status           String    @default("pending")
+  pickupTime       DateTime? @map("pickup_time")
+  pickupPlace      String?   @map("pickup_place")
+  paymentMethod    String    @default("pay_on_pickup") @map("payment_method")
+  paymentStatus    String    @default("unpaid") @map("payment_status")
+  buyerConfirmedAt DateTime? @map("buyer_confirmed_at")
+  sellerRating     Int?      @map("seller_rating")
+  sellerReview     String?   @map("seller_review")
+  expiresAt        DateTime? @map("expires_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  buyer   User           @relation("FishOrderBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  listing FishListing?   @relation(fields: [listingId], references: [listingId], onDelete: SetNull)
+  request FishRequest?   @relation(fields: [requestId], references: [requestId], onDelete: SetNull)
+  vendor  Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  fill    FishOrderFill?
+
+  @@index([buyerId, createdAt(sort: Desc)])
+  @@index([vendorId, status, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
+  @@map("fish_order")
+}
+
+model FishOrderFill {
+  fillId        String   @id @default(cuid()) @map("fill_id")
+  requestId     String   @map("request_id")
+  orderId       String   @unique @map("order_id")
+  vendorId      String   @map("vendor_id")
+  quantityKg    Float    @map("quantity_kg")
+  unitPriceBirr Float    @map("unit_price_birr")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  request FishRequest @relation(fields: [requestId], references: [requestId], onDelete: Cascade)
+  order   FishOrder   @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+  vendor  Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@index([vendorId])
+  @@map("fish_order_fill")
+}
+
+model FishSpeciesBlocklist {
+  id          String   @id @default(cuid())
+  species     String   @unique
+  reason      String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdById String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy User? @relation("FishBlocklistCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@map("fish_species_blocklist")
 }
