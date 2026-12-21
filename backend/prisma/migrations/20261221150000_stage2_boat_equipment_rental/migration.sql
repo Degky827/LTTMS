@@ -1,7 +1,7 @@
 -- Stage 2: Boat & Water Equipment Rental (rental_item, rental, Water Rental category)
 
 -- 1. Seed "Water Rental" category
-INSERT INTO "categories" ("id", "name", "name_am", "slug", "description", "icon", "is_active", "display_order")
+INSERT INTO "categories" ("id", "name", "name_am", "slug", "description", "icon", "is_active", "display_order", "updated_at")
 VALUES (
   'cat_water_rental',
   'Water Rental',
@@ -10,7 +10,8 @@ VALUES (
   'Tankwa papyrus boats, motor boats, kayaks, life jackets, and fishing gear rentals on Lake Tana',
   'anchor',
   true,
-  6
+  6,
+  CURRENT_TIMESTAMP
 )
 ON CONFLICT ("slug") DO NOTHING;
 
