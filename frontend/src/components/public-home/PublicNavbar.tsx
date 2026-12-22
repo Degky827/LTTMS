@@ -15,6 +15,8 @@ interface NavLinkItem {
 
 export const MAIN_NAV_ITEMS: NavLinkItem[] = [
   { id: 'explore', href: '/explore', labelKey: 'nav.explore', fallback: 'Explore' },
+  { id: 'rentals', href: '/rentals', labelKey: 'nav.rentals', fallback: 'Rentals' },
+  { id: 'fish-market', href: '/fish', labelKey: 'nav.fishMarket', fallback: 'Fish Market' },
   { id: 'eco-badges', href: '/eco-tourism', labelKey: 'nav.ecoBadges', fallback: 'Eco-Badges' },
   { id: 'how-it-works', href: '/#how-it-works', labelKey: 'nav.howItWorks', fallback: 'How it works' },
   { id: 'for-vendors', href: '/vendor/register', labelKey: 'nav.forVendors', fallback: 'For Vendors' },
