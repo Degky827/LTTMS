@@ -14,7 +14,7 @@ export default function VendorRegisterPage() {
       <Head>
         <title>Vendor Registration | LTTMS</title>
       </Head>
-      <main className="py-8 px-4">
+      <main className="min-h-[calc(100vh-64px)] flex items-center justify-center py-4 px-3 sm:px-4">
         <VendorRegisterKycFlow />
       </main>
     </PublicLayout>

@@ -10,6 +10,7 @@ import { adminVendorService } from '@/features/admin/services/adminVendorService
 import { AdminVendor, AdminVendorDocument } from '@/features/admin/types'
 import { useToast } from '@/contexts/ToastContext'
 import { apiClient } from '@/lib/api/client'
+import { API_ENDPOINTS } from '@/lib/api/endpoints'
 
 export default function AdminVendorVerificationQueuePage() {
   const { toast } = useToast()
@@ -23,6 +24,9 @@ export default function AdminVendorVerificationQueuePage() {
   const [decisionReason, setDecisionReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null)
+  const [permitSubmittingId, setPermitSubmittingId] = useState<string | null>(null)
+  const [rejectingPermitId, setRejectingPermitId] = useState<string | null>(null)
+  const [permitRejectReason, setPermitRejectReason] = useState('')
 
   const loadPendingVendors = async () => {
     try {
@@ -110,6 +114,30 @@ export default function AdminVendorVerificationQueuePage() {
       toast.error(err.message || 'Unable to open KYC document')
     } finally {
       setDownloadingDocId(null)
+    }
+  }
+
+  const handlePermitDecision = async (permitId: string, decision: 'approve' | 'reject', rejectReason?: string) => {
+    if (decision === 'reject' && !rejectReason?.trim()) {
+      toast.error('Please enter a rejection reason for the permit')
+      return
+    }
+    setPermitSubmittingId(permitId)
+    try {
+      const res = await apiClient.post<{ success: boolean }>(API_ENDPOINTS.ADMIN.PERMIT_DECISION(permitId), {
+        decision,
+        ...(rejectReason ? { rejectReason: rejectReason.trim() } : {}),
+      })
+      if (res?.success) {
+        toast.success(`Permit ${decision === 'approve' ? 'approved' : 'rejected'}`)
+        setRejectingPermitId(null)
+        setPermitRejectReason('')
+        await loadPendingVendors()
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update permit decision')
+    } finally {
+      setPermitSubmittingId(null)
     }
   }
 
@@ -328,6 +356,98 @@ export default function AdminVendorVerificationQueuePage() {
                             </button>
                           </div>
                         ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Vendor Permits (Stage 1-3) */}
+                  <div className="pt-3 border-t border-border">
+                    <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider block mb-2">
+                      Submitted Permits ({((vendor as any).permits || []).length})
+                    </span>
+                    {!((vendor as any).permits) || (vendor as any).permits.length === 0 ? (
+                      <p className="text-xs text-text-muted">No vendor permits submitted yet.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {((vendor as any).permits as any[]).map((permit) => {
+                          const pid = String(permit.permitId || permit.id)
+                          return (
+                            <div
+                              key={pid}
+                              className="p-3 rounded-lg border border-border bg-surface-elevated space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-lake-deep uppercase">
+                                    {String(permit.permitType || '').replace(/_/g, ' ')}
+                                  </p>
+                                  <p className="text-[11px] text-text-muted font-mono">
+                                    #{permit.permitNumber || 'N/A'}
+                                    {permit.expiresAt
+                                      ? ` • Exp: ${new Date(permit.expiresAt).toLocaleDateString()}`
+                                      : ''}
+                                  </p>
+                                </div>
+                                <Badge
+                                  variant={
+                                    permit.status === 'approved'
+                                      ? 'success'
+                                      : permit.status === 'rejected' || permit.status === 'expired'
+                                      ? 'danger'
+                                      : 'warning'
+                                  }
+                                >
+                                  {permit.status}
+                                </Badge>
+                              </div>
+                              {permit.rejectReason && (
+                                <p className="text-[11px] text-red-600">Reason: {permit.rejectReason}</p>
+                              )}
+                              {permit.status !== 'approved' && (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    disabled={permitSubmittingId === pid}
+                                    onClick={() => handlePermitDecision(pid, 'approve')}
+                                  >
+                                    {permitSubmittingId === pid ? 'Saving...' : 'Approve Permit'}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={permitSubmittingId === pid}
+                                    onClick={() => {
+                                      setRejectingPermitId(pid)
+                                      setPermitRejectReason('')
+                                    }}
+                                  >
+                                    Reject Permit
+                                  </Button>
+                                </div>
+                              )}
+                              {rejectingPermitId === pid && (
+                                <div className="flex gap-2 pt-1">
+                                  <input
+                                    type="text"
+                                    value={permitRejectReason}
+                                    onChange={(e) => setPermitRejectReason(e.target.value)}
+                                    placeholder="Rejection reason..."
+                                    className="flex-1 px-2 py-1 text-xs border border-border rounded bg-surface"
+                                  />
+                                  <Button
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={permitSubmittingId === pid}
+                                    onClick={() => handlePermitDecision(pid, 'reject', permitRejectReason)}
+                                  >
+                                    Confirm
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
                     )}
                   </div>
