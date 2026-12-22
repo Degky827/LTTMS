@@ -33,9 +33,11 @@ backend/uploads/*
 !backend/uploads/public/.gitkeep
 lttms_private_uploads/
 
-# test coverage
+# test coverage & playwright
 coverage/
 *.lcov
+frontend/test-results/
+playwright-report/
 
 # temporary
 *.tmp

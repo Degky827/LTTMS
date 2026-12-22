@@ -6,7 +6,7 @@ services:
     name: lttms-backend
     runtime: node
     rootDir: backend
-    buildCommand: npm ci --omit=dev
+    buildCommand: npm ci --omit=dev && npx prisma@6.0.1 generate
     startCommand: npm start
     healthCheckPath: /api/v1/health
     disk:
@@ -21,8 +21,6 @@ services:
       - key: TRUST_PROXY
         value: "1"
       - key: DATABASE_URL
-        sync: false
-      - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
         sync: false
