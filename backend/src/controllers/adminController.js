@@ -74,6 +74,7 @@ exports.getVendors = async (req, res) => {
         include: {
           user: { select: { id: true, name: true, email: true, phone: true, createdAt: true } },
           documents: { orderBy: { createdAt: 'desc' } },
+          permits: { orderBy: { createdAt: 'desc' } },
           verificationHistory: {
             include: { actor: { select: { id: true, name: true, role: true } } },
             orderBy: { createdAt: 'desc' }
@@ -99,6 +100,7 @@ exports.getVendorDetail = async (req, res) => {
       include: {
         user: { select: { id: true, name: true, email: true, phone: true, createdAt: true } },
         documents: { orderBy: { createdAt: 'desc' } },
+        permits: { orderBy: { createdAt: 'desc' } },
         verificationHistory: {
           include: { actor: { select: { id: true, name: true, role: true } } },
           orderBy: { createdAt: 'desc' }
@@ -201,7 +203,7 @@ exports.updateVendorStatus = async (req, res) => {
 
     if (vendor.user?.email) {
       const template = status === 'approved' ? 'vendor-approved' : 'vendor-rejected';
-      await sendEmail({
+      sendEmail({
         to: vendor.user.email,
         subject: status === 'approved' ? 'Vendor Account Approved' : 'Vendor Application Update',
         template,
@@ -215,7 +217,7 @@ exports.updateVendorStatus = async (req, res) => {
     }
 
     if (['approved', 'rejected', 'suspended'].includes(status)) {
-      await notifyVendorDecision({ vendor, decision: status, reason: trimmedReason }).catch(() => {});
+      notifyVendorDecision({ vendor, decision: status, reason: trimmedReason }).catch(() => {});
     }
 
     audit('vendor.status.update', adminId, { vendorId: vendor.id, status, reason: trimmedReason });

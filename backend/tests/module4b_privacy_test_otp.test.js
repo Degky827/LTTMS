@@ -121,6 +121,7 @@ test('TEST OTP HOOK TEST ENV: mounts /test/last-otp only when NODE_ENV=test', ()
   const prevEnv = process.env.NODE_ENV;
   const authRoutePath = require.resolve(path.join(__dirname, '../src/routes/auth.js'));
   delete require.cache[authRoutePath];
+  if (typeof jest !== 'undefined' && typeof jest.resetModules === 'function') jest.resetModules();
   process.env.NODE_ENV = 'test';
   try {
     const testRouter = require(authRoutePath);
@@ -129,5 +130,6 @@ test('TEST OTP HOOK TEST ENV: mounts /test/last-otp only when NODE_ENV=test', ()
   } finally {
     process.env.NODE_ENV = prevEnv;
     delete require.cache[authRoutePath];
+    if (typeof jest !== 'undefined' && typeof jest.resetModules === 'function') jest.resetModules();
   }
 });

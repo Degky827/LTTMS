@@ -189,22 +189,22 @@ test('STEP 6: Availability Engine validates past dates, operating days, and bloc
   const mockService = {
     dailyCapacity: 20,
     operatingDays: ['monday', 'wednesday', 'friday'],
-    unavailableDates: [new Date('2026-12-25')]
+    unavailableDates: [new Date('2030-12-25')]
   };
 
   const pastRes = validateDateAndSchedule(mockService, new Date('2020-01-01'), 'all_day');
   assert.equal(pastRes.valid, false);
   assert.ok(pastRes.reason.includes('past'));
 
-  const sundayRes = validateDateAndSchedule(mockService, new Date('2026-12-20'), 'all_day');
+  const sundayRes = validateDateAndSchedule(mockService, new Date('2030-12-22'), 'all_day');
   assert.equal(sundayRes.valid, false);
   assert.ok(sundayRes.reason.includes('Sunday'));
 
-  const blockedRes = validateDateAndSchedule(mockService, new Date('2026-12-25'), 'all_day');
+  const blockedRes = validateDateAndSchedule(mockService, new Date('2030-12-25'), 'all_day');
   assert.equal(blockedRes.valid, false);
   assert.ok(blockedRes.reason.includes('blocked'));
 
-  const validRes = validateDateAndSchedule(mockService, new Date('2026-12-18'), 'all_day');
+  const validRes = validateDateAndSchedule(mockService, new Date('2030-12-20'), 'all_day');
   assert.equal(validRes.valid, true);
 });
 
@@ -233,7 +233,7 @@ test('STEP 6: checkServiceAvailability returns structured capacity and availabil
   }));
 
   const avail = await checkServiceAvailability(serviceId, {
-    date: '2026-12-18',
+    date: '2030-12-20',
     participants: 2
   });
 
@@ -552,7 +552,7 @@ test('HTTP: GET /api/v1/services/:id/availability returns 200 with availability 
   }));
 
   const res = await request(app)
-    .get(`/api/v1/services/${serviceId}/availability?date=2026-12-18&participants=2`)
+    .get(`/api/v1/services/${serviceId}/availability?date=2030-12-20&participants=2`)
     .expect(200);
 
   assert.equal(res.body.success, true);
@@ -632,7 +632,7 @@ test('HTTP: POST /api/v1/bookings creates reservation with calculated pricing an
     .set('Authorization', `Bearer ${touristToken}`)
     .send({
       service: serviceId,
-      date: '2026-12-20',
+      date: '2030-12-22',
       adults: 2,
       children: 0
     })
