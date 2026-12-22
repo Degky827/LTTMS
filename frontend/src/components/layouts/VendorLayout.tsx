@@ -89,7 +89,7 @@ export const VendorLayout: React.FC<VendorLayoutProps> = ({ children, title }) =
       offSocketEvent('notification:new', handleNotification)
       offSocketEvent('announcement', handleAnnouncement)
     }
-  }, [user, router.pathname])
+  }, [user?.id])
 
   const navigationSections = [
     {

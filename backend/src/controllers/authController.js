@@ -281,7 +281,7 @@ exports.register = async (req, res) => {
     const frontendOrigin = resolveFrontendOrigin(req);
     const verifyUrl = `${frontendOrigin}/verify-email/${verificationToken}`;
 
-    await sendEmail({
+    sendEmail({
       to: user.email,
       subject: 'Verify your Lake Tana account',
       template: 'email-verification',
@@ -414,7 +414,7 @@ exports.login = async (req, res) => {
 
     if (updatedUser.twoFactorEnabled) {
       const code = authenticator.generate(updatedUser.twoFactorSecret);
-      await sendEmail({
+      sendEmail({
         to: updatedUser.email,
         subject: 'Your 2FA verification code',
         template: '2fa-code',
@@ -620,7 +620,7 @@ exports.resendVerification = async (req, res) => {
     const frontendOrigin = resolveFrontendOrigin(req);
     const verifyUrl = `${frontendOrigin}/verify-email/${verificationToken}`;
 
-    await sendEmail({
+    sendEmail({
       to: user.email,
       subject: 'Verify your Lake Tana account',
       template: 'email-verification',

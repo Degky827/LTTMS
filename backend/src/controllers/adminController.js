@@ -403,7 +403,7 @@ exports.updateUserStatus = async (req, res) => {
       await authService.revokeAllUserTokens(updatedUser.id, 'admin_status_update');
     }
 
-    await sendEmail({
+    sendEmail({
       to: updatedUser.email,
       subject: `Account Status Update: ${statusText} - Lake Tana`,
       template: 'account-status-update',

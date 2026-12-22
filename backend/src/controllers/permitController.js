@@ -337,17 +337,15 @@ async function registerVendorWithPermits(req, res) {
       const reqOrigin = typeof req.get === 'function' ? req.get('origin')?.trim().replace(/\/+$/, '') : '';
       const frontendOrigin = reqOrigin || configuredOrigin;
       const verifyUrl = `${frontendOrigin}/verify-email/${plainEmailToken}`;
-      try {
-        await sendEmail({
-          to: created.user.email,
-          subject: 'Verify your Lake Tana account',
-          template: 'email-verification',
-          context: { name: created.user.name, url: verifyUrl }
-        });
-        emailVerificationSent = true;
-      } catch (emailErr) {
+      emailVerificationSent = true;
+      sendEmail({
+        to: created.user.email,
+        subject: 'Verify your Lake Tana account',
+        template: 'email-verification',
+        context: { name: created.user.name, url: verifyUrl }
+      }).catch((emailErr) => {
         logger.warn({ err: emailErr.message, userId: created.user.id }, 'Vendor registration email verification send note');
-      }
+      });
     }
 
     return res.status(201).json({
