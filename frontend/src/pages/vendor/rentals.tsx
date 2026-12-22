@@ -77,6 +77,17 @@ export default function VendorRentalsPage() {
     }
   };
 
+  const handleTogglePublish = async (item: any) => {
+    const nextStatus = item.status === 'active' ? 'draft' : 'active';
+    try {
+      await apiClient.patch(API_ENDPOINTS.RENTALS.DETAIL(item.itemId), { status: nextStatus });
+      toast.success(nextStatus === 'active' ? 'Rental published to marketplace' : 'Rental moved to draft');
+      await loadMine();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update rental status');
+    }
+  };
+
   const handleHandover = async (rentalId: string) => {
     try {
       await apiClient.post(API_ENDPOINTS.RENTALS.HANDOVER(rentalId), {
@@ -202,7 +213,16 @@ export default function VendorRentalsPage() {
                       <span className="font-bold text-lake-deep">{item.name}</span>
                       <span className="ml-2 text-xs text-text-muted">({item.itemType})</span>
                     </div>
-                    <Badge variant={item.status === 'active' ? 'success' : 'warning'}>{item.status}</Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={item.status === 'active' ? 'success' : 'warning'}>{item.status}</Badge>
+                      <Button
+                        size="sm"
+                        variant={item.status === 'active' ? 'outline' : 'primary'}
+                        onClick={() => handleTogglePublish(item)}
+                      >
+                        {item.status === 'active' ? 'Unpublish' : 'Publish'}
+                      </Button>
+                    </div>
                   </div>
                   {(item.rentals || []).map((r: any) => (
                     <div key={r.rentalId} className="p-3 rounded bg-surface-elevated text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

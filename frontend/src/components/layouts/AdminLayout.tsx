@@ -108,6 +108,33 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, title, subti
             </svg>
           ),
         },
+        {
+          label: isAm ? 'የፈቃድ ደንቦች' : 'Permit Rules',
+          href: '/admin/permit-rules',
+          icon: (
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          ),
+        },
+        {
+          label: isAm ? 'የጀልባ ኪራይ' : 'Rentals Monitoring',
+          href: '/admin/rentals',
+          icon: (
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+            </svg>
+          ),
+        },
+        {
+          label: isAm ? 'የዓሣ ገበያ' : 'Fish Market',
+          href: '/admin/fish',
+          icon: (
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+            </svg>
+          ),
+        },
       ],
     },
     {

@@ -56,11 +56,23 @@ export default function AdminFishMarketPage() {
             </Card>
             <Card className="p-4">
               <p className="text-xs text-text-muted">Kg Sold (By Species)</p>
-              <p className="text-xs font-mono mt-1">{JSON.stringify(overview?.reports?.kgSoldBySpecies || {})}</p>
+              <p className="text-xs font-mono mt-1">
+                {overview?.reports?.kgSoldBySpecies && Object.keys(overview.reports.kgSoldBySpecies).length > 0
+                  ? Object.entries(overview.reports.kgSoldBySpecies)
+                      .map(([k, v]) => `${k}: ${v} kg`)
+                      .join(' · ')
+                  : 'No sales yet'}
+              </p>
             </Card>
             <Card className="p-4">
               <p className="text-xs text-text-muted">Avg Price (ETB/kg)</p>
-              <p className="text-xs font-mono mt-1">{JSON.stringify(overview?.reports?.averagePriceBySpecies || {})}</p>
+              <p className="text-xs font-mono mt-1">
+                {overview?.reports?.averagePriceBySpecies && Object.keys(overview.reports.averagePriceBySpecies).length > 0
+                  ? Object.entries(overview.reports.averagePriceBySpecies)
+                      .map(([k, v]) => `${k}: ${v} ETB`)
+                      .join(' · ')
+                  : 'No sales yet'}
+              </p>
             </Card>
           </div>
 
