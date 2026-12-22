@@ -27,11 +27,13 @@ const {
 } = require('../controllers/kycOnboardingController');
 const {
   getPublicPermitRules,
+  uploadPermitDocument,
+  registerVendorWithPermits,
   listMyPermits,
   submitMyPermit,
   assistedRegisterVendor
 } = require('../controllers/permitController');
-const { kycUploadLimiter } = require('../middlewares/rateLimiters');
+const { kycUploadLimiter, authLimiter } = require('../middlewares/rateLimiters');
 
 const router = express.Router();
 const { protect, authorize, optionalAuth } = require('../middlewares/auth');
@@ -121,6 +123,8 @@ router.post('/profile', protect, validate(vendorProfileSchema), registerVendor);
  *         description: List of permit rules
  */
 router.get('/permit-rules', getPublicPermitRules);
+router.post('/documents', optionalAuth, kycUploadLimiter, kycMulter.single('document'), uploadPermitDocument);
+router.post('/register', optionalAuth, authLimiter, registerVendorWithPermits);
 
 /**
  * @openapi

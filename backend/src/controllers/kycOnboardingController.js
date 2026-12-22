@@ -84,6 +84,7 @@ function formatMaskedVendor(vendor) {
     businessName: vendor.businessName,
     businessNameAm: vendor.businessNameAm,
     businessType: vendor.businessType,
+    vendorType: vendor.vendorType || 'general',
     location: vendor.location,
     subCity: vendor.subCity,
     kebele: vendor.kebele,
@@ -159,6 +160,7 @@ async function getMyApplication(req, res) {
     where: { userId },
     include: {
       documents: { orderBy: [{ documentType: 'asc' }, { version: 'desc' }] },
+      permits: { orderBy: { createdAt: 'desc' } },
       verificationHistory: { orderBy: { createdAt: 'desc' }, take: 20 }
     }
   });
@@ -166,7 +168,7 @@ async function getMyApplication(req, res) {
   if (!vendor) {
     return res.status(200).json({
       success: true,
-      data: { vendor: null, documents: [], requirements: [], history: [] }
+      data: { vendor: null, documents: [], permits: [], requirements: [], history: [] }
     });
   }
 
@@ -180,6 +182,7 @@ async function getMyApplication(req, res) {
     data: {
       vendor: formatMaskedVendor(vendor),
       documents: vendor.documents.map(formatMaskedDocument),
+      permits: vendor.permits || [],
       requirements: category?.documentRequirements || [],
       history: vendor.verificationHistory
     }

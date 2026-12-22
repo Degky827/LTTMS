@@ -8,17 +8,363 @@ const {
   OUTBOX_STATUS
 } = require('../constants/vendorStatuses');
 const { getPermitRules } = require('../services/permitService');
+const { getKycStorage } = require('../storage');
+const { normalizeEthiopianPhone } = require('../utils/ethiopianPhone');
+const { validatePasswordPolicy } = require('../utils/passwordPolicy');
+const {
+  detectFileTypeByMagicBytes,
+  stripImageMetadata,
+  scanBufferForViruses,
+  generateSafeRandomFilename
+} = require('../utils/fileUploadSecurity');
 const { recordAuditLog } = require('../utils/auditLogger');
+const sendEmail = require('../utils/email');
 const logger = require('../utils/logger');
 
 async function getPublicPermitRules(req, res) {
   try {
-    const vendorType = req.query.vendorType ? String(req.query.vendorType).trim() : null;
+    const rawType = req.query.vendor_type || req.query.vendorType;
+    const vendorType = rawType ? String(rawType).trim() : null;
     const includeDisabled = req.query.includeDisabled === 'true';
     const rules = await getPermitRules({ vendorType, includeDisabled });
     return res.status(200).json({ success: true, data: rules });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+/**
+ * POST /api/v1/vendors/documents
+ * Securely validates (JPG, PNG, PDF), scans, strips EXIF, and stores one permit file in private KYC storage.
+ */
+async function uploadPermitDocument(req, res) {
+  try {
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ success: false, message: 'No document file uploaded' });
+    }
+
+    const detected = detectFileTypeByMagicBytes(req.file.buffer);
+    if (!detected || !['application/pdf', 'image/jpeg', 'image/png'].includes(detected.mime)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid file type. Only JPG, PNG, and PDF files are allowed.'
+      });
+    }
+
+    const scanResult = await scanBufferForViruses(req.file.buffer, req.file.originalname);
+    if (!scanResult.clean) {
+      return res.status(400).json({ success: false, message: scanResult.reason || 'File failed security scan' });
+    }
+
+    const cleanedBuffer = await stripImageMetadata(req.file.buffer, detected.mime);
+    const safeKey = generateSafeRandomFilename(detected.ext);
+    const storage = getKycStorage();
+    if (typeof storage.put === 'function') {
+      await storage.put(safeKey, cleanedBuffer, detected.mime);
+    } else {
+      await storage.putObject({
+        key: safeKey,
+        body: cleanedBuffer,
+        contentType: detected.mime
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        file_ref: safeKey,
+        fileRef: safeKey,
+        mimeType: detected.mime,
+        fileSize: cleanedBuffer.length
+      }
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+}
+
+/**
+ * POST /api/v1/vendors/register
+ * Atomic multi-step vendor registration creating user, vendor, consents, permits, notification, and audit log.
+ */
+async function registerVendorWithPermits(req, res) {
+  try {
+    const body = req.body || {};
+    const rawVendorType = String(body.vendor_type || body.vendorType || '').trim();
+    if (!VENDOR_TYPES.includes(rawVendorType)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid vendor_type. Allowed: ${VENDOR_TYPES.join(', ')}`
+      });
+    }
+
+    const fullName = String(body.full_name || body.name || '').trim();
+    const businessName = String(body.business_name || body.businessName || '').trim();
+    const location = String(body.location || body.landing_place || '').trim();
+    const rawPhone = String(body.phone || '').trim();
+    const rawEmail = body.email ? String(body.email).toLowerCase().trim() : null;
+    const rawChannel = String(body.preferred_channel || body.preferredChannel || 'sms').trim().toLowerCase();
+    const preferredChannel = ['sms', 'telegram', 'web'].includes(rawChannel) ? rawChannel : 'sms';
+    const telegramChatId = body.telegram_chat_id || body.telegramChatId || null;
+    const contactLanguage = (body.contact_language || body.contactLanguage) === 'am' ? 'am' : 'en';
+
+    if (fullName.length < 2) {
+      return res.status(400).json({ success: false, message: 'Full name is required (min 2 characters)' });
+    }
+    if (businessName.length < 2) {
+      return res.status(400).json({ success: false, message: 'Business or cooperative name is required' });
+    }
+    if (location.length < 2) {
+      return res.status(400).json({ success: false, message: 'Landing place or location is required' });
+    }
+
+    const normalizedPhone = normalizeEthiopianPhone(rawPhone);
+    if (!normalizedPhone) {
+      return res.status(400).json({ success: false, message: 'Valid Ethiopian phone number (+251 or 09/07) is required' });
+    }
+
+    if (body.consent_accepted !== true && body.consentAccepted !== true) {
+      return res.status(400).json({ success: false, message: 'Privacy notice and consent acceptance is required' });
+    }
+
+    const isProxyActor = Boolean(req.user && ['admin', 'cooperative_leader'].includes(req.user.role));
+    const password = body.password ? String(body.password) : (isProxyActor ? crypto.randomBytes(16).toString('hex') : '');
+    if (!isProxyActor) {
+      const pwCheck = validatePasswordPolicy(password);
+      if (!pwCheck.valid) {
+        return res.status(400).json({ success: false, message: pwCheck.message });
+      }
+    }
+
+    // One account per phone number
+    const existingByPhone = await prisma.user.findUnique({ where: { phone: normalizedPhone } });
+    if (existingByPhone) {
+      return res.status(409).json({ success: false, message: 'An account with this phone number already exists' });
+    }
+
+    const resolvedEmail = rawEmail || `${normalizedPhone.replace('+', '')}@phone.laketana.et`;
+    if (rawEmail) {
+      const existingByEmail = await prisma.user.findUnique({ where: { email: resolvedEmail } });
+      if (existingByEmail) {
+        return res.status(409).json({ success: false, message: 'An account with this email already exists' });
+      }
+    }
+
+    // Server-side permit_rules enforcement
+    const submittedDocs = Array.isArray(body.documents || body.permits) ? (body.documents || body.permits) : [];
+    const now = new Date();
+    const normalizedDocs = [];
+    for (const d of submittedDocs) {
+      const pt = String(d.permit_type || d.permitType || '').trim();
+      if (!PERMIT_TYPES.includes(pt)) {
+        return res.status(400).json({ success: false, message: `Invalid permit_type '${pt}'` });
+      }
+      const fileRef = String(d.file_ref || d.fileRef || '').trim();
+      if (!fileRef) {
+        return res.status(400).json({ success: false, message: `Uploaded file reference is required for ${pt}` });
+      }
+      const expRaw = d.expires_at || d.expiresAt || null;
+      let expiresAt = null;
+      if (expRaw) {
+        expiresAt = new Date(expRaw);
+        if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= now.getTime()) {
+          return res.status(400).json({ success: false, message: `Expiry date for ${pt} must be in the future` });
+        }
+      }
+      normalizedDocs.push({
+        permitType: pt,
+        permitNumber: d.permit_number || d.permitNumber ? String(d.permit_number || d.permitNumber).trim() : null,
+        issuer: d.issuer ? String(d.issuer).trim() : null,
+        fileRef,
+        expiresAt
+      });
+    }
+
+    const activeRules = await getPermitRules({ vendorType: rawVendorType, includeDisabled: false });
+    const uploadedTypes = new Set(normalizedDocs.map((d) => d.permitType));
+    for (const rule of activeRules) {
+      const reqTypes = Array.isArray(rule.requiredPermitTypes) ? rule.requiredPermitTypes : [];
+      if (reqTypes.length === 0) continue;
+      const satisfied = rule.matchMode === 'any'
+        ? reqTypes.some((t) => uploadedTypes.has(t))
+        : reqTypes.every((t) => uploadedTypes.has(t));
+      if (!satisfied) {
+        return res.status(400).json({
+          success: false,
+          code: 'REQUIRED_PERMITS_MISSING',
+          message: `Missing required document(s) for ${rawVendorType}: ${reqTypes.join(rule.matchMode === 'any' ? ' or ' : ', ')}`
+        });
+      }
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    const noticeVersion = String(body.consent_notice_version || body.consentNoticeVersion || '2026-12-v2-fish-rental');
+    const outboxChannel = preferredChannel === 'web' ? 'in_app' : preferredChannel;
+    const proxyConsentCode = isProxyActor ? String(Math.floor(100000 + Math.random() * 900000)) : null;
+
+    let plainEmailToken = null;
+    let hashedEmailToken = null;
+    let emailTokenExpire = null;
+    if (rawEmail) {
+      plainEmailToken = crypto.randomBytes(32).toString('hex');
+      hashedEmailToken = crypto.createHash('sha256').update(plainEmailToken).digest('hex');
+      emailTokenExpire = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          name: fullName,
+          email: resolvedEmail,
+          phone: normalizedPhone,
+          password: hashedPassword,
+          role: 'vendor',
+          customerType: 'individual',
+          languagePreference: contactLanguage,
+          isActive: true,
+          ...(hashedEmailToken ? { verificationToken: hashedEmailToken, verificationTokenExpire: emailTokenExpire } : {})
+        }
+      });
+
+      const vendor = await tx.vendor.create({
+        data: {
+          userId: user.id,
+          createdByUserId: isProxyActor ? String(req.user.id || req.user._id) : null,
+          businessName,
+          businessType: body.business_type || body.businessType || 'boat_operator',
+          vendorType: rawVendorType,
+          location,
+          phone: normalizedPhone,
+          smsNumber: normalizedPhone,
+          telegramChatId: telegramChatId ? String(telegramChatId).trim() : null,
+          contactLanguage,
+          preferredChannel,
+          verificationStatus: 'pending',
+          status: 'pending',
+          submittedAt: now
+        }
+      });
+
+      const consentPurposes = ['terms_and_privacy', 'booking_and_payment', 'kyc_verification'];
+      if (typeof tx.consent?.createMany === 'function') {
+        await tx.consent.createMany({
+          data: consentPurposes.map((purpose) => ({
+            userId: user.id,
+            purpose,
+            granted: true,
+            noticeVersion,
+            timestamp: now
+          }))
+        });
+      }
+
+      const permits = [];
+      for (const doc of normalizedDocs) {
+        const permit = await tx.vendorPermit.create({
+          data: {
+            vendorId: vendor.id,
+            permitType: doc.permitType,
+            permitNumber: doc.permitNumber,
+            issuer: doc.issuer,
+            fileRef: doc.fileRef,
+            expiresAt: doc.expiresAt,
+            status: 'pending'
+          }
+        });
+        permits.push(permit);
+      }
+
+      if (isProxyActor && typeof tx.otpVerification?.create === 'function') {
+        await tx.otpVerification.create({
+          data: {
+            phone: normalizedPhone,
+            codeHash: crypto.createHash('sha256').update(proxyConsentCode).digest('hex'),
+            purpose: 'proxy_consent',
+            expiresAt: new Date(now.getTime() + 24 * 3600000)
+          }
+        });
+      }
+
+      const enMsg = isProxyActor
+        ? `Lake Tana: Your vendor account was registered on your behalf. Confirm consent with code ${proxyConsentCode}. Admin review is pending.`
+        : `Lake Tana: Your vendor registration (${rawVendorType}) is submitted for admin review. You will receive an SMS with the result.`;
+      const amMsg = isProxyActor
+        ? `ጣና ሐይቅ፦ የአቅራቢ መለያዎ በእርስዎ ስም ተመዝግቧል። ፈቃድዎን በኮድ ${proxyConsentCode} ያረጋግጡ።`
+        : `ጣና ሐይቅ፦ የአቅራቢ ምዝገባዎ ለአስተዳዳሪ ግምገማ ቀርቧል። ውጤቱን በSMS ያገኛሉ።`;
+
+      if (typeof tx.notification?.create === 'function') {
+        await tx.notification.create({
+          data: {
+            recipientId: user.id,
+            recipientRole: 'vendor',
+            senderId: isProxyActor ? String(req.user.id || req.user._id) : null,
+            type: 'vendor_registration_submitted',
+            title: 'Vendor Registration Submitted',
+            message: contactLanguage === 'am' ? amMsg : enMsg,
+            channel: outboxChannel,
+            deliveryStatus: OUTBOX_STATUS.PENDING,
+            payload: { en: enMsg, am: amMsg, vendorType: rawVendorType, proxyConsent: isProxyActor },
+            relatedResource: { resourceType: 'Vendor', resourceId: vendor.id }
+          }
+        });
+      }
+
+      if (typeof tx.auditLog?.create === 'function') {
+        await tx.auditLog.create({
+          data: {
+            actorId: isProxyActor ? String(req.user.id || req.user._id) : user.id,
+            action: isProxyActor ? 'vendor.proxy_registered' : 'vendor.registered',
+            targetType: 'Vendor',
+            targetId: vendor.id,
+            newState: {
+              vendorType: rawVendorType,
+              verificationStatus: 'pending',
+              createdByUserId: isProxyActor ? String(req.user.id || req.user._id) : null,
+              permitCount: permits.length
+            },
+            ipAddress: req.ip || null,
+            userAgent: req.headers?.['user-agent'] || null
+          }
+        });
+      }
+
+      return { user, vendor, permits };
+    });
+
+    let emailVerificationSent = false;
+    if (rawEmail && plainEmailToken) {
+      const configuredOrigin = (process.env.FRONTEND_ORIGIN || 'http://localhost:3000').split(',')[0].trim().replace(/\/+$/, '');
+      const reqOrigin = typeof req.get === 'function' ? req.get('origin')?.trim().replace(/\/+$/, '') : '';
+      const frontendOrigin = reqOrigin || configuredOrigin;
+      const verifyUrl = `${frontendOrigin}/verify-email/${plainEmailToken}`;
+      try {
+        await sendEmail({
+          to: created.user.email,
+          subject: 'Verify your Lake Tana account',
+          template: 'email-verification',
+          context: { name: created.user.name, url: verifyUrl }
+        });
+        emailVerificationSent = true;
+      } catch (emailErr) {
+        logger.warn({ err: emailErr.message, userId: created.user.id }, 'Vendor registration email verification send note');
+      }
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: 'Vendor registration submitted for verification',
+      data: {
+        userId: created.user.id,
+        vendorId: created.vendor.id,
+        vendorType: created.vendor.vendorType,
+        verificationStatus: created.vendor.verificationStatus,
+        permits: created.permits,
+        proxyConsentRequired: isProxyActor,
+        emailVerificationSent
+      }
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ success: false, message: err.message });
   }
 }
 
@@ -372,6 +718,8 @@ async function updatePermitRule(req, res) {
 
 module.exports = {
   getPublicPermitRules,
+  uploadPermitDocument,
+  registerVendorWithPermits,
   listMyPermits,
   submitMyPermit,
   assistedRegisterVendor,
