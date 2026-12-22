@@ -35,6 +35,7 @@ export default function DestinationDetailPage() {
         if (res.data) {
           setDestination(res.data)
           setSelectedImage(res.data.coverImage || '/placeholder-destination.jpg')
+          setLoading(false)
 
           // Load services linked to this destination
           try {
