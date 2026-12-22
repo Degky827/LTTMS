@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { PublicLayout } from '@/components/layouts/PublicLayout';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -8,6 +9,8 @@ import { Button } from '@/components/ui/Button';
 import { apiClient } from '@/lib/api/client';
 import { API_ENDPOINTS } from '@/lib/api/endpoints';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/contexts/ToastContext';
 
 const CACHE_KEY = 'lttms_rentals_cache_v1';
 
@@ -21,6 +24,7 @@ interface RentalItemCard {
   pricePerDayBirr: number;
   depositBirr: number;
   lifeJacketsAvailable: number;
+  isPreview?: boolean;
   photos?: string[];
   vendor?: {
     businessName: string;
@@ -29,11 +33,57 @@ interface RentalItemCard {
   };
 }
 
+const DEMO_RENTAL_PREVIEWS: RentalItemCard[] = [
+  {
+    itemId: 'preview-tankwa',
+    itemType: 'tankwa',
+    name: 'Blue Nile Tankwa (Papyrus Boat)',
+    capacityPersons: 4,
+    motorised: false,
+    pricePerHourBirr: 300,
+    pricePerDayBirr: 1200,
+    depositBirr: 500,
+    lifeJacketsAvailable: 4,
+    isPreview: true,
+    vendor: { businessName: 'Tana Boat Cooperative', location: 'Bahir Dar Pier 1', verificationStatus: 'approved' }
+  },
+  {
+    itemId: 'preview-motor',
+    itemType: 'motor_boat',
+    name: 'Lake Tana Explorer Motor Boat',
+    capacityPersons: 8,
+    motorised: true,
+    pricePerHourBirr: 900,
+    pricePerDayBirr: 4500,
+    depositBirr: 1500,
+    lifeJacketsAvailable: 10,
+    isPreview: true,
+    vendor: { businessName: 'Tana Boat Cooperative', location: 'Bahir Dar Pier 1', verificationStatus: 'approved' }
+  },
+  {
+    itemId: 'preview-kayak',
+    itemType: 'kayak',
+    name: 'Papyrus Solo Kayak',
+    capacityPersons: 1,
+    motorised: false,
+    pricePerHourBirr: 200,
+    pricePerDayBirr: 800,
+    depositBirr: 300,
+    lifeJacketsAvailable: 2,
+    isPreview: true,
+    vendor: { businessName: 'Zege Eco Rentals', location: 'Zege Peninsula', verificationStatus: 'approved' }
+  }
+];
+
 export default function RentalsBrowsePage() {
   const { t } = useLanguage();
+  const { user, isAuthenticated } = useAuth();
+  const { toast } = useToast();
+  const router = useRouter();
   const [items, setItems] = useState<RentalItemCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [offlineCached, setOfflineCached] = useState(false);
+  const [showingPreview, setShowingPreview] = useState(false);
 
   const [itemType, setItemType] = useState('');
   const [nonMotorisedOnly, setNonMotorisedOnly] = useState(false);
@@ -58,23 +108,35 @@ export default function RentalsBrowsePage() {
       const res = await apiClient.get<{ success: boolean; data: RentalItemCard[] }>(
         `${API_ENDPOINTS.RENTALS.LIST}${qs ? `?${qs}` : ''}`
       );
-      if (res?.success && Array.isArray(res.data)) {
+      if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
         setItems(res.data);
+        setShowingPreview(false);
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify(res.data));
         } catch {
           // ignore storage quota errors
         }
+      } else {
+        setItems(DEMO_RENTAL_PREVIEWS);
+        setShowingPreview(true);
       }
     } catch {
       try {
         const cached = localStorage.getItem(CACHE_KEY);
         if (cached) {
-          setItems(JSON.parse(cached));
-          setOfflineCached(true);
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setItems(parsed);
+            setOfflineCached(true);
+            setShowingPreview(false);
+            return;
+          }
         }
+        setItems(DEMO_RENTAL_PREVIEWS);
+        setShowingPreview(true);
       } catch {
-        setItems([]);
+        setItems(DEMO_RENTAL_PREVIEWS);
+        setShowingPreview(true);
       }
     } finally {
       setLoading(false);
@@ -92,19 +154,50 @@ export default function RentalsBrowsePage() {
       </Head>
 
       <main className="max-w-6xl mx-auto px-4 py-8 space-y-6">
-        <div className="space-y-2">
-          <h1 className="text-2xl sm:text-3xl font-bold text-lake-deep font-heading">
-            {t('auth.rentalsTitle', 'Boat & Water Equipment Rentals')}
-          </h1>
-          <p className="text-sm text-text-secondary">
-            {t('auth.rentalsSubtitle', 'Rent tankwas, motor boats, kayaks, life jackets, and fishing gear directly from verified Lake Tana owners.')}
-          </p>
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-lake-deep font-heading">
+                {t('auth.rentalsTitle', 'Boat & Water Equipment Rentals')}
+              </h1>
+              <p className="text-sm text-text-secondary">
+                {t('auth.rentalsSubtitle', 'Rent tankwas, motor boats, kayaks, life jackets, and fishing gear directly from verified Lake Tana owners.')}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {user?.role === 'vendor' ? (
+                <Link
+                  href="/vendor/rentals"
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg bg-lake text-white text-sm font-semibold hover:bg-lake-dark transition-colors"
+                >
+                  Manage My Rentals →
+                </Link>
+              ) : (
+                <Link
+                  href="/vendor/register?type=rental_owner"
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg border border-lake text-lake text-sm font-semibold hover:bg-lake/5 transition-colors"
+                >
+                  List Your Boat / Equipment →
+                </Link>
+              )}
+            </div>
+          </div>
           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
             {t('auth.rentalEcoNote', 'Eco Tip: Non-motorised tankwas and kayaks produce zero fuel emissions and protect Lake Tana’s wetlands.')}
           </div>
           {offlineCached && (
             <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
               Showing cached rentals for offline browsing.
+            </div>
+          )}
+          {showingPreview && (
+            <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-200 text-xs text-sky-900 flex flex-wrap items-center justify-between gap-2">
+              <span>Showing Lake Tana rental catalog previews. Register or sign in as a Tourist / Customer to book live equipment.</span>
+              {!isAuthenticated && (
+                <Link href="/register?redirect=/rentals" className="font-bold underline">
+                  Register as Tourist / Customer →
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -184,7 +277,10 @@ export default function RentalsBrowsePage() {
                     <Badge variant={item.motorised ? 'warning' : 'success'}>
                       {item.motorised ? 'Motorised' : 'Eco / Non-motorised'}
                     </Badge>
-                    <span className="text-xs font-mono uppercase text-text-muted">{item.itemType}</span>
+                    <div className="flex items-center gap-1.5">
+                      {item.isPreview && <Badge variant="info">Preview</Badge>}
+                      <span className="text-xs font-mono uppercase text-text-muted">{item.itemType}</span>
+                    </div>
                   </div>
                   <h2 className="text-base font-bold text-lake-deep">{item.name}</h2>
                   <p className="text-xs text-text-secondary">
@@ -196,12 +292,29 @@ export default function RentalsBrowsePage() {
                     <p className="text-text-muted">Handover deposit: {item.depositBirr} ETB (paid to vendor)</p>
                   </div>
                 </div>
-                <Link
-                  href={`/rentals/${item.itemId}`}
-                  className="inline-flex items-center justify-center min-h-[44px] w-full rounded-lg bg-lake text-white text-sm font-semibold hover:bg-lake-dark transition-colors"
-                >
-                  View Details & Book
-                </Link>
+                {item.isPreview || !isAuthenticated ? (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (!isAuthenticated) {
+                        toast.info('Please register or sign in as a Tourist / Customer to book rentals.');
+                        router.push(`/register?redirect=${encodeURIComponent(item.isPreview ? '/rentals' : `/rentals/${item.itemId}`)}`);
+                      } else {
+                        toast.info('This is a sample catalog preview. Live bookings open once a local vendor publishes this item.');
+                      }
+                    }}
+                    className="w-full min-h-[44px]"
+                  >
+                    {!isAuthenticated ? 'Register as Tourist to Book' : 'View Details & Book'}
+                  </Button>
+                ) : (
+                  <Link
+                    href={`/rentals/${item.itemId}`}
+                    className="inline-flex items-center justify-center min-h-[44px] w-full rounded-lg bg-lake text-white text-sm font-semibold hover:bg-lake-dark transition-colors"
+                  >
+                    View Details & Book
+                  </Link>
+                )}
               </Card>
             ))}
           </div>
