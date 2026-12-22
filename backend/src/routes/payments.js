@@ -1,5 +1,5 @@
 const express = require('express');
-const { protect } = require('../middlewares/auth');
+const { protect, authorize } = require('../middlewares/auth');
 const paymentController = require('../controllers/paymentController');
 
 const router = express.Router();
@@ -141,6 +141,22 @@ router.get('/verify/:tx_ref', paymentController.verifyPayment);
  *         description: Invalid webhook signature
  */
 router.post('/webhook', paymentController.handleWebhook);
+
+/**
+ * @openapi
+ * /payments/pay-on-pickup:
+ *   post:
+ *     tags:
+ *       - Payments
+ *     summary: Record a manual pay_on_pickup payment (vendor/admin; commission recorded in ledger only)
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       201:
+ *         description: Manual pay_on_pickup payment and ledger commission recorded
+ */
+router.post('/pay-on-pickup', protect, authorize('vendor', 'admin', 'cooperative_leader'), paymentController.recordPayOnPickup);
 
 /**
  * @openapi

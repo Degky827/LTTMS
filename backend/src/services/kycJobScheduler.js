@@ -13,6 +13,8 @@
  */
 const { ensureQueueConfigValid, processOutboxCycle, sweepAndTriggerOutbox } = require('./notifications/outboxDispatcher');
 const { runLicenceExpiryCheck } = require('./kycExpiryService');
+const { runPermitExpiryCheck } = require('./permitService');
+const { runFishExpiryCheck } = require('./fishMarketService');
 const {
   runOrphanUploadCleanup,
   runRetentionCleanup,
@@ -23,6 +25,8 @@ const {
 const JOB_SCHEDULES = Object.freeze([
   { name: 'outbox-sweeper', cron: '* * * * *', jobId: 'lttms-outbox-sweeper' },
   { name: 'licence-expiry-check', cron: '0 1 * * *', tz: 'Africa/Addis_Ababa', jobId: 'lttms-licence-expiry-check' },
+  { name: 'permit-expiry-check', cron: '15 1 * * *', tz: 'Africa/Addis_Ababa', jobId: 'lttms-permit-expiry-check' },
+  { name: 'fish-expiry-check', cron: '*/15 * * * *', tz: 'Africa/Addis_Ababa', jobId: 'lttms-fish-expiry-check' },
   { name: 'orphan-upload-cleanup', cron: '0 2 * * *', tz: 'Africa/Addis_Ababa', jobId: 'lttms-orphan-upload-cleanup' },
   { name: 'auth-housekeeping', cron: '0 3 * * *', tz: 'Africa/Addis_Ababa', jobId: 'lttms-auth-housekeeping' },
   { name: 'retention-dry-run', cron: '0 4 * * 0', tz: 'Africa/Addis_Ababa', jobId: 'lttms-retention-dry-run' }
@@ -34,6 +38,10 @@ async function executeNamedJob(jobName) {
       return sweepAndTriggerOutbox({ triggerFn: () => processOutboxCycle() });
     case 'licence-expiry-check':
       return runScheduledJobWithLock({ jobName, jobFn: () => runLicenceExpiryCheck() });
+    case 'permit-expiry-check':
+      return runScheduledJobWithLock({ jobName, jobFn: () => runPermitExpiryCheck() });
+    case 'fish-expiry-check':
+      return runScheduledJobWithLock({ jobName, jobFn: () => runFishExpiryCheck() });
     case 'orphan-upload-cleanup':
       return runScheduledJobWithLock({ jobName, jobFn: () => runOrphanUploadCleanup() });
     case 'auth-housekeeping':
@@ -51,10 +59,15 @@ async function executeNamedJob(jobName) {
  */
 async function runStartupCatchUp({ enabled = process.env.KYC_SCHEDULER_STARTUP_CATCHUP !== 'false' } = {}) {
   if (!enabled) return { skipped: true, reason: 'disabled' };
-  return runScheduledJobWithLock({
+  const licenceResult = await runScheduledJobWithLock({
     jobName: 'licence-expiry-check',
     jobFn: () => runLicenceExpiryCheck()
   });
+  const permitResult = await runScheduledJobWithLock({
+    jobName: 'permit-expiry-check',
+    jobFn: () => runPermitExpiryCheck()
+  });
+  return { licenceResult, permitResult };
 }
 
 module.exports = {

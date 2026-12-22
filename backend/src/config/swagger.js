@@ -74,6 +74,14 @@ const swaggerDefinition = {
       description: 'Tourist reservations, scheduling, payment tracking, and booking cancellation workflows'
     },
     {
+      name: 'Rentals',
+      description: 'Boat and water equipment rentals, availability, safety checklists, handover/return, and monitoring'
+    },
+    {
+      name: 'Fish Market',
+      description: 'Lake Tana fish catch listings, buyer requests, partial fills, handover weights, and SMS-first flows'
+    },
+    {
       name: 'Reviews',
       description: 'Tourist feedback, star ratings, and community reviews for completed experiences'
     },

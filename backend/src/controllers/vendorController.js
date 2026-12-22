@@ -638,7 +638,7 @@ exports.approveVendor = async (req, res) => {
     }, 'Vendor approved');
 
     if (vendor.user?.email) {
-      await sendEmail({
+      sendEmail({
         to: vendor.user.email,
         subject: 'Vendor Account Approved - Lake Tana Tourism',
         template: 'vendor-approved',
@@ -651,7 +651,7 @@ exports.approveVendor = async (req, res) => {
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send approval email'));
     }
 
-    await notifyVendorDecision({ vendor, decision: 'approved', reason: trimmedReason }).catch(() => {});
+    notifyVendorDecision({ vendor, decision: 'approved', reason: trimmedReason }).catch(() => {});
 
     res.status(200).json({
       success: true,
@@ -741,7 +741,7 @@ exports.rejectVendor = async (req, res) => {
     }, 'Vendor rejected');
 
     if (vendor.user?.email) {
-      await sendEmail({
+      sendEmail({
         to: vendor.user.email,
         subject: 'Vendor Application Update - Lake Tana Tourism',
         template: 'vendor-rejected',
@@ -753,7 +753,7 @@ exports.rejectVendor = async (req, res) => {
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send rejection email'));
     }
 
-    await notifyVendorDecision({ vendor, decision: 'rejected', reason: trimmedReason }).catch(() => {});
+    notifyVendorDecision({ vendor, decision: 'rejected', reason: trimmedReason }).catch(() => {});
 
     res.status(200).json({
       success: true,
@@ -839,7 +839,7 @@ exports.suspendVendor = async (req, res) => {
     }, 'Vendor suspended and active services made unavailable');
 
     if (vendor.user?.email) {
-      await sendEmail({
+      sendEmail({
         to: vendor.user.email,
         subject: 'Vendor Account Suspended - Lake Tana Tourism',
         template: 'vendor-rejected',
@@ -851,7 +851,7 @@ exports.suspendVendor = async (req, res) => {
       }).catch(err => logger.warn({ err: err.message }, 'Failed to send suspension email'));
     }
 
-    await notifyVendorDecision({ vendor, decision: 'suspended', reason: trimmedReason }).catch(() => {});
+    notifyVendorDecision({ vendor, decision: 'suspended', reason: trimmedReason }).catch(() => {});
 
     res.status(200).json({
       success: true,

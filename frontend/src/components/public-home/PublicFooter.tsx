@@ -49,6 +49,16 @@ export const PublicFooter: React.FC = () => {
                 </Link>
               </li>
               <li>
+                <Link href="/rentals" className="text-lake-light/85 hover:text-white hover:underline transition-colors">
+                  {t('nav.rentals', 'Rentals')}
+                </Link>
+              </li>
+              <li>
+                <Link href="/fish" className="text-lake-light/85 hover:text-white hover:underline transition-colors">
+                  {t('nav.fishMarket', 'Fish Market')}
+                </Link>
+              </li>
+              <li>
                 <Link href="/eco-tourism" className="text-lake-light/85 hover:text-white hover:underline transition-colors">
                   {t('nav.ecoTourism', 'Eco-Tourism')}
                 </Link>

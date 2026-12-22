@@ -26,6 +26,9 @@ export default function RegisterPage() {
     email: '',
     phone: '',
     preferredLanguage: (language === 'am' ? 'am' : 'en') as 'en' | 'am',
+    customerType: 'individual' as 'individual' | 'business',
+    businessName: '',
+    tradeLicenceNumber: '',
     password: '',
     agreedToTerms: false,
   })
@@ -62,6 +65,10 @@ export default function RegisterPage() {
       }
     } else if (field === 'agreedToTerms') {
       if (!value) message = t('auth.termsRequired')
+    } else if (field === 'businessName' && form.customerType === 'business') {
+      if (!String(value).trim()) message = t('auth.businessNameRequired', 'Business name is required for business buyers')
+    } else if (field === 'tradeLicenceNumber' && form.customerType === 'business') {
+      if (!String(value).trim()) message = t('auth.tradeLicenceRequired', 'Trade licence number is required for business buyers')
     }
     setErrors((prev) => ({ ...prev, [field]: message }))
     return !message
@@ -73,7 +80,9 @@ export default function RegisterPage() {
     const okPhone = validateField('phone', form.phone)
     const okPass = validateField('password', form.password)
     const okTerms = validateField('agreedToTerms', form.agreedToTerms)
-    return okName && okEmail && okPhone && okPass && okTerms
+    const okBizName = form.customerType === 'business' ? validateField('businessName', form.businessName) : true
+    const okTrade = form.customerType === 'business' ? validateField('tradeLicenceNumber', form.tradeLicenceNumber) : true
+    return okName && okEmail && okPhone && okPass && okTerms && okBizName && okTrade
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -93,6 +102,13 @@ export default function RegisterPage() {
         consentAccepted: true,
         consentNoticeVersion: '2026-12-v1',
         role: 'tourist',
+        customerType: form.customerType,
+        ...(form.customerType === 'business'
+          ? {
+              businessName: form.businessName.trim(),
+              tradeLicenceNumber: form.tradeLicenceNumber.trim(),
+            }
+          : {}),
       }
       if (form.phone.trim()) {
         payload.phone = form.phone.trim()
@@ -191,12 +207,57 @@ export default function RegisterPage() {
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
               <h1 className="text-2xl font-bold text-text-primary font-heading">
-                {t('auth.createAccount', 'Create Your Account')}
+                {t('auth.createAccount', 'Create Your Account')} ({t('auth.tourist', 'Tourist / Customer')})
               </h1>
               <p className="text-xs text-text-secondary mt-1">
                 {t('auth.createAccountSubtitle', 'Start your eco-adventure journey today')}
               </p>
             </div>
+
+            <Select
+              label={t('auth.customerType', 'Customer Type')}
+              name="customerType"
+              value={form.customerType}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  customerType: e.target.value === 'business' ? 'business' : 'individual',
+                })
+              }
+              options={[
+                { value: 'individual', label: t('auth.customerTypeIndividual', 'Individual Traveler / Buyer') },
+                { value: 'business', label: t('auth.customerTypeBusiness', 'Business Buyer (Hotel, Restaurant, Company)') },
+              ]}
+            />
+
+            {form.customerType === 'business' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label={t('auth.businessName', 'Business Name')}
+                  name="businessName"
+                  required
+                  value={form.businessName}
+                  onChange={(e) => {
+                    setForm({ ...form, businessName: e.target.value })
+                    if (errors.businessName) validateField('businessName', e.target.value)
+                  }}
+                  error={errors.businessName}
+                  placeholder="Blue Nile Hotel"
+                />
+                <Input
+                  label={t('auth.tradeLicenceNumber', 'Trade Licence Number')}
+                  name="tradeLicenceNumber"
+                  required
+                  value={form.tradeLicenceNumber}
+                  onChange={(e) => {
+                    setForm({ ...form, tradeLicenceNumber: e.target.value })
+                    if (errors.tradeLicenceNumber) validateField('tradeLicenceNumber', e.target.value)
+                  }}
+                  error={errors.tradeLicenceNumber}
+                  placeholder="TL-BD-12345"
+                />
+              </div>
+            )}
 
             {error && <Alert variant="danger">{error}</Alert>}
 

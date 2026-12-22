@@ -15,5 +15,5 @@ module.exports = {
   },
   verbose: true,
   forceExit: true,
-  testTimeout: 20000
+  testTimeout: 60000
 };

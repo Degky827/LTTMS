@@ -2,10 +2,14 @@ const { z } = require('zod');
 
 const initializePaymentSchema = z.object({
   body: z.object({
-    bookingId: z.string().min(1, 'Booking ID is required'),
+    bookingId: z.string().min(1).optional(),
+    orderId: z.string().min(1).optional(),
     callbackUrl: z.string().url().optional(),
     returnUrl: z.string().url().optional()
-  }),
+  }).refine(
+    (data) => Boolean(data.bookingId) !== Boolean(data.orderId),
+    { message: 'Exactly one of bookingId or orderId is required' }
+  ),
   params: z.object({}).optional(),
   query: z.object({}).optional()
 });

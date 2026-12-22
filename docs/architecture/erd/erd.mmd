@@ -8,6 +8,9 @@ erDiagram
     string id PK
     string email UK
     string role
+    string customerType
+    string businessName
+    string tradeLicenceNumber
     boolean isVerified
     boolean isActive
   }
@@ -21,10 +24,34 @@ erDiagram
   Vendor {
     string id PK
     string userId FK,UK
+    string createdByUserId FK
     string businessName UK
+    string vendorType
     string status
     string verificationStatus
     boolean ecoCertification
+  }
+  VendorPermit {
+    string permitId PK
+    string vendorId FK
+    string permitType
+    string permitNumber
+    string issuer
+    string fileRef
+    datetime expiresAt
+    string status
+    string verifiedById FK
+    datetime verifiedAt
+    string rejectReason
+  }
+  PermitRule {
+    string id PK
+    string vendorType
+    string ruleKey
+    json requiredPermitTypes
+    string matchMode
+    boolean enabled
+    string updatedById FK
   }
   VendorDocument {
     string id PK
@@ -111,6 +138,75 @@ erDiagram
     string paymentStatus
     string idempotencyKey UK
   }
+  RentalItem {
+    string itemId PK
+    string vendorId FK
+    string serviceId FK
+    string itemType
+    string name
+    int capacityPersons
+    boolean motorised
+    float pricePerHourBirr
+    float pricePerDayBirr
+    float depositBirr
+    boolean requiresOperator
+    string status
+  }
+  Rental {
+    string rentalId PK
+    string bookingId FK,UK
+    string itemId FK
+    datetime startTime
+    datetime dueTime
+    datetime handedOverAt
+    datetime returnedAt
+    string depositStatus
+  }
+  FishListing {
+    string listingId PK
+    string vendorId FK
+    string species
+    string form
+    float availableKg
+    float pricePerKgBirr
+    datetime catchDate
+    string landingPlace
+    datetime pickupUntil
+    string status
+  }
+  FishRequest {
+    string requestId PK
+    string buyerId FK
+    string species
+    float quantityKg
+    float filledKg
+    float maxPricePerKg
+    string status
+  }
+  FishOrder {
+    string orderId PK
+    string buyerId FK
+    string listingId FK
+    string requestId FK
+    string vendorId FK
+    float quantityKg
+    float finalWeightKg
+    float totalAmount
+    string status
+  }
+  FishOrderFill {
+    string fillId PK
+    string requestId FK
+    string orderId FK,UK
+    string vendorId FK
+    float quantityKg
+    float unitPriceBirr
+  }
+  FishSpeciesBlocklist {
+    string id PK
+    string species UK
+    boolean isActive
+  }
   BookingStatusHistory {
     string id PK
     string bookingId FK
@@ -161,6 +257,7 @@ erDiagram
   CommissionTransaction {
     string id PK
     string bookingId FK
+    string orderId UK
     string paymentId FK
     string vendorId FK
     float commissionAmount
@@ -231,7 +328,10 @@ erDiagram
   %% Relationships
   User ||--o{ RefreshToken : "owns"
   User ||--o| Vendor : "owns"
+  User ||--o{ Vendor : "creates_on_behalf"
   User ||--o{ Vendor : "reviews"
+  User ||--o{ VendorPermit : "verifies"
+  User ||--o{ PermitRule : "updates"
   User ||--o{ VendorDocument : "reviews"
   User ||--o{ VendorVerificationHistory : "acts"
   User ||--o{ EcoBadgeApplication : "reviews"
@@ -252,10 +352,23 @@ erDiagram
   User ||--o{ AuditLog : "acts"
 
   Vendor ||--o{ VendorDocument : "submits"
+  Vendor ||--o{ VendorPermit : "holds"
   Vendor ||--o{ VendorVerificationHistory : "tracks"
   Vendor ||--o{ EcoBadgeApplication : "applies"
   Vendor ||--o{ EcoBadgeHistory : "tracks"
   Vendor ||--o{ Service : "offers"
+  Vendor ||--o{ RentalItem : "lists"
+  Service ||--o{ RentalItem : "backs"
+  Booking ||--o| Rental : "fulfills"
+  RentalItem ||--o{ Rental : "booked_for"
+  Vendor ||--o{ FishListing : "posts"
+  Vendor ||--o{ FishOrder : "fulfills"
+  Vendor ||--o{ FishOrderFill : "supplies"
+  User ||--o{ FishRequest : "requests"
+  User ||--o{ FishOrder : "orders"
+  FishListing ||--o{ FishOrder : "ordered_from"
+  FishRequest ||--o{ FishOrder : "filled_by"
+  FishRequest ||--o{ FishOrderFill : "tracks_partial_fills"
   Vendor ||--o{ Booking : "fulfills"
   Vendor ||--o{ Payment : "receives"
   Vendor ||--o{ RefundRequest : "associated"

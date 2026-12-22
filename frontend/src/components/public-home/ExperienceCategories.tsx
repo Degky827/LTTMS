@@ -84,6 +84,53 @@ export const ExperienceCategories: React.FC = () => {
             </Link>
           ))}
         </div>
+
+        {/* Direct Marketplace Services: Rentals & Fish Market */}
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-5">
+          <Link
+            href="/rentals"
+            className="group rounded-2xl border border-sky-500/25 bg-gradient-to-br from-sky-500/10 to-cyan-500/5 p-6 flex flex-col justify-between hover:shadow-lg transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+          >
+            <div>
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300 mb-1">
+                {isAm ? 'ቀጥተኛ የመሣሪያ ኪራይ' : 'Water Equipment & Vessels'}
+              </span>
+              <h3 className="text-lg font-extrabold font-heading text-text-primary group-hover:text-lake transition-colors">
+                {isAm ? 'የጀልባ እና የውሃ መሣሪያ ኪራይ' : 'Boat & Equipment Rentals'}
+              </h3>
+              <p className="text-xs sm:text-sm text-text-secondary mt-2 leading-relaxed">
+                {isAm
+                  ? 'ታንኳ፣ የሞተር ጀልባ፣ ካያክ፣ የሕይወት ጃኬት እና የዓሣ ማጥመጃ መሣሪያዎችን በሰዓት ወይም በቀን ከተረጋገጡ ባለቤቶች ይከራዩ።'
+                  : 'Book tankwas, motor boats, kayaks, life jackets, and fishing gear by the hour or day with verified operators and safety checklists.'}
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center text-xs font-bold text-lake">
+              {isAm ? 'ኪራዮችን ያስሱ →' : 'Browse Rentals →'}
+            </span>
+          </Link>
+
+          <Link
+            href="/fish"
+            className="group rounded-2xl border border-teal-500/25 bg-gradient-to-br from-teal-500/10 to-emerald-500/5 p-6 flex flex-col justify-between hover:shadow-lg transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lake"
+          >
+            <div>
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300 mb-1">
+                {isAm ? 'የጣና ሐይቅ ቀጥተኛ ገበያ' : 'Direct Landing-Place Pickup'}
+              </span>
+              <h3 className="text-lg font-extrabold font-heading text-text-primary group-hover:text-lake transition-colors">
+                {isAm ? 'የጣና ሐይቅ የዓሣ ገበያ' : 'Lake Tana Fish Market'}
+              </h3>
+              <p className="text-xs sm:text-sm text-text-secondary mt-2 leading-relaxed">
+                {isAm
+                  ? 'ትኩስ እና የደረቀ ቲላፒያ፣ ካትፊሽ እና ባርቡስ በቀጥታ ከዓሣ አጥማጆች ይዘዙ ወይም የጅምላ ፍላጎት ይለጥፉ።'
+                  : 'Order fresh or dried tilapia, catfish, and barbus directly from verified Lake Tana fishers, or post bulk buyer requests for pickup.'}
+              </p>
+            </div>
+            <span className="mt-4 inline-flex items-center text-xs font-bold text-lake">
+              {isAm ? 'የዓሣ ገበያን ይክፈቱ →' : 'Open Fish Market →'}
+            </span>
+          </Link>
+        </div>
       </div>
     </section>
   )

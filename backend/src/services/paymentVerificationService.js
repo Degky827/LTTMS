@@ -129,6 +129,15 @@ async function processPaymentVerification(txRef, options = {}) {
       } catch (commErr) {
         logger.error({ err: commErr.message, txRef }, 'Error calculating commission during verification');
       }
+    } else if (payment.orderId) {
+      try {
+        commission = await commissionService.calculateAndRecordCommission({
+          orderId: payment.orderId,
+          payment
+        });
+      } catch (commErr) {
+        logger.error({ err: commErr.message, txRef }, 'Error calculating order commission during verification');
+      }
     }
 
     const vendorId = payment.vendorId || booking?.vendorId || booking?.service?.vendorId;

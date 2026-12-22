@@ -173,7 +173,7 @@ export default function VendorRevenuePage() {
               onClick={() => setActiveTab('transactions')}
               className={`px-4 py-2 rounded-lg text-sm font-bold transition-colors ${
                 activeTab === 'transactions'
-                  ? 'bg-secondary-600 text-white'
+                  ? 'bg-lake-teal text-white'
                   : 'bg-surface text-text-secondary hover:text-text-primary'
               }`}
             >

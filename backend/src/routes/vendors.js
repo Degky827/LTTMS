@@ -25,7 +25,15 @@ const {
   submitMyApplication,
   withdrawMyApplication
 } = require('../controllers/kycOnboardingController');
-const { kycUploadLimiter } = require('../middlewares/rateLimiters');
+const {
+  getPublicPermitRules,
+  uploadPermitDocument,
+  registerVendorWithPermits,
+  listMyPermits,
+  submitMyPermit,
+  assistedRegisterVendor
+} = require('../controllers/permitController');
+const { kycUploadLimiter, authLimiter } = require('../middlewares/rateLimiters');
 
 const router = express.Router();
 const { protect, authorize, optionalAuth } = require('../middlewares/auth');
@@ -98,6 +106,68 @@ router
  *         description: Vendor profile created
  */
 router.post('/profile', protect, validate(vendorProfileSchema), registerVendor);
+
+/**
+ * @openapi
+ * /vendors/permit-rules:
+ *   get:
+ *     tags:
+ *       - Vendors
+ *     summary: Get active permit rules by vendor type
+ *     parameters:
+ *       - in: query
+ *         name: vendorType
+ *         schema: { type: string, enum: [general, rental_owner, boat_fisher, shore_fisher] }
+ *     responses:
+ *       200:
+ *         description: List of permit rules
+ */
+router.get('/permit-rules', getPublicPermitRules);
+router.post('/documents', optionalAuth, kycUploadLimiter, kycMulter.single('document'), uploadPermitDocument);
+router.post('/register', optionalAuth, authLimiter, registerVendorWithPermits);
+
+/**
+ * @openapi
+ * /vendors/assisted-register:
+ *   post:
+ *     tags:
+ *       - Vendors
+ *     summary: Register a vendor on behalf of someone without a smartphone (Admin or Cooperative Leader)
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       201:
+ *         description: Vendor registered on behalf of owner
+ */
+router.post('/assisted-register', protect, authorize('admin', 'cooperative_leader'), assistedRegisterVendor);
+
+/**
+ * @openapi
+ * /vendors/me/permits:
+ *   get:
+ *     tags:
+ *       - Vendors
+ *     summary: List current vendor's permits
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: Vendor permits list
+ *   post:
+ *     tags:
+ *       - Vendors
+ *     summary: Submit a vendor permit for admin verification
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       201:
+ *         description: Permit submitted
+ */
+router.get('/me/permits', protect, listMyPermits);
+router.post('/me/permits', protect, submitMyPermit);
 
 // V1 Vendor KYC Onboarding & Versioned Documents
 router.get('/me/application', protect, getMyApplication);

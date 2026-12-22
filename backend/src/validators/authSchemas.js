@@ -29,15 +29,28 @@ const registerSchema = z.object({
     }),
     consentNoticeVersion: z.string().max(40).optional(),
     role: z.enum(['tourist', 'vendor']).optional(),
+    customerType: z.enum(['individual', 'business']).optional(),
+    vendorType: z.enum(['general', 'rental_owner', 'boat_fisher', 'shore_fisher']).optional(),
     businessName: z.string().min(2, 'Business name must be at least 2 characters').optional(),
     businessType: z.enum(PILOT_VENDOR_CATEGORIES).optional(),
     location: z.string().optional(),
     businessDesc: z.string().max(1000).optional(),
     contactLanguage: z.enum(['en', 'am']).optional(),
     tradeLicenseNumber: z.string().max(100).optional(),
+    tradeLicenceNumber: z.string().max(100).optional(),
     tourismLicenseNumber: z.string().max(100).optional(),
     smsNumber: z.string().max(30).optional(),
-    telegramChatId: z.string().max(64).optional()
+    telegramChatId: z.string().max(64).optional(),
+    permits: z.array(z.object({
+      permitType: z.enum([
+        'fishing_permit', 'trade_licence', 'vessel_registration',
+        'rental_permit', 'cooperative_membership', 'skipper_certificate'
+      ]),
+      permitNumber: z.string().max(100).optional(),
+      issuer: z.string().max(150).optional(),
+      fileRef: z.string().max(500).optional(),
+      expiresAt: z.string().optional().nullable()
+    })).optional()
   }).strict(),
   params: z.object({}).optional(),
   query: z.object({}).optional()
@@ -136,7 +149,7 @@ const adminUserStatusSchema = z.object({
 
 const adminAssignRoleSchema = z.object({
   body: z.object({
-    role: z.enum(['tourist', 'vendor', 'admin'], {
+    role: z.enum(['tourist', 'vendor', 'admin', 'cooperative_leader'], {
       errorMap: () => ({ message: 'Invalid user role specified' })
     })
   }).strict(),

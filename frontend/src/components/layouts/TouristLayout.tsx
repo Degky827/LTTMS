@@ -96,6 +96,33 @@ export const TouristLayout: React.FC<TouristLayoutProps> = ({ children, title })
       ),
     },
     {
+      label: isAm ? 'የጀልባ እና መሣሪያ ኪራይ' : 'Boat & Gear Rentals',
+      href: '/rentals',
+      icon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+        </svg>
+      ),
+    },
+    {
+      label: isAm ? 'የዓሣ ገበያ' : 'Fish Market',
+      href: '/fish',
+      icon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+      ),
+    },
+    {
+      label: isAm ? 'የእኔ የዓሣ ትዕዛዞች' : 'My Fish Orders',
+      href: '/fish/orders',
+      icon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+        </svg>
+      ),
+    },
+    {
       label: isAm ? 'መዳረሻዎች' : 'Destinations',
       href: '/tourist/destinations',
       icon: (

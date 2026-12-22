@@ -207,42 +207,46 @@ async function resolveCommissionRule({ vendorId = null, categoryId = null }) {
 }
 
 /**
- * Calculate and record a commission transaction for an eligible booking/payment (idempotent)
+ * Calculate and record a commission transaction for an eligible booking/order/payment (idempotent)
  */
-async function calculateAndRecordCommission({ booking, payment = null }) {
-  if (!booking) {
-    throw new Error('Booking is required for commission calculation');
+async function calculateAndRecordCommission({ booking = null, order = null, orderId: rawOrderId = null, payment = null }) {
+  const bookingId = booking ? String(booking.id || booking._id) : null;
+  const orderId = order ? String(order.id || order._id) : (rawOrderId ? String(rawOrderId) : null);
+
+  if ((bookingId && orderId) || (!bookingId && !orderId)) {
+    throw new Error('Exactly one of booking or orderId is required for commission calculation');
   }
 
-  const bookingId = String(booking.id || booking._id);
   const paymentId = payment ? String(payment.id || payment._id) : null;
 
   const existing = await prisma.commissionTransaction.findFirst({
     where: {
       OR: [
         ...(paymentId ? [{ paymentId }] : []),
-        { bookingId }
+        ...(bookingId ? [{ bookingId }] : []),
+        ...(orderId ? [{ orderId }] : [])
       ]
     }
   });
 
   if (existing) {
-    logger.info({ bookingId, commissionId: existing.id }, 'Commission transaction already exists');
+    logger.info({ bookingId, orderId, commissionId: existing.id }, 'Commission transaction already exists');
     return existing;
   }
 
-  const grossAmount = Math.round(Number(payment?.amount || booking.totalAmount || 0) * 100) / 100;
+  const source = booking || order || {};
+  const grossAmount = Math.round(Number(payment?.amount || source.totalAmount || 0) * 100) / 100;
   const vendorId = String(
-    booking.vendorId ||
-    booking.vendor?.id ||
-    booking.vendor?._id ||
-    booking.vendor ||
-    booking.service?.vendorId ||
-    booking.service?.vendor ||
+    source.vendorId ||
+    source.vendor?.id ||
+    source.vendor?._id ||
+    source.vendor ||
+    source.service?.vendorId ||
+    source.service?.vendor ||
     payment?.vendorId ||
     payment?.vendor
   );
-  const categoryId = booking.service?.categoryRefId || booking.service?.categoryRef || null;
+  const categoryId = source.service?.categoryRefId || source.service?.categoryRef || null;
 
   const [rule, settings] = await Promise.all([
     resolveCommissionRule({ vendorId, categoryId }),
@@ -252,12 +256,14 @@ async function calculateAndRecordCommission({ booking, payment = null }) {
   const commissionRate = rule.rate;
   const commissionAmount = Math.round(grossAmount * commissionRate * 100) / 100;
   const vendorEarning = Math.round((grossAmount - commissionAmount) * 100) / 100;
+  const isPayOnPickup = payment?.paymentMethod === 'pay_on_pickup';
   const isSplitCollected =
-    settings.settlementMode === 'aggregator_split' || payment?.provider === 'chapa_split';
+    !isPayOnPickup &&
+    (settings.settlementMode === 'aggregator_split' || payment?.provider === 'chapa_split');
 
   const commission = await prisma.commissionTransaction.create({
     data: {
-      bookingId,
+      ...(bookingId ? { bookingId } : { orderId }),
       paymentId,
       vendorId,
       totalBookingAmount: grossAmount,
@@ -266,13 +272,13 @@ async function calculateAndRecordCommission({ booking, payment = null }) {
       vendorEarning,
       collectedAmount: isSplitCollected ? commissionAmount : 0,
       adjustedAmount: 0,
-      currency: payment?.currency || booking.currency || 'ETB',
+      currency: payment?.currency || source.currency || 'ETB',
       calculationRule: rule.type,
       ruleSnapshot: {
         ruleId: rule.ruleId,
         ruleName: rule.ruleName,
         rate: rule.rate,
-        settlementMode: settings.settlementMode,
+        settlementMode: isPayOnPickup ? 'pay_on_pickup_ledger' : settings.settlementMode,
         calculatedAt: new Date().toISOString()
       },
       status: 'earned',
@@ -282,7 +288,7 @@ async function calculateAndRecordCommission({ booking, payment = null }) {
   });
 
   logger.info(
-    { bookingId, grossAmount, commissionAmount, vendorEarning, commissionRate },
+    { bookingId, orderId, grossAmount, commissionAmount, vendorEarning, commissionRate },
     'Commission transaction created'
   );
 

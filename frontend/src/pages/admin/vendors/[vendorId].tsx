@@ -33,6 +33,13 @@ export default function AdminVendorDetailPage() {
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null)
+  const [permits, setPermits] = useState<any[]>([])
+  const [permitRejectModal, setPermitRejectModal] = useState<{ open: boolean; permitId: string | null; reason: string }>({
+    open: false,
+    permitId: null,
+    reason: '',
+  })
+  const [permitSubmitting, setPermitSubmitting] = useState(false)
 
   const handleViewDocument = async (doc: AdminVendorDocument) => {
     if (!doc.id) {
@@ -91,6 +98,14 @@ export default function AdminVendorDetailPage() {
       } else {
         toast.error('Vendor details not found')
       }
+      try {
+        const permitRes = await apiClient.get<{ success: boolean; data: any[] }>(`/admin/vendors/${vendorId}/permits`)
+        if (permitRes?.success && Array.isArray(permitRes.data)) {
+          setPermits(permitRes.data)
+        }
+      } catch {
+        // non-fatal if permits endpoint returns empty
+      }
     } catch (err: any) {
       toast.error(err.message || 'Failed to load vendor dossier')
     } finally {
@@ -101,6 +116,29 @@ export default function AdminVendorDetailPage() {
   useEffect(() => {
     loadVendor()
   }, [vendorId])
+
+  const handlePermitDecision = async (permitId: string, decision: 'approve' | 'reject', rejectReason?: string) => {
+    if (decision === 'reject' && !rejectReason?.trim()) {
+      toast.error('Rejection reason is required')
+      return
+    }
+    setPermitSubmitting(true)
+    try {
+      const res = await apiClient.post<{ success: boolean; data: any }>(`/admin/permits/${permitId}/decision`, {
+        decision,
+        ...(rejectReason ? { rejectReason: rejectReason.trim() } : {}),
+      })
+      if (res?.success) {
+        toast.success(`Permit ${decision === 'approve' ? 'approved' : 'rejected'}`)
+        setPermitRejectModal({ open: false, permitId: null, reason: '' })
+        await loadVendor()
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update permit status')
+    } finally {
+      setPermitSubmitting(false)
+    }
+  }
 
   const openStatusChangeModal = (st: any) => {
     setTargetStatus(st)
@@ -396,6 +434,63 @@ export default function AdminVendorDetailPage() {
                   )}
                 </div>
 
+                <div className="pt-3 border-t border-border">
+                  <h4 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-3">
+                    Vendor Permits ({permits.length})
+                  </h4>
+                  {permits.length === 0 ? (
+                    <p className="text-xs text-text-muted">No vendor permits submitted yet.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {permits.map((p) => (
+                        <div
+                          key={p.permitId}
+                          className="p-3 rounded-lg border border-border bg-surface-elevated flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-bold text-lake-deep uppercase">{p.permitType}</span>
+                              <Badge variant={p.status === 'approved' ? 'success' : p.status === 'rejected' || p.status === 'expired' ? 'danger' : 'warning'}>
+                                {p.status}
+                              </Badge>
+                            </div>
+                            <p className="text-[11px] text-text-secondary">
+                              {p.permitNumber ? `#${p.permitNumber}` : 'No number'}
+                              {p.issuer ? ` • Issuer: ${p.issuer}` : ''}
+                              {p.expiresAt ? ` • Expires: ${new Date(p.expiresAt).toLocaleDateString()}` : ''}
+                            </p>
+                            {p.rejectReason && (
+                              <p className="text-[11px] text-red-600">Reason: {p.rejectReason}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {p.status !== 'approved' && (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                disabled={permitSubmitting}
+                                onClick={() => handlePermitDecision(p.permitId, 'approve')}
+                              >
+                                Approve
+                              </Button>
+                            )}
+                            {p.status !== 'rejected' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={permitSubmitting}
+                                onClick={() => setPermitRejectModal({ open: true, permitId: p.permitId, reason: '' })}
+                              >
+                                Reject
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {(vendorData.vendor as any).verificationHistory?.length > 0 && (
                   <div className="pt-3 border-t border-border">
                     <h4 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-2">
@@ -506,6 +601,41 @@ export default function AdminVendorDetailPage() {
               </Button>
               <Button size="sm" variant="primary" onClick={handleUpdateVendorStatus} disabled={submitting}>
                 {submitting ? 'Updating...' : 'Confirm Change'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+
+        <Modal
+          isOpen={permitRejectModal.open}
+          onClose={() => setPermitRejectModal({ open: false, permitId: null, reason: '' })}
+          title="Reject Vendor Permit"
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-text-secondary">Provide a reason for rejecting this permit:</p>
+            <textarea
+              rows={3}
+              value={permitRejectModal.reason}
+              onChange={(e) => setPermitRejectModal((prev) => ({ ...prev, reason: e.target.value }))}
+              className="w-full p-2.5 rounded-lg border border-border bg-surface text-sm"
+              placeholder="e.g. Expired or illegible permit number"
+            />
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setPermitRejectModal({ open: false, permitId: null, reason: '' })}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                isLoading={permitSubmitting}
+                onClick={() =>
+                  permitRejectModal.permitId &&
+                  handlePermitDecision(permitRejectModal.permitId, 'reject', permitRejectModal.reason)
+                }
+              >
+                Confirm Rejection
               </Button>
             </div>
           </div>

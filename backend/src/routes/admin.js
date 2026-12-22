@@ -27,6 +27,7 @@ const adminExportsController = require('../controllers/adminExportsController');
 const reviewController = require('../controllers/reviewController');
 const privacyController = require('../controllers/privacyController');
 const adminVerificationController = require('../controllers/adminVerificationController');
+const permitController = require('../controllers/permitController');
 const { adminDocViewLimiter } = require('../middlewares/rateLimiters');
 
 const router = express.Router();
@@ -93,6 +94,70 @@ router.get(
 );
 router.patch('/vendors/:id/documents/:docId/check', adminVerificationController.checkVendorDocument);
 router.post('/vendors/:id/decision', adminVerificationController.decideVendorApplication);
+
+/**
+ * @openapi
+ * /admin/vendors/{id}/permits:
+ *   get:
+ *     tags:
+ *       - Administration
+ *     summary: List permits for a vendor
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: List of vendor permits
+ */
+router.get('/vendors/:id/permits', permitController.listVendorPermits);
+
+/**
+ * @openapi
+ * /admin/permits/{permitId}/decision:
+ *   post:
+ *     tags:
+ *       - Administration
+ *     summary: Approve or reject a vendor permit with reason
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: Permit decision recorded
+ */
+router.post('/permits/:permitId/decision', permitController.decideVendorPermit);
+
+/**
+ * @openapi
+ * /admin/permit-rules:
+ *   get:
+ *     tags:
+ *       - Administration
+ *     summary: List all configurable permit rules
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: Permit rules list
+ */
+router.get('/permit-rules', permitController.listPermitRules);
+
+/**
+ * @openapi
+ * /admin/permit-rules/{id}:
+ *   patch:
+ *     tags:
+ *       - Administration
+ *     summary: Update a permit rule (toggle enabled or required permit types)
+ *     security:
+ *       - bearerAuth: []
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: Permit rule updated
+ */
+router.patch('/permit-rules/:id', permitController.updatePermitRule);
 
 // Admin Configurable Category KYC Requirement Matrix
 router.get('/categories/:id/requirements', adminVerificationController.listCategoryMatrix);

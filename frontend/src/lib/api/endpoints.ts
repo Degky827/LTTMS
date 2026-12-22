@@ -119,6 +119,11 @@ export const API_ENDPOINTS = {
     KYC_DOCUMENT_ACCESS: (id: string) => `/vendors/me/documents/${id}/access`,
     KYC_SUBMIT: '/vendors/me/submit',
     KYC_WITHDRAW: '/vendors/me/withdraw',
+    PERMIT_RULES: '/permit-rules',
+    REGISTER: '/vendors/register',
+    UPLOAD_DOCUMENT: '/vendors/documents',
+    MY_PERMITS: '/vendors/me/permits',
+    ASSISTED_REGISTER: '/vendors/assisted-register',
     CATEGORY_REQUIREMENTS: '/categories/requirements',
   },
 
@@ -192,6 +197,10 @@ export const API_ENDPOINTS = {
     // Vendors
     VENDORS: '/admin/vendors',
     VENDOR_BY_ID: (id: string) => `/admin/vendors/${id}`,
+    VENDOR_PERMITS: (id: string) => `/admin/vendors/${id}/permits`,
+    PERMIT_DECISION: (permitId: string) => `/admin/permits/${permitId}/decision`,
+    PERMIT_RULES: '/admin/permit-rules',
+    PERMIT_RULE_BY_ID: (id: string) => `/admin/permit-rules/${id}`,
     UPDATE_VENDOR_STATUS: (id: string) => `/admin/vendors/${id}/status`,
     UPDATE_VENDOR_ECO_BADGE: (id: string) => `/admin/vendors/${id}/eco-badge`,
 
@@ -268,5 +277,32 @@ export const API_ENDPOINTS = {
   UPLOADS: {
     BASE: '/uploads',
     IMAGE: '/uploads/image',
+  },
+
+  // Boat & Water Equipment Rentals (Stage 2)
+  RENTALS: {
+    LIST: '/rentals',
+    DETAIL: (itemId: string) => `/rentals/${itemId}`,
+    BOOK: (itemId: string) => `/rentals/${itemId}/book`,
+    VENDOR_MINE: '/rentals/vendor/mine',
+    HANDOVER: (rentalId: string) => `/rentals/${rentalId}/handover`,
+    RETURN: (rentalId: string) => `/rentals/${rentalId}/return`,
+    ADMIN_MONITORING: '/rentals/admin/monitoring',
+    ADMIN_MODERATE: (itemId: string) => `/rentals/${itemId}/moderate`,
+  },
+
+  // Fish Ordering Market (Stage 3)
+  FISH: {
+    LISTINGS: '/fish/listings',
+    VENDOR_MINE: '/fish/vendor/mine',
+    ORDERS: '/fish/orders',
+    MY_ORDERS: '/fish/orders/mine',
+    ORDER_DECISION: (orderId: string) => `/fish/orders/${orderId}/decision`,
+    ORDER_HANDOVER: (orderId: string) => `/fish/orders/${orderId}/handover`,
+    ORDER_CONFIRM_RECEIPT: (orderId: string) => `/fish/orders/${orderId}/confirm-receipt`,
+    REQUESTS: '/fish/requests',
+    FILL_REQUEST: (requestId: string) => `/fish/requests/${requestId}/fill`,
+    ADMIN_OVERVIEW: '/fish/admin/overview',
+    ADMIN_BLOCKLIST: '/fish/admin/blocklist',
   },
 } as const
